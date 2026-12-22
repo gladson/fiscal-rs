@@ -983,6 +983,17 @@ fn pl010_build_data() -> InvoiceBuildData {
     data
 }
 
+#[test]
+fn build_from_data_propagates_invalid_ibs_cbs_before_xml() {
+    use crate::tax_ibs_cbs::IbsCbsData;
+    let mut data = pl010_build_data();
+    data.items = vec![sample_item().ibs_cbs(IbsCbsData::new("00", "001"))];
+    let result = crate::xml_builder::build_from_data(&data);
+    assert!(
+        matches!(result, Err(crate::FiscalError::InvalidTaxData(message)) if message.contains("CST"))
+    );
+}
+
 // ── CSOSN variants (Simples Nacional) ────────────────────────────────
 
 #[test]
@@ -1937,7 +1948,7 @@ fn is_data_not_emitted_with_pl009_schema() {
 #[test]
 fn ibs_cbs_data_emitted_with_pl010_schema() {
     use crate::tax_ibs_cbs::IbsCbsData;
-    let ibs_cbs = IbsCbsData::new("00", "001");
+    let ibs_cbs = IbsCbsData::new("000", "000001");
     let item = sample_item().ibs_cbs(ibs_cbs);
     let data = pl010_build_data();
     let result = build_det(&item, &data).expect("build_det should succeed");
@@ -2493,7 +2504,7 @@ fn tp_cred_pres_ibs_zfm_position_after_cbenef_before_gcred() {
 #[test]
 fn v_item_emitted_with_pl010_and_ibs_cbs() {
     use crate::tax_ibs_cbs::IbsCbsData;
-    let ibs_cbs = IbsCbsData::new("00", "001");
+    let ibs_cbs = IbsCbsData::new("000", "000001");
     let item = sample_item().ibs_cbs(ibs_cbs);
     let mut data = pl010_build_data();
     // At least one item in the invoice must have IBS/CBS
@@ -2509,7 +2520,7 @@ fn v_item_emitted_with_pl010_and_ibs_cbs() {
 #[test]
 fn v_item_not_emitted_with_pl009() {
     use crate::tax_ibs_cbs::IbsCbsData;
-    let ibs_cbs = IbsCbsData::new("00", "001");
+    let ibs_cbs = IbsCbsData::new("000", "000001");
     let item = sample_item().ibs_cbs(ibs_cbs);
     let mut data = sample_build_data(); // PL009
     data.items = vec![item.clone()];
@@ -2539,7 +2550,7 @@ fn v_item_auto_calculated_from_values() {
     use crate::tax_ibs_cbs::IbsCbsData;
     // vProd=1000, vDesc=100, vFrete=50, vSeg=30, vOutro=20
     // Expected: 1000 - 100 + 50 + 30 + 20 = 1000 cents = 10.00
-    let ibs_cbs = IbsCbsData::new("00", "001");
+    let ibs_cbs = IbsCbsData::new("000", "000001");
     let item = InvoiceItemData::new(
         1,
         "001",
@@ -2575,7 +2586,7 @@ fn v_item_auto_calculated_from_values() {
 #[test]
 fn v_item_user_supplied_takes_precedence() {
     use crate::tax_ibs_cbs::IbsCbsData;
-    let ibs_cbs = IbsCbsData::new("00", "001");
+    let ibs_cbs = IbsCbsData::new("000", "000001");
     let item = sample_item().ibs_cbs(ibs_cbs).v_item(Cents(9999)); // 99.99
     let mut data = pl010_build_data();
     data.items = vec![item.clone()];
@@ -2591,7 +2602,7 @@ fn v_item_user_supplied_takes_precedence() {
 fn v_item_position_after_obs_item_before_dfe_referenciado() {
     use crate::tax_ibs_cbs::IbsCbsData;
     use crate::types::{DFeReferenciadoData, ObsField, ObsItemData};
-    let ibs_cbs = IbsCbsData::new("00", "001");
+    let ibs_cbs = IbsCbsData::new("000", "000001");
     let obs = ObsItemData::new().obs_cont(ObsField::new("campo1", "texto1"));
     let dfe = DFeReferenciadoData::new("12345678901234567890123456789012345678901234");
     let item = sample_item()
@@ -2620,7 +2631,7 @@ fn v_item_emitted_for_item_without_ibs_cbs_when_another_item_has_it() {
     use crate::tax_ibs_cbs::IbsCbsData;
     // item1 has no IBS/CBS, but item2 does
     let item1 = sample_item();
-    let ibs_cbs = IbsCbsData::new("00", "001");
+    let ibs_cbs = IbsCbsData::new("000", "000001");
     let item2 = InvoiceItemData::new(
         2,
         "002",

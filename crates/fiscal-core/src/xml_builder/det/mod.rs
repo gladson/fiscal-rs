@@ -229,7 +229,7 @@ pub(crate) fn build_det(
 
         // Build IBS/CBS -- optional, inside <imposto>
         if let Some(ref ibs_cbs_data) = item.ibs_cbs {
-            imposto_children.push(tax_ibs_cbs::build_ibs_cbs_xml(ibs_cbs_data));
+            imposto_children.push(tax_ibs_cbs::try_build_ibs_cbs_xml(ibs_cbs_data)?);
         }
     }
 

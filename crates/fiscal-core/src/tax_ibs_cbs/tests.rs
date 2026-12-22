@@ -259,6 +259,34 @@ fn validate_rejects_incompatible_groups_without_building_xml() {
     );
 }
 
+#[test]
+fn try_builder_validates_before_returning_xml_and_preserves_legacy() {
+    let invalid = IbsCbsData::new("00", "12345678");
+    assert!(matches!(
+        try_build_ibs_cbs_xml(&invalid),
+        Err(FiscalError::InvalidTaxData(_))
+    ));
+    let legacy = build_ibs_cbs_xml(&invalid);
+    assert!(legacy.contains("<IBSCBS>"));
+}
+
+#[test]
+fn try_builder_places_regular_and_compra_inside_gibscbs() {
+    let data = IbsCbsData::new("000", "123456")
+        .g_ibs_cbs(GIbsCbsData::new(
+            "100.00",
+            GIbsUfData::new("1.00", "1.00"),
+            GIbsMunData::new("1.00", "1.00"),
+            GCbsData::new("1.00", "1.00"),
+        ))
+        .g_trib_regular(GTribRegularData::new(
+            "001", "123456", "1.00", "1.00", "1.00", "1.00", "1.00", "1.00",
+        ));
+    let xml = try_build_ibs_cbs_xml(&data).unwrap();
+    assert!(xml.contains("</gCBS><gTribRegular>"));
+    assert!(xml.contains("</gTribRegular></gIBSCBS>"));
+}
+
 // ── Coverage: GIbsUfData builder setters g_dev_trib, g_red ──────────
 
 #[test]
