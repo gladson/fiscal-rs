@@ -4,8 +4,7 @@
 //! on `&str` slices and return owned `String`s, with no external XML library
 //! dependency.
 
-/// Escape special XML characters in text content and attribute values,
-/// replacing `&`, `<`, `>`, `"`, and `'` with their XML entity equivalents.
+/// Escape special XML characters for backwards-compatible general use.
 ///
 /// # Examples
 ///
@@ -22,6 +21,38 @@ pub fn escape_xml(s: &str) -> String {
             '>' => result.push_str("&gt;"),
             '"' => result.push_str("&quot;"),
             '\'' => result.push_str("&apos;"),
+            c => result.push(c),
+        }
+    }
+    result
+}
+
+/// Escape XML text-node content per Canonical XML 1.0.
+pub fn escape_xml_text(s: &str) -> String {
+    let mut result = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => result.push_str("&amp;"),
+            '<' => result.push_str("&lt;"),
+            '>' => result.push_str("&gt;"),
+            '\r' => result.push_str("&#xD;"),
+            c => result.push(c),
+        }
+    }
+    result
+}
+
+/// Escape a string for a double-quoted XML attribute value per Canonical XML.
+pub fn escape_xml_attr(s: &str) -> String {
+    let mut result = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => result.push_str("&amp;"),
+            '<' => result.push_str("&lt;"),
+            '"' => result.push_str("&quot;"),
+            '\t' => result.push_str("&#x9;"),
+            '\n' => result.push_str("&#xA;"),
+            '\r' => result.push_str("&#xD;"),
             c => result.push(c),
         }
     }
@@ -59,13 +90,15 @@ pub fn extract_xml_tag_value(xml: &str, tag_name: &str) -> Option<String> {
 pub fn tag(name: &str, attrs: &[(&str, &str)], children: TagContent<'_>) -> String {
     use std::fmt::Write as _;
     let attr_str: String = attrs.iter().fold(String::new(), |mut s, (k, v)| {
-        let _ = write!(s, " {k}=\"{}\"", escape_xml(v));
+        let _ = write!(s, " {k}=\"{}\"", escape_xml_attr(v));
         s
     });
 
     match children {
         TagContent::None => format!("<{name}{attr_str}></{name}>"),
         TagContent::Text(text) => {
+            // Preserve the established public `tag` output; tax serialization
+            // uses `escape_xml_text` where C14N text semantics are required.
             format!("<{name}{attr_str}>{}</{name}>", escape_xml(text))
         }
         TagContent::Children(kids) => {
@@ -971,6 +1004,24 @@ mod tests {
             TagContent::Children(kids) => assert_eq!(kids.len(), 2),
             _ => panic!("expected Children"),
         }
+    }
+
+    #[test]
+    fn text_and_attribute_escaping_are_contextual() {
+        assert_eq!(
+            escape_xml_text("D'ALESSANDRO \"JR\" & <x>\r"),
+            "D'ALESSANDRO \"JR\" &amp; &lt;x&gt;&#xD;"
+        );
+        assert_eq!(
+            escape_xml_attr("a'b\" & x>\t\n"),
+            "a'b&quot; &amp; x>&#x9;&#xA;"
+        );
+    }
+
+    #[test]
+    fn tag_escapes_attributes_without_overescaping_gt() {
+        let xml = tag("obsCont", &[("xCampo", "A>B\"C")], TagContent::Text("D'A"));
+        assert_eq!(xml, "<obsCont xCampo=\"A>B&quot;C\">D&apos;A</obsCont>");
     }
 
     // ── pretty_print_xml self-closing ──────────────────────────────
