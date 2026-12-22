@@ -108,7 +108,9 @@ fn calculate_is(data: &IsData) -> TaxElement {
         fields.push(Some(TaxField::new("qTrib", q_trib)));
     }
 
-    fields.push(Some(TaxField::new("vIS", &data.v_is)));
+    if !data.v_is.is_empty() {
+        fields.push(Some(TaxField::new("vIS", &data.v_is)));
+    }
 
     TaxElement {
         outer_tag: None,

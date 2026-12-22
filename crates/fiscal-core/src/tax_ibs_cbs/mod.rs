@@ -192,6 +192,12 @@ impl IbsCbsData {
     }
 }
 
+/// Build `<IBSCBS>` after validating the complete data structure.
+pub fn try_build_ibs_cbs_xml(data: &IbsCbsData) -> Result<String, crate::FiscalError> {
+    data.validate()?;
+    Ok(build_item::serialize_ibs_cbs_xml(data))
+}
+
 fn invalid(path: &str, reason: &str) -> Result<(), crate::FiscalError> {
     Err(crate::FiscalError::InvalidTaxData(format!(
         "{path}: {reason}"
