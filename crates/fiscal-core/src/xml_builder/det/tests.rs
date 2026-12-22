@@ -1,5 +1,10 @@
 use super::*;
 use crate::newtypes::{Cents, IbgeCode, Rate, Rate4};
+use crate::tax_ibs_cbs::{
+    GCbsData, GCredPresIbsZfmData, GEstornoCredData, GIbsCbsData, GIbsMunData, GIbsUfData,
+    GTribCompraGovData, GTribRegularData, IbsCbsData,
+};
+use crate::tax_is::IsData;
 use crate::tax_issqn::IssqnData as TaxIssqnData;
 use crate::types::{
     ArmaData, CideData, CombData, EncerranteData, GCredData, InvoiceItemData, InvoiceModel,
@@ -1954,6 +1959,97 @@ fn ibs_cbs_data_emitted_with_pl010_schema() {
     let result = build_det(&item, &data).expect("build_det should succeed");
 
     assert!(result.xml.contains("<IBSCBS>"));
+}
+
+fn validate_pl010_lote(nfe_xml: &str) -> Result<(), Vec<String>> {
+    let nfe = nfe_xml
+        .strip_prefix("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+        .unwrap_or(nfe_xml);
+    // The production builder deliberately emits unsigned NFe.  This synthetic
+    // ds:Signature is structural only (no key/certificate or SEFAZ claim).
+    let nfe = nfe.replace(
+        "</NFe>",
+        "<ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/><ds:SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"/><ds:Reference URI=\"#x\"><ds:Transforms><ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/><ds:Transform Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/></ds:Transforms><ds:DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"/><ds:DigestValue>AA==</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>AA==</ds:SignatureValue><ds:KeyInfo><ds:X509Data><ds:X509Certificate>AA==</ds:X509Certificate></ds:X509Data></ds:KeyInfo></ds:Signature></NFe>",
+    );
+    let lote = format!(
+        "<enviNFe xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\"><idLote>1</idLote><indSinc>1</indSinc>{nfe}</enviNFe>"
+    );
+    fiscal_xsd::schemas::nfe_lote().validate(&lote)
+}
+
+#[test]
+fn pl010_complete_fixture_is_structurally_valid() {
+    let mut data = pl010_build_data();
+    data.items.push(sample_item());
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let result = crate::xml_builder::build_from_data(&data).expect("complete PL010 fixture");
+    validate_pl010_lote(&result.xml).unwrap_or_else(|errors| panic!("XSD errors: {errors:?}"));
+}
+
+fn rtc_ad_valorem() -> IbsCbsData {
+    IbsCbsData::new("000", "123456").g_ibs_cbs(
+        GIbsCbsData::new(
+            "1000.00",
+            GIbsUfData::new("18.00", "180.00"),
+            GIbsMunData::new("5.00", "50.00"),
+            GCbsData::new("9.00", "90.00"),
+        )
+        .v_ibs("230.00"),
+    )
+}
+
+#[test]
+fn rtc_ad_valorem_and_is_fixture_is_structurally_valid() {
+    let mut data = pl010_build_data();
+    data.items.push(
+        sample_item().ibs_cbs(rtc_ad_valorem()).is_data(
+            IsData::new("000", "000001", "5.00")
+                .v_bc_is("100.00")
+                .p_is("5.00"),
+        ),
+    );
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let result = crate::xml_builder::build_from_data(&data).expect("RTC fixture");
+    validate_pl010_lote(&result.xml).unwrap_or_else(|errors| panic!("XSD errors: {errors:?}"));
+}
+
+#[test]
+fn rtc_regular_compra_gov_credits_fixture_is_structurally_valid() {
+    let mut data = pl010_build_data();
+    let ibs = rtc_ad_valorem()
+        .g_trib_regular(GTribRegularData::new(
+            "001", "654321", "18.00", "180.00", "5.00", "50.00", "9.00", "90.00",
+        ))
+        .g_trib_compra_gov(GTribCompraGovData::new(
+            "18.00", "180.00", "5.00", "50.00", "9.00", "90.00",
+        ))
+        .g_cred_pres_ibs_zfm(GCredPresIbsZfmData::new("1", "100.00").compet_apur("2025-06"))
+        .g_estorno_cred(GEstornoCredData::new("10.00", "5.00"));
+    data.items.push(sample_item().ibs_cbs(ibs));
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let result = crate::xml_builder::build_from_data(&data).expect("RTC groups fixture");
+    validate_pl010_lote(&result.xml).unwrap_or_else(|errors| panic!("XSD errors: {errors:?}"));
+}
+
+#[test]
+fn xsd_negative_is_derived_from_positive_and_reports_target_element() {
+    let mut data = pl010_build_data();
+    data.items.push(sample_item().ibs_cbs(rtc_ad_valorem()));
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let result = crate::xml_builder::build_from_data(&data).expect("positive fixture");
+    let invalid = result.xml.replace(
+        "<cClassTrib>123456</cClassTrib>",
+        "<cClassTrib>123</cClassTrib>",
+    );
+    let errors = validate_pl010_lote(&invalid).expect_err("invalid class code must fail XSD");
+    assert!(
+        errors.iter().any(|error| error.contains("cClassTrib")),
+        "{errors:?}"
+    );
 }
 
 // ── CEST with indEscala and CNPJFab ─────────────────────────────────

@@ -343,17 +343,18 @@ pub(super) fn serialize_ibs_cbs_xml(data: &IbsCbsData) -> String {
     if let Some(ref g) = data.g_transf_cred {
         children.push(build_g_transf_cred(g));
     }
-    // gCredPresIBSZFM
-    if let Some(ref g) = data.g_cred_pres_ibs_zfm {
-        children.push(build_g_cred_pres_ibs_zfm(g));
-    }
-    // gAjusteCompet
-    if let Some(ref g) = data.g_ajuste_compet {
-        children.push(build_g_ajuste_compet(g));
-    }
     // gEstornoCred
     if let Some(ref g) = data.g_estorno_cred {
         children.push(build_g_estorno_cred(g));
+    }
+    // gCredPresIBSZFM / gCredPresOper are the schema's post-estorno choice.
+    if let Some(ref g) = data.g_cred_pres_ibs_zfm {
+        children.push(build_g_cred_pres_ibs_zfm(g));
+    }
+    // gAjusteCompet is another schema choice alternative and remains in its
+    // historical position for legacy serialization.
+    if let Some(ref g) = data.g_ajuste_compet {
+        children.push(build_g_ajuste_compet(g));
     }
     // gCredPresOper
     if let Some(ref g) = data.g_cred_pres_oper {
