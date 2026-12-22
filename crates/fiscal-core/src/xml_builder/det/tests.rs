@@ -2016,6 +2016,32 @@ fn rtc_ad_valorem_and_is_fixture_is_structurally_valid() {
 }
 
 #[test]
+fn pl010_nfce_model_65_complete_fixture_is_structurally_valid() {
+    let mut data = pl010_build_data();
+    data.model = InvoiceModel::Nfce;
+    data.items.push(sample_item());
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let result = crate::xml_builder::build_from_data(&data).expect("complete NFC-e fixture");
+    validate_pl010_lote(&result.xml).unwrap_or_else(|errors| panic!("XSD errors: {errors:?}"));
+}
+
+#[test]
+fn pl010_is_without_value_block_is_rejected_by_schema() {
+    let mut data = pl010_build_data();
+    data.items
+        .push(sample_item().is_data(IsData::new("000", "000001", "5.00")));
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let result = crate::xml_builder::build_from_data(&data).expect("IS XML generation");
+    let errors = validate_pl010_lote(&result.xml).expect_err("XSD requires IS value block");
+    assert!(
+        errors.iter().any(|error| error.contains("vBCIS")),
+        "{errors:?}"
+    );
+}
+
+#[test]
 fn rtc_regular_compra_gov_credits_fixture_is_structurally_valid() {
     let mut data = pl010_build_data();
     let ibs = rtc_ad_valorem()
@@ -2048,6 +2074,66 @@ fn xsd_negative_is_derived_from_positive_and_reports_target_element() {
     let errors = validate_pl010_lote(&invalid).expect_err("invalid class code must fail XSD");
     assert!(
         errors.iter().any(|error| error.contains("cClassTrib")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn xsd_negatives_are_derived_from_valid_fixture_and_target_only_intended_constraints() {
+    let mut data = pl010_build_data();
+    let ibs = rtc_ad_valorem()
+        .g_trib_regular(GTribRegularData::new(
+            "001", "654321", "18.00", "180.00", "5.00", "50.00", "9.00", "90.00",
+        ))
+        .g_trib_compra_gov(GTribCompraGovData::new(
+            "18.00", "180.00", "5.00", "50.00", "9.00", "90.00",
+        ))
+        .g_cred_pres_ibs_zfm(GCredPresIbsZfmData::new("1", "100.00").compet_apur("2025-06"))
+        .g_estorno_cred(GEstornoCredData::new("10.00", "5.00"));
+    data.items.push(sample_item().ibs_cbs(ibs));
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let positive = crate::xml_builder::build_from_data(&data)
+        .expect("positive fixture")
+        .xml;
+    validate_pl010_lote(&positive).expect("baseline must pass before mutations");
+
+    let missing_competence = positive.replace("<competApur>2025-06</competApur>", "");
+    let errors = validate_pl010_lote(&missing_competence).expect_err("competApur is required");
+    assert!(
+        errors.iter().any(|error| error.contains("competApur")),
+        "{errors:?}"
+    );
+
+    let regular_start = positive.find("<gTribRegular>").unwrap();
+    let regular_end = positive[regular_start..].find("</gTribRegular>").unwrap()
+        + regular_start
+        + "</gTribRegular>".len();
+    let regular = &positive[regular_start..regular_end];
+    let mut moved_regular = format!("{}{}", &positive[..regular_start], &positive[regular_end..]);
+    let ibscbs_end = moved_regular.find("</IBSCBS>").unwrap() + "</IBSCBS>".len();
+    moved_regular.insert_str(ibscbs_end, regular);
+    let errors = validate_pl010_lote(&moved_regular).expect_err("regular group outside gIBSCBS");
+    assert!(
+        errors.iter().any(|error| error.contains("gTribRegular")),
+        "{errors:?}"
+    );
+
+    let estorno = "<gEstornoCred><vIBSEstCred>10.00</vIBSEstCred><vCBSEstCred>5.00</vCBSEstCred></gEstornoCred>";
+    let zfm = "<gCredPresIBSZFM><competApur>2025-06</competApur><tpCredPresIBSZFM>1</tpCredPresIBSZFM><vCredPresIBSZFM>100.00</vCredPresIBSZFM></gCredPresIBSZFM>";
+    let inverted = positive.replace(&format!("{estorno}{zfm}"), &format!("{zfm}{estorno}"));
+    let errors = validate_pl010_lote(&inverted).expect_err("credit order must fail");
+    assert!(
+        errors.iter().any(|error| error.contains("gEstornoCred")),
+        "{errors:?}"
+    );
+
+    let mono = "<gIBSCBSMono><gMonoPadrao><qBCMono>1.0000</qBCMono><adRemIBS>1.00</adRemIBS><adRemCBS>1.00</adRemCBS><vIBSMono>1.00</vIBSMono><vCBSMono>1.00</vCBSMono></gMonoPadrao></gIBSCBSMono>";
+    let cardinality = positive.replace("</gIBSCBS>", &format!("</gIBSCBS>{mono}"));
+    let errors =
+        validate_pl010_lote(&cardinality).expect_err("mutually exclusive choice must fail");
+    assert!(
+        errors.iter().any(|error| error.contains("gIBSCBSMono")),
         "{errors:?}"
     );
 }
