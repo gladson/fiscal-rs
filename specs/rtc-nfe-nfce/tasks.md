@@ -15,7 +15,7 @@ Executar uma tarefa por vez. Cada tarefa depende da conclusão e validação da 
 
 - [ ] **T1. Preparar a base RustCrypto — senior-3.2.** Criar ambiente isolado, preservar o estado local e revisar a atualização até o SHA definido. Registrar alterações adicionais e executar os checks de referência. Confirmar RustCrypto/Rustls e ausência de OpenSSL/native-tls nas dependências resolvidas.
 - [x] **T2. Adaptar as correções de escape XML — senior-3.2.** Incorporar somente os trechos necessários de b94e70e, preservando interfaces. Testar texto, atributos, aspas e > dentro de atributos, incluindo interoperabilidade das assinaturas existentes.
-- [ ] **T3. Adicionar validação dos dados RTC — senior-3.2.** Implementar validate, preservando a estrutura pública. Rejeitar competência ZFM ausente ou inválida e combinações incompatíveis, com erros tipados, sem omissão de dados ou valores inventados.
+- [x] **T3. Adicionar validação dos dados RTC — senior-3.2.** Implementar validate, preservando a estrutura pública. Rejeitar competência ZFM ausente ou inválida e combinações incompatíveis, com erros tipados, sem omissão de dados ou valores inventados.
 - [ ] **T4. Corrigir a geração e propagar erros — senior-3.2.** Implementar try_build_ibs_cbs_xml, adaptar as correções de ordem e posicionamento dos grupos e usar o caminho validado em build_det/build_from_data. Dados inválidos devem retornar erro antes da emissão.
 - [ ] **T5. Comprovar conformidade estrutural — senior-3.2.** Reutilizar fiscal-xsd e os schemas PL_010. Cobrir grupos alterados, ZFM, estorno e IS, com fixtures válidas e inválidas. Resultados de sucesso devem passar pelo XSD; entradas inválidas devem ser rejeitadas.
 - [ ] **T6. Verificar contratos e bindings — senior-3.1.** Confirmar compatibilidade de construtores, campos, Serde, exports e TypeScript. Verificar a propagação dos erros pelo NAPI e registrar as mudanças de comportamento para entradas inválidas.
@@ -61,4 +61,11 @@ O owner aprovou a continuação após design e tasks e autorizou a execução no
 - Compatibilidade pública mantida: APIs Rust/Serde/TS/NAPI existentes permanecem; `escape_xml` continua exportado para texto e `escapeXmlAttr` foi adicionado apenas como helper contextual de atributo.
 - Correções incorporadas seletivamente: escape C14N de texto/atributos, serialização de campos fiscais pelo escaper de texto e varredura quote-aware para `>`, extração de `Id` e namespace durante assinatura. Não foram incorporados contratos remotos nem validação ZFM/PL010.
 - Evidência: `cargo fmt --all`, `cargo test -p fiscal-core -p fiscal-crypto -p fiscal-napi --all-features` (712 + 65 testes unitários, doc-tests do fiscal-core; todos passaram), incluindo regressões de `>`, aspas, extração de Id e assinatura RSA-SHA1 existente.
-- `cargo deny` permanece explicitamente pendente somente por `RUSTSEC-2026-0543` em `chrono`, sem alteração de política, exceção ou supressão. T3–T8 permanecem desmarcadas e o checkpoint do Techlead3 ainda é necessário antes de avançar.
+- `cargo deny` permanece explicitamente pendente somente por `RUSTSEC-2026-0543` em `chrono`, sem alteração de política, exceção ou supressão. T4–T8 permanecem desmarcadas e o checkpoint do Techlead3 ainda é necessário antes de avançar.
+
+## Apêndice operacional T3
+
+- API aditiva: `IbsCbsData::validate` e `GCredPresIbsZfmData::validate` (com validação recursiva dos grupos RTC) foram adicionados sem remover ou alterar campos, construtores, setters, Serde, TS/NAPI ou o builder legado `String`.
+- Validações limitadas ao XSD PL_010 versionado: padrões de CST/cClassTrib/cCredPres, decimais, alíquotas, competência `YYYY-MM` a partir de `2025-01`, enumeração ZFM `0..4`, escolhas `gIBSCBS`/`gIBSCBSMono`/transferência/ajuste e grupos regular/compra governamental dependentes de `gIBSCBS`.
+- Checks: `cargo fmt --all`, `cargo clippy -p fiscal-core --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features` (workspace passou; fiscal-core reportou 716 testes) e `RUSTDOCFLAGS='-D warnings' cargo doc --workspace --all-features` passaram.
+- Não implementados nesta tarefa: `try_build_ibs_cbs_xml`, ligação ao fluxo principal, validação normativa fora do schema, alteração de política numérica/motor/vItem. T4–T8 permanecem desmarcadas; `cargo deny` continua pendente somente por RUSTSEC-2026-0543 em `chrono`.
