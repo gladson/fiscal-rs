@@ -1931,7 +1931,9 @@ fn cofins_st_does_not_accumulate_when_ind_soma_0() {
 #[test]
 fn is_data_emitted_with_pl010_schema() {
     use crate::tax_is::IsData;
-    let is = IsData::new("00", "001", "5.00");
+    let is = IsData::new("00", "001", "5.00")
+        .v_bc_is("100.00")
+        .p_is("5.00");
     let item = sample_item().is_data(is);
     let data = pl010_build_data();
     let result = build_det(&item, &data).expect("build_det should succeed");
@@ -2033,12 +2035,21 @@ fn pl010_is_without_value_block_is_rejected_by_schema() {
         .push(sample_item().is_data(IsData::new("000", "000001", "5.00")));
     data.payments
         .push(crate::types::PaymentData::new("01", Cents(29950)));
-    let result = crate::xml_builder::build_from_data(&data).expect("IS XML generation");
-    let errors = validate_pl010_lote(&result.xml).expect_err("XSD requires IS value block");
-    assert!(
-        errors.iter().any(|error| error.contains("vBCIS")),
-        "{errors:?}"
-    );
+    let result = crate::xml_builder::build_from_data(&data);
+    assert!(matches!(
+        result,
+        Err(crate::FiscalError::MissingRequiredField { field }) if field == "IS.vBCIS"
+    ));
+}
+
+#[test]
+fn build_det_rejects_incomplete_is_before_returning_xml() {
+    let item = sample_item().is_data(IsData::new("000", "000001", "5.00"));
+    let result = build_det(&item, &pl010_build_data());
+    assert!(matches!(
+        result,
+        Err(crate::FiscalError::MissingRequiredField { field }) if field == "IS.vBCIS"
+    ));
 }
 
 #[test]

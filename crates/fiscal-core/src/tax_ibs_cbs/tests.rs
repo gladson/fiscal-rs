@@ -228,12 +228,19 @@ fn zfm_contract_roundtrips_camel_case_optional_competence() {
     }))
     .expect("legacy payload without optional competence remains deserializable");
     assert_eq!(without_competence.compet_apur, None);
+    let without_json = serde_json::to_value(&without_competence).expect("ZFM data serializes");
+    let without_roundtrip: GCredPresIbsZfmData =
+        serde_json::from_value(without_json).expect("ZFM data without competence roundtrips");
+    assert_eq!(without_roundtrip.compet_apur, None);
 
     let with_competence = GCredPresIbsZfmData::new("1", "100.00").compet_apur("2025-06");
     let json = serde_json::to_value(&with_competence).expect("ZFM data serializes");
     assert_eq!(json["competApur"], "2025-06");
     assert_eq!(json["tpCredPresIbsZfm"], "1");
     assert_eq!(json["vCredPresIbsZfm"], "100.00");
+    let with_roundtrip: GCredPresIbsZfmData =
+        serde_json::from_value(json).expect("ZFM data with competence roundtrips");
+    assert_eq!(with_roundtrip.compet_apur.as_deref(), Some("2025-06"));
 }
 
 #[test]

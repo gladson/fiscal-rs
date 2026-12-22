@@ -224,6 +224,7 @@ pub(crate) fn build_det(
     // Only emitted when schema is PL_010 or later (matching PHP: $this->schema > 9)
     if data.schema_version.is_pl010() {
         if let Some(ref is_data) = item.is_data {
+            is_data.validate()?;
             imposto_children.push(tax_is::build_is_xml(is_data));
         }
 
