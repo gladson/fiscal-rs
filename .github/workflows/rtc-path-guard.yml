@@ -9,4 +9,10 @@ jobs:
           fetch-depth: 0
       - run: |
           set -eu
-          git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" | awk 'index($0,"specs/rtc-nfe-nfce/")==1 {found=1} END{exit found ? 1 : 0}'
+          before=${GITHUB_EVENT_BEFORE:-0000000000000000000000000000000000000000}
+          if [ "$before" = "0000000000000000000000000000000000000000" ]; then
+            commits=$(git rev-list "$GITHUB_SHA")
+          else
+            commits=$(git rev-list "$before..$GITHUB_SHA")
+          fi
+          for commit in $commits; do git diff-tree --no-commit-id --name-only -r "$commit"; done | awk 'index($0,"specs/rtc-nfe-nfce/")==1 {found=1} END{exit found ? 1 : 0}'
