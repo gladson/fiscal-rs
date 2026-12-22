@@ -3,7 +3,7 @@ use crate::newtypes::Rate;
 use crate::tax_icms::{IcmsCsosn, IcmsCst, IcmsVariant};
 use crate::types::InvoiceItemData;
 
-/// Map an invoice item's ICMS fields to the correct typed [`IcmsVariant`].
+/// Map an invoice item's ICMS fields to the correct typed `IcmsVariant`.
 pub(super) fn build_icms_variant(
     item: &InvoiceItemData,
     is_simples: bool,
