@@ -1,4 +1,5 @@
 use super::*;
+use crate::FiscalError;
 
 #[test]
 fn minimal_ibs_cbs_xml() {
@@ -188,6 +189,74 @@ fn g_red_data_new() {
     let d = GRedData::new("20.0000", "15.0000");
     assert_eq!(d.p_red_aliq, "20.0000");
     assert_eq!(d.p_aliq_efet, "15.0000");
+}
+
+#[test]
+fn validate_accepts_schema_supported_ad_valorem_data() {
+    let data = IbsCbsData::new("000", "123456")
+        .g_ibs_cbs(
+            GIbsCbsData::new(
+                "1000.00",
+                GIbsUfData::new("18.0000", "180.00"),
+                GIbsMunData::new("5.00", "50.00"),
+                GCbsData::new("9.00", "90.00"),
+            )
+            .v_ibs("230.00"),
+        )
+        .g_trib_regular(GTribRegularData::new(
+            "001", "654321", "18.00", "180.00", "5.00", "50.00", "9.00", "90.00",
+        ));
+    assert_eq!(data.validate(), Ok(()));
+}
+
+#[test]
+fn validate_rejects_missing_zfm_competence_with_typed_error() {
+    let data = GCredPresIbsZfmData::new("1", "100.00");
+    assert_eq!(
+        data.validate(),
+        Err(FiscalError::MissingRequiredField {
+            field: "gCredPresIBSZFM.competApur".into()
+        })
+    );
+}
+
+#[test]
+fn validate_rejects_zfm_competence_outside_xsd_boundary() {
+    for competence in ["", "2024-12", "2025-00", "2025-13", "2025-1", "2025/01"] {
+        let data = GCredPresIbsZfmData::new("1", "100.00").compet_apur(competence);
+        assert!(
+            matches!(data.validate(), Err(FiscalError::InvalidTaxData(message)) if message.contains("competApur"))
+        );
+    }
+    assert_eq!(
+        GCredPresIbsZfmData::new("1", "100.00")
+            .compet_apur("2025-01")
+            .validate(),
+        Ok(())
+    );
+}
+
+#[test]
+fn validate_rejects_incompatible_groups_without_building_xml() {
+    let both = IbsCbsData::new("000", "123456")
+        .g_ibs_cbs(GIbsCbsData::new(
+            "1.00",
+            GIbsUfData::new("1.00", "1.00"),
+            GIbsMunData::new("1.00", "1.00"),
+            GCbsData::new("1.00", "1.00"),
+        ))
+        .g_ibs_cbs_mono(GIbsCbsMonoData::new("1.00", "1.00"));
+    assert!(
+        matches!(both.validate(), Err(FiscalError::InvalidTaxData(message)) if message.contains("choice"))
+    );
+
+    let regular_without_ad_valorem =
+        IbsCbsData::new("000", "123456").g_trib_regular(GTribRegularData::new(
+            "001", "123456", "1.00", "1.00", "1.00", "1.00", "1.00", "1.00",
+        ));
+    assert!(
+        matches!(regular_without_ad_valorem.validate(), Err(FiscalError::InvalidTaxData(message)) if message.contains("requires gIBSCBS"))
+    );
 }
 
 // ── Coverage: GIbsUfData builder setters g_dev_trib, g_red ──────────
