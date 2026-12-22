@@ -98,6 +98,11 @@ impl SefazClient {
     ///
     /// Returns [`FiscalError::Network`] if the HTTP client cannot be built.
     pub fn new(pfx_buffer: &[u8], passphrase: &str) -> Result<Self, FiscalError> {
+        // reqwest uses rustls-no-provider; select the explicitly enabled ring
+        // provider before constructing a client. Installation is process-wide
+        // and harmless when another client initialized it first.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+
         // Load certificate and private key from PFX using our pure-Rust parser
         let cert_data = fiscal_crypto::certificate::load_certificate(pfx_buffer, passphrase)?;
 
