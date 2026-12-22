@@ -1,0 +1,12 @@
+name: rtc-path-guard
+on: [push, pull_request]
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          set -eu
+          git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" | awk 'index($0,"specs/rtc-nfe-nfce/")==1 {found=1} END{exit found ? 1 : 0}'
