@@ -40,12 +40,41 @@ impl ProviderCtx {
     /// Constrói um `reqwest::Client` com identidade PKCS#12 (mTLS) a partir do PFX.
     pub fn http_client(&self) -> Result<reqwest::Client> {
         use crate::error::MunError;
-        let identity = reqwest::Identity::from_pkcs12_der(&self.pfx_der, &self.senha)
+        // fiscal-crypto keeps PKCS#12 parsing in RustCrypto. Reqwest's Rustls
+        // backend consumes the equivalent PEM identity (certificate + PKCS#8
+        // key), so the PFX password is still validated before client creation.
+        let cert = fiscal_crypto::certificate::load_certificate(&self.pfx_der, &self.senha)
+            .map_err(|e| MunError::Transporte(format!("identidade PKCS#12: {e}")))?;
+        let mut identity_pem = cert.certificate.into_bytes();
+        identity_pem.extend_from_slice(cert.private_key.as_bytes());
+        let identity = reqwest::Identity::from_pem(&identity_pem)
             .map_err(|e| MunError::Transporte(format!("identidade PKCS#12: {e}")))?;
         reqwest::Client::builder()
             .identity(identity)
             .build()
             .map_err(|e| MunError::Transporte(format!("cliente HTTP: {e}")))
+    }
+}
+
+#[cfg(all(test, feature = "client"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn http_client_rejects_invalid_pfx_without_network() {
+        let ctx = ProviderCtx {
+            ambiente: Ambiente::Homologacao,
+            pfx_der: b"not a certificate".to_vec(),
+            senha: "test-password".into(),
+            versao: 1,
+            inscricao_municipal: None,
+            cnpj: None,
+        };
+
+        let err = ctx
+            .http_client()
+            .expect_err("invalid PFX must fail before transport");
+        assert!(err.to_string().contains("identidade PKCS#12"));
     }
 }
 

@@ -224,12 +224,13 @@ pub(crate) fn build_det(
     // Only emitted when schema is PL_010 or later (matching PHP: $this->schema > 9)
     if data.schema_version.is_pl010() {
         if let Some(ref is_data) = item.is_data {
+            is_data.validate()?;
             imposto_children.push(tax_is::build_is_xml(is_data));
         }
 
         // Build IBS/CBS -- optional, inside <imposto>
         if let Some(ref ibs_cbs_data) = item.ibs_cbs {
-            imposto_children.push(tax_ibs_cbs::build_ibs_cbs_xml(ibs_cbs_data));
+            imposto_children.push(tax_ibs_cbs::try_build_ibs_cbs_xml(ibs_cbs_data)?);
         }
     }
 

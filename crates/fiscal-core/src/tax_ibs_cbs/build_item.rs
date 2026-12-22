@@ -83,7 +83,11 @@ fn build_g_cbs(data: &GCbsData) -> String {
     tag("gCBS", &[], TagContent::Children(children))
 }
 
-fn build_g_ibs_cbs(data: &GIbsCbsData) -> String {
+fn build_g_ibs_cbs(
+    data: &GIbsCbsData,
+    regular: Option<&GTribRegularData>,
+    compra_gov: Option<&GTribCompraGovData>,
+) -> String {
     let mut children = vec![tag("vBC", &[], TagContent::Text(&data.v_bc))];
     children.push(build_g_ibs_uf(&data.g_ibs_uf));
     children.push(build_g_ibs_mun(&data.g_ibs_mun));
@@ -91,6 +95,13 @@ fn build_g_ibs_cbs(data: &GIbsCbsData) -> String {
     let v_ibs_val = data.v_ibs.as_deref().unwrap_or("0.00");
     children.push(tag("vIBS", &[], TagContent::Text(v_ibs_val)));
     children.push(build_g_cbs(&data.g_cbs));
+    // PL_010 places these groups inside gIBSCBS, after gCBS.
+    if let Some(g) = regular {
+        children.push(build_g_trib_regular(g));
+    }
+    if let Some(g) = compra_gov {
+        children.push(build_g_trib_compra_gov(g));
+    }
     tag("gIBSCBS", &[], TagContent::Children(children))
 }
 
@@ -293,7 +304,14 @@ fn build_g_cred_pres_oper(data: &GCredPresOperData) -> String {
 }
 
 /// Build the complete `<IBSCBS>` XML string for an invoice item.
+///
+/// This legacy entry point intentionally keeps its `String` signature and does
+/// not validate input. Use `try_build_ibs_cbs_xml` for checked generation.
 pub fn build_ibs_cbs_xml(data: &IbsCbsData) -> String {
+    serialize_ibs_cbs_xml(data)
+}
+
+pub(super) fn serialize_ibs_cbs_xml(data: &IbsCbsData) -> String {
     let mut children = vec![
         tag("CST", &[], TagContent::Text(&data.cst)),
         tag("cClassTrib", &[], TagContent::Text(&data.c_class_trib)),
@@ -303,15 +321,19 @@ pub fn build_ibs_cbs_xml(data: &IbsCbsData) -> String {
     }
     // gIBSCBS (ad-valorem) -- choice with gIBSCBSMono
     if let Some(ref g) = data.g_ibs_cbs {
-        children.push(build_g_ibs_cbs(g));
-    }
-    // gTribRegular -- appended inside IBSCBS after gIBSCBS
-    if let Some(ref g) = data.g_trib_regular {
-        children.push(build_g_trib_regular(g));
-    }
-    // gTribCompraGov
-    if let Some(ref g) = data.g_trib_compra_gov {
-        children.push(build_g_trib_compra_gov(g));
+        children.push(build_g_ibs_cbs(
+            g,
+            data.g_trib_regular.as_ref(),
+            data.g_trib_compra_gov.as_ref(),
+        ));
+    } else {
+        // Preserve legacy non-dropping behavior for invalid combinations.
+        if let Some(ref g) = data.g_trib_regular {
+            children.push(build_g_trib_regular(g));
+        }
+        if let Some(ref g) = data.g_trib_compra_gov {
+            children.push(build_g_trib_compra_gov(g));
+        }
     }
     // gIBSCBSMono -- choice with gIBSCBS
     if let Some(ref g) = data.g_ibs_cbs_mono {
@@ -321,17 +343,18 @@ pub fn build_ibs_cbs_xml(data: &IbsCbsData) -> String {
     if let Some(ref g) = data.g_transf_cred {
         children.push(build_g_transf_cred(g));
     }
-    // gCredPresIBSZFM
-    if let Some(ref g) = data.g_cred_pres_ibs_zfm {
-        children.push(build_g_cred_pres_ibs_zfm(g));
-    }
-    // gAjusteCompet
-    if let Some(ref g) = data.g_ajuste_compet {
-        children.push(build_g_ajuste_compet(g));
-    }
     // gEstornoCred
     if let Some(ref g) = data.g_estorno_cred {
         children.push(build_g_estorno_cred(g));
+    }
+    // gCredPresIBSZFM / gCredPresOper are the schema's post-estorno choice.
+    if let Some(ref g) = data.g_cred_pres_ibs_zfm {
+        children.push(build_g_cred_pres_ibs_zfm(g));
+    }
+    // gAjusteCompet is another schema choice alternative and remains in its
+    // historical position for legacy serialization.
+    if let Some(ref g) = data.g_ajuste_compet {
+        children.push(build_g_ajuste_compet(g));
     }
     // gCredPresOper
     if let Some(ref g) = data.g_cred_pres_oper {

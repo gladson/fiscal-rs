@@ -1,7 +1,7 @@
 //! IS (Imposto Seletivo) XML generation for NF-e items — PL_010 tax reform.
 //!
 //! The IS (Imposto Seletivo) is a new consumption tax introduced by Brazil's
-//! 2024 tax reform. This module provides [`IsData`] and [`build_is_xml`] to
+//! 2024 tax reform. This module provides `IsData` and `build_is_xml` to
 //! generate the `<IS>` element placed inside `<imposto>`.
 
 use serde::{Deserialize, Serialize};
@@ -83,6 +83,54 @@ impl IsData {
         self.q_trib = Some(v.into());
         self
     }
+
+    /// Validate the IS group before it is inserted into an invoice.
+    ///
+    /// PL_010 does not accept a partial value block: when IS is present, the
+    /// base and ad-valorem rate must accompany the tax value.  The XML string
+    /// helper remains available for compatibility, but verified invoice
+    /// builders call this method before serializing.
+    pub fn validate(&self) -> Result<(), crate::FiscalError> {
+        if self.cst_is.is_empty() {
+            return Err(crate::FiscalError::MissingRequiredField {
+                field: "IS.CSTIS".into(),
+            });
+        }
+        if self.c_class_trib_is.is_empty() {
+            return Err(crate::FiscalError::MissingRequiredField {
+                field: "IS.cClassTribIS".into(),
+            });
+        }
+        if self.v_is.is_empty() {
+            return Err(crate::FiscalError::MissingRequiredField {
+                field: "IS.vIS".into(),
+            });
+        }
+        match (&self.v_bc_is, &self.p_is) {
+            (Some(v_bc), Some(p_is)) if !v_bc.is_empty() && !p_is.is_empty() => {}
+            (None, _) => {
+                return Err(crate::FiscalError::MissingRequiredField {
+                    field: "IS.vBCIS".into(),
+                });
+            }
+            (_, None) => {
+                return Err(crate::FiscalError::MissingRequiredField {
+                    field: "IS.pIS".into(),
+                });
+            }
+            _ => {
+                return Err(crate::FiscalError::InvalidTaxData(
+                    "IS value block fields must not be empty".into(),
+                ));
+            }
+        }
+        if self.u_trib.is_some() != self.q_trib.is_some() {
+            return Err(crate::FiscalError::InvalidTaxData(
+                "IS.uTrib and IS.qTrib must be provided together".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Calculate IS tax element (domain logic, no XML dependency).
@@ -108,7 +156,9 @@ fn calculate_is(data: &IsData) -> TaxElement {
         fields.push(Some(TaxField::new("qTrib", q_trib)));
     }
 
-    fields.push(Some(TaxField::new("vIS", &data.v_is)));
+    if !data.v_is.is_empty() {
+        fields.push(Some(TaxField::new("vIS", &data.v_is)));
+    }
 
     TaxElement {
         outer_tag: None,

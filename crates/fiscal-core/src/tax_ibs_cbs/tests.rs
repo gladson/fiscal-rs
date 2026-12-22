@@ -1,4 +1,5 @@
 use super::*;
+use crate::FiscalError;
 
 #[test]
 fn minimal_ibs_cbs_xml() {
@@ -188,6 +189,142 @@ fn g_red_data_new() {
     let d = GRedData::new("20.0000", "15.0000");
     assert_eq!(d.p_red_aliq, "20.0000");
     assert_eq!(d.p_aliq_efet, "15.0000");
+}
+
+#[test]
+fn validate_accepts_schema_supported_ad_valorem_data() {
+    let data = IbsCbsData::new("000", "123456")
+        .g_ibs_cbs(
+            GIbsCbsData::new(
+                "1000.00",
+                GIbsUfData::new("18.0000", "180.00"),
+                GIbsMunData::new("5.00", "50.00"),
+                GCbsData::new("9.00", "90.00"),
+            )
+            .v_ibs("230.00"),
+        )
+        .g_trib_regular(GTribRegularData::new(
+            "001", "654321", "18.00", "180.00", "5.00", "50.00", "9.00", "90.00",
+        ));
+    assert_eq!(data.validate(), Ok(()));
+}
+
+#[test]
+fn validate_rejects_missing_zfm_competence_with_typed_error() {
+    let data = GCredPresIbsZfmData::new("1", "100.00");
+    assert_eq!(
+        data.validate(),
+        Err(FiscalError::MissingRequiredField {
+            field: "gCredPresIBSZFM.competApur".into()
+        })
+    );
+}
+
+#[test]
+fn zfm_contract_roundtrips_camel_case_optional_competence() {
+    let without_competence: GCredPresIbsZfmData = serde_json::from_value(serde_json::json!({
+        "tpCredPresIbsZfm": "1",
+        "vCredPresIbsZfm": "100.00"
+    }))
+    .expect("legacy payload without optional competence remains deserializable");
+    assert_eq!(without_competence.compet_apur, None);
+    let without_json = serde_json::to_value(&without_competence).expect("ZFM data serializes");
+    let without_roundtrip: GCredPresIbsZfmData =
+        serde_json::from_value(without_json).expect("ZFM data without competence roundtrips");
+    assert_eq!(without_roundtrip.compet_apur, None);
+    assert!(matches!(
+        without_roundtrip.validate(),
+        Err(FiscalError::MissingRequiredField { field }) if field == "gCredPresIBSZFM.competApur"
+    ));
+
+    let explicit_null: GCredPresIbsZfmData = serde_json::from_value(serde_json::json!({
+        "competApur": null,
+        "tpCredPresIbsZfm": "1",
+        "vCredPresIbsZfm": "100.00"
+    }))
+    .expect("explicit null remains deserializable as Option::None");
+    assert_eq!(explicit_null.compet_apur, None);
+    assert!(matches!(
+        explicit_null.validate(),
+        Err(FiscalError::MissingRequiredField { field }) if field == "gCredPresIBSZFM.competApur"
+    ));
+
+    let with_competence = GCredPresIbsZfmData::new("1", "100.00").compet_apur("2025-06");
+    let json = serde_json::to_value(&with_competence).expect("ZFM data serializes");
+    assert_eq!(json["competApur"], "2025-06");
+    assert_eq!(json["tpCredPresIbsZfm"], "1");
+    assert_eq!(json["vCredPresIbsZfm"], "100.00");
+    let with_roundtrip: GCredPresIbsZfmData =
+        serde_json::from_value(json).expect("ZFM data with competence roundtrips");
+    assert_eq!(with_roundtrip.compet_apur.as_deref(), Some("2025-06"));
+    assert_eq!(with_roundtrip.validate(), Ok(()));
+}
+
+#[test]
+fn validate_rejects_zfm_competence_outside_xsd_boundary() {
+    for competence in ["", "2024-12", "2025-00", "2025-13", "2025-1", "2025/01"] {
+        let data = GCredPresIbsZfmData::new("1", "100.00").compet_apur(competence);
+        assert!(
+            matches!(data.validate(), Err(FiscalError::InvalidTaxData(message)) if message.contains("competApur"))
+        );
+    }
+    assert_eq!(
+        GCredPresIbsZfmData::new("1", "100.00")
+            .compet_apur("2025-01")
+            .validate(),
+        Ok(())
+    );
+}
+
+#[test]
+fn validate_rejects_incompatible_groups_without_building_xml() {
+    let both = IbsCbsData::new("000", "123456")
+        .g_ibs_cbs(GIbsCbsData::new(
+            "1.00",
+            GIbsUfData::new("1.00", "1.00"),
+            GIbsMunData::new("1.00", "1.00"),
+            GCbsData::new("1.00", "1.00"),
+        ))
+        .g_ibs_cbs_mono(GIbsCbsMonoData::new("1.00", "1.00"));
+    assert!(
+        matches!(both.validate(), Err(FiscalError::InvalidTaxData(message)) if message.contains("choice"))
+    );
+
+    let regular_without_ad_valorem =
+        IbsCbsData::new("000", "123456").g_trib_regular(GTribRegularData::new(
+            "001", "123456", "1.00", "1.00", "1.00", "1.00", "1.00", "1.00",
+        ));
+    assert!(
+        matches!(regular_without_ad_valorem.validate(), Err(FiscalError::InvalidTaxData(message)) if message.contains("requires gIBSCBS"))
+    );
+}
+
+#[test]
+fn try_builder_validates_before_returning_xml_and_preserves_legacy() {
+    let invalid = IbsCbsData::new("00", "12345678");
+    assert!(matches!(
+        try_build_ibs_cbs_xml(&invalid),
+        Err(FiscalError::InvalidTaxData(_))
+    ));
+    let legacy = build_ibs_cbs_xml(&invalid);
+    assert!(legacy.contains("<IBSCBS>"));
+}
+
+#[test]
+fn try_builder_places_regular_and_compra_inside_gibscbs() {
+    let data = IbsCbsData::new("000", "123456")
+        .g_ibs_cbs(GIbsCbsData::new(
+            "100.00",
+            GIbsUfData::new("1.00", "1.00"),
+            GIbsMunData::new("1.00", "1.00"),
+            GCbsData::new("1.00", "1.00"),
+        ))
+        .g_trib_regular(GTribRegularData::new(
+            "001", "123456", "1.00", "1.00", "1.00", "1.00", "1.00", "1.00",
+        ));
+    let xml = try_build_ibs_cbs_xml(&data).unwrap();
+    assert!(xml.contains("</gCBS><gTribRegular>"));
+    assert!(xml.contains("</gTribRegular></gIBSCBS>"));
 }
 
 // ── Coverage: GIbsUfData builder setters g_dev_trib, g_red ──────────

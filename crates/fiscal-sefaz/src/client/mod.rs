@@ -1,6 +1,6 @@
 //! Async SEFAZ web service client with mTLS authentication.
 //!
-//! [`SefazClient`] wraps a [`reqwest::Client`] pre-configured with the
+//! `SefazClient` wraps a [`reqwest::Client`] pre-configured with the
 //! emitter's A1 digital certificate (PFX/PKCS#12) for mutual TLS.
 //!
 //! ```rust,no_run
@@ -98,10 +98,9 @@ impl SefazClient {
     ///
     /// Returns [`FiscalError::Network`] if the HTTP client cannot be built.
     pub fn new(pfx_buffer: &[u8], passphrase: &str) -> Result<Self, FiscalError> {
-        // reqwest usa rustls-no-provider (o provider default, aws-lc-rs,
-        // compila C e quebra o cross-compile aarch64 do napi). Instala o
-        // ring como provider do processo; idempotente, erro só significa
-        // que já havia um provider instalado.
+        // reqwest uses rustls-no-provider; select the explicitly enabled ring
+        // provider before constructing a client. Installation is process-wide
+        // and harmless when another client initialized it first.
         let _ = rustls::crypto::ring::default_provider().install_default();
 
         // Load certificate and private key from PFX using our pure-Rust parser
@@ -305,7 +304,7 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::XmlParsing`] if the local XML is missing
+    /// Returns `FiscalError::XmlParsing` if the local XML is missing
     /// required elements.
     /// Returns [`FiscalError::Network`] on SEFAZ communication failure.
     pub async fn sefaz_validate(
