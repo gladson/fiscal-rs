@@ -221,6 +221,22 @@ fn validate_rejects_missing_zfm_competence_with_typed_error() {
 }
 
 #[test]
+fn zfm_contract_roundtrips_camel_case_optional_competence() {
+    let without_competence: GCredPresIbsZfmData = serde_json::from_value(serde_json::json!({
+        "tpCredPresIbsZfm": "1",
+        "vCredPresIbsZfm": "100.00"
+    }))
+    .expect("legacy payload without optional competence remains deserializable");
+    assert_eq!(without_competence.compet_apur, None);
+
+    let with_competence = GCredPresIbsZfmData::new("1", "100.00").compet_apur("2025-06");
+    let json = serde_json::to_value(&with_competence).expect("ZFM data serializes");
+    assert_eq!(json["competApur"], "2025-06");
+    assert_eq!(json["tpCredPresIbsZfm"], "1");
+    assert_eq!(json["vCredPresIbsZfm"], "100.00");
+}
+
+#[test]
 fn validate_rejects_zfm_competence_outside_xsd_boundary() {
     for competence in ["", "2024-12", "2025-00", "2025-13", "2025-1", "2025/01"] {
         let data = GCredPresIbsZfmData::new("1", "100.00").compet_apur(competence);

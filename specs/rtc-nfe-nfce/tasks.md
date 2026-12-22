@@ -18,7 +18,7 @@ Executar uma tarefa por vez. Cada tarefa depende da conclusão e validação da 
 - [x] **T3. Adicionar validação dos dados RTC — senior-3.2.** Implementar validate, preservando a estrutura pública. Rejeitar competência ZFM ausente ou inválida e combinações incompatíveis, com erros tipados, sem omissão de dados ou valores inventados.
 - [x] **T4. Corrigir a geração e propagar erros — senior-3.2.** Implementar try_build_ibs_cbs_xml, adaptar as correções de ordem e posicionamento dos grupos e usar o caminho validado em build_det/build_from_data. Dados inválidos devem retornar erro antes da emissão.
 - [x] **T5. Comprovar conformidade estrutural — senior-3.2.** Reutilizar fiscal-xsd e os schemas PL_010. Cobrir grupos alterados, ZFM, estorno e IS, com fixtures válidas e inválidas. Resultados de sucesso devem passar pelo XSD; entradas inválidas devem ser rejeitadas.
-- [ ] **T6. Verificar contratos e bindings — senior-3.1.** Confirmar compatibilidade de construtores, campos, Serde, exports e TypeScript. Verificar a propagação dos erros pelo NAPI e registrar as mudanças de comportamento para entradas inválidas.
+- [x] **T6. Verificar contratos e bindings — senior-3.1.** Confirmar compatibilidade de construtores, campos, Serde, exports e TypeScript. Verificar a propagação dos erros pelo NAPI e registrar as mudanças de comportamento para entradas inválidas.
 - [ ] **T7. Atualizar a documentação — senior-3.1.** Documentar a API validada, exemplos de uso e erros, migração da função legada, cobertura RTC e limitações. Alinhar documentação de certificados e transporte à stack nativa existente.
 - [ ] **T8. Validar a entrega integrada — senior-3.2; validação pelo Techlead3.** Executar os checks exigidos, apresentar evidências e revisar o diff completo. Registrar conflitos resolvidos, dependências incorporadas e instruções de reversão.
 
@@ -42,6 +42,13 @@ Após essa entrega, apresentar propostas separadas para:
 3. CT-e RTC e outros documentos fiscais.
 4. Alteração de vItem, condicionada à confirmação oficial da regra e vigência.
 5. Motor de cálculo IBS/CBS, com tabelas versionadas, seleção por vigência e memória de cálculo.
+
+## Apêndice operacional T6
+
+- Contrato comparado com `09499ce3bc7203644e37e5c73825d932d8295d89`: `GCredPresIbsZfmData.compet_apur` permanece `Option<String>`, `new(tp_cred_pres_ibs_zfm, v_cred_pres_ibs_zfm)` permanece com dois argumentos, `compet_apur(...)` permanece setter encadeável, e `#[serde(rename_all = "camelCase")]`/`ts-rs` permanecem aditivos. Reexports `fiscal_core::tax_ibs_cbs` e os consumidores `InvoiceItemData.ibs_cbs` não foram removidos; `build_ibs_cbs_xml -> String` permanece legado, enquanto `try_build_ibs_cbs_xml -> Result` é o caminho verificado.
+- Regressão `zfm_contract_roundtrips_camel_case_optional_competence` comprova desserialização sem `competApur`, roundtrip com `competApur`, e os nomes camelCase existentes. `build_det`/`build_from_data` já propagam `FiscalError`; `fiscal-napi::buildInvoice` e `buildAndSignInvoice` preservam a assinatura TypeScript e convertem o erro para `napi::Error` antes de produzir XML.
+- Binding real gerado em `crates/fiscal-napi` com `npm exec --yes --package=@napi-rs/cli -- napi build --platform --release`: `index.d.ts` exporta `buildInvoice`/`buildAndSignInvoice` e 94 símbolos; `node -e "require('./index.js')"` carregou o `.node` darwin-arm64 e encontrou as funções. `npx --yes --package=typescript -- tsc --noEmit --skipLibCheck index.d.ts` passou. O pacote expõe `config: any` por contrato histórico; não há declaração TS separada de `GCredPresIbsZfmData` para alterar nesta API NAPI.
+- Checks T6: `cargo fmt --all --check`, `cargo test -p fiscal-core --all-features` (727 testes, incluindo a regressão), `cargo test -p fiscal-napi --all-features` e `cargo clippy -p fiscal-core --all-targets --all-features -- -D warnings` passaram. O `cargo clippy -p fiscal-napi ... -D warnings` permanece impedido por 124 warnings preexistentes no binding (dead_code em exports NAPI, needless_borrow, too_many_arguments e let_unit_value); nenhuma supressão foi adicionada. `cargo deny` continua pendente exclusivamente por `RUSTSEC-2026-0543` (`chrono`), sem supressão.
 
 ## Registro de autorização
 
