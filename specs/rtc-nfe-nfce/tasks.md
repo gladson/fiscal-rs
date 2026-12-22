@@ -14,7 +14,7 @@
 Executar uma tarefa por vez. Cada tarefa depende da conclusão e validação da anterior.
 
 - [ ] **T1. Preparar a base RustCrypto — senior-3.2.** Criar ambiente isolado, preservar o estado local e revisar a atualização até o SHA definido. Registrar alterações adicionais e executar os checks de referência. Confirmar RustCrypto/Rustls e ausência de OpenSSL/native-tls nas dependências resolvidas.
-- [ ] **T2. Adaptar as correções de escape XML — senior-3.2.** Incorporar somente os trechos necessários de b94e70e, preservando interfaces. Testar texto, atributos, aspas e > dentro de atributos, incluindo interoperabilidade das assinaturas existentes.
+- [x] **T2. Adaptar as correções de escape XML — senior-3.2.** Incorporar somente os trechos necessários de b94e70e, preservando interfaces. Testar texto, atributos, aspas e > dentro de atributos, incluindo interoperabilidade das assinaturas existentes.
 - [ ] **T3. Adicionar validação dos dados RTC — senior-3.2.** Implementar validate, preservando a estrutura pública. Rejeitar competência ZFM ausente ou inválida e combinações incompatíveis, com erros tipados, sem omissão de dados ou valores inventados.
 - [ ] **T4. Corrigir a geração e propagar erros — senior-3.2.** Implementar try_build_ibs_cbs_xml, adaptar as correções de ordem e posicionamento dos grupos e usar o caminho validado em build_det/build_from_data. Dados inválidos devem retornar erro antes da emissão.
 - [ ] **T5. Comprovar conformidade estrutural — senior-3.2.** Reutilizar fiscal-xsd e os schemas PL_010. Cobrir grupos alterados, ZFM, estorno e IS, com fixtures válidas e inválidas. Resultados de sucesso devem passar pelo XSD; entradas inválidas devem ser rejeitadas.
@@ -55,3 +55,10 @@ O owner aprovou a continuação após design e tasks e autorizou a execução no
 - Gates executados: `cargo fmt --all --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo test --workspace --doc --all-features` e `RUSTDOCFLAGS=-D warnings cargo doc --workspace --all-features` passaram.
 - `cargo deny check` passa bans, licenses e sources, mas permanece não verde por `RUSTSEC-2026-0543` (`chrono` não mantido; sem versão corrigida), conforme saída oficial RustSec; não foi adicionada exceção ou supressão.
 - O client municipal mantém a entrada pública `ProviderCtx::http_client`, valida o PFX com `fiscal_crypto::certificate::load_certificate`, converte a identidade para PEM PKCS#8/certificado e usa `reqwest` com `rustls-no-provider`/provider `ring`; o teste de PFX inválido comprova falha antes de transporte, sem certificado real ou transmissão.
+
+## Apêndice operacional T2
+
+- Compatibilidade pública mantida: APIs Rust/Serde/TS/NAPI existentes permanecem; `escape_xml` continua exportado para texto e `escapeXmlAttr` foi adicionado apenas como helper contextual de atributo.
+- Correções incorporadas seletivamente: escape C14N de texto/atributos, serialização de campos fiscais pelo escaper de texto e varredura quote-aware para `>`, extração de `Id` e namespace durante assinatura. Não foram incorporados contratos remotos nem validação ZFM/PL010.
+- Evidência: `cargo fmt --all`, `cargo test -p fiscal-core -p fiscal-crypto -p fiscal-napi --all-features` (712 + 65 testes unitários, doc-tests do fiscal-core; todos passaram), incluindo regressões de `>`, aspas, extração de Id e assinatura RSA-SHA1 existente.
+- `cargo deny` permanece explicitamente pendente somente por `RUSTSEC-2026-0543` em `chrono`, sem alteração de política, exceção ou supressão. T3–T8 permanecem desmarcadas e o checkpoint do Techlead3 ainda é necessário antes de avançar.

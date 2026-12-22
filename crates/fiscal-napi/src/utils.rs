@@ -345,8 +345,7 @@ pub fn timezone_for_uf(uf: String) -> napi::Result<Option<String>> {
 
 // ── XML Utils ───────────────────────────────────────────────────
 
-/// Escape special XML characters in text content and attribute values,
-/// replacing `&`, `<`, `>`, `"`, and `'` with their XML entity equivalents.
+/// Escape special XML characters for backwards-compatible general use.
 ///
 /// # Examples
 ///
@@ -357,6 +356,12 @@ pub fn timezone_for_uf(uf: String) -> napi::Result<Option<String>> {
 #[napi]
 pub fn escape_xml(s: String) -> napi::Result<String> {
     Ok(fiscal_core::xml_utils::escape_xml(&s))
+}
+
+/// Escape an XML double-quoted attribute value.
+#[napi]
+pub fn escape_xml_attr(s: String) -> napi::Result<String> {
+    Ok(fiscal_core::xml_utils::escape_xml_attr(&s))
 }
 
 /// Extract the text content of the first occurrence of a simple XML tag in a

@@ -753,3 +753,18 @@ fn sign_cte_xml_missing_inf_cte_errors() {
     let result = sign_cte_xml("<CTe><other/></CTe>", &cert.private_key, &cert.certificate);
     assert!(result.is_err());
 }
+
+#[test]
+fn canonicalize_keeps_gt_inside_attribute_value() {
+    let xml = r#"<obsCont xCampo="A>B" b="1"><xTexto>x</xTexto></obsCont>"#;
+    assert_eq!(
+        canonicalize_xml(xml),
+        r#"<obsCont b="1" xCampo="A>B"><xTexto>x</xTexto></obsCont>"#
+    );
+}
+
+#[test]
+fn extract_element_id_ignores_gt_in_earlier_attribute() {
+    let xml = r#"<infNFe a="x>y" Id="NFe123" versao="4.00"></infNFe>"#;
+    assert_eq!(extract_element_id(xml, "infNFe").unwrap(), "NFe123");
+}
