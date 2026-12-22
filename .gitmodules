@@ -1,4 +1,4 @@
 [submodule "docs"]
 	path = docs
-	url = https://github.com/JoaoHenriqueBarbosa/fiscal-rs-docs.git
+	url = https://github.com/gladson/fiscal-rs-docs.git
 	branch = main
