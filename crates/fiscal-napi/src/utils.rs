@@ -359,6 +359,7 @@ pub fn escape_xml(s: String) -> napi::Result<String> {
 }
 
 /// Escape an XML double-quoted attribute value.
+#[allow(dead_code)] // napi-rs registers this export outside Rust's dead-code analysis.
 #[napi]
 pub fn escape_xml_attr(s: String) -> napi::Result<String> {
     Ok(fiscal_core::xml_utils::escape_xml_attr(&s))
