@@ -13,6 +13,11 @@ jobs:
           if [ "$before" = "0000000000000000000000000000000000000000" ]; then
             commits=$(git rev-list "$GITHUB_SHA")
           else
+            git cat-file -e "$GITHUB_SHA^{commit}"
+            git cat-file -e "$before^{commit}"
+            git merge-base --is-ancestor "$before" "$GITHUB_SHA"
             commits=$(git rev-list "$before..$GITHUB_SHA")
           fi
-          for commit in $commits; do git diff-tree --no-commit-id --name-only -r "$commit"; done | awk 'index($0,"specs/rtc-nfe-nfce/")==1 {found=1} END{exit found ? 1 : 0}'
+          for commit in $commits; do
+            test -z "$(git ls-tree -r --name-only "$commit" -- specs/rtc-nfe-nfce/)"
+          done
