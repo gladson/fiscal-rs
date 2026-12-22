@@ -6,7 +6,7 @@ if [ "${1-}" = "--staged" ]; then
 else
   old=${1:?old commit required}
   new=${2:?new commit required}
-  if [ "$old" = "0000000000000000000000000000000000000000" ]; then
+  if [ "$old" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$old^{commit}" 2>/dev/null; then
     commits=$(git rev-list "$new")
   else
     commits=$(git rev-list "$old..$new")
