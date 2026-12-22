@@ -46,3 +46,12 @@ Após essa entrega, apresentar propostas separadas para:
 ## Registro de autorização
 
 O owner aprovou a continuação após design e tasks e autorizou a execução no grupo FiscalRS. O modo de planejamento terminou. Cada tarefa será marcada como concluída somente após o checkpoint técnico correspondente.
+
+## Apêndice operacional T1
+
+- Worktree isolado: `/Users/gladson/orca/workspaces/fiscal_rs/rtc-t1-base`, branch `gladson/rtc-t1-base`; estado final limpo em `bc4f33a7f501eba9725040f313e9a948fd7bc7e6`.
+- Commits desta preparação: `3f776bae7fe161e34b68df0ddd9043a5d1ef728a` (especificações), `9cb3e4ea1044f3f84149f8932e65f2228d91596a` (links intra-doc), `86eb5ea5a459cf2f241c695bcdf412dfe0b616bd` (client municipal Rustls/ring), `b62c1afbbc4e416b0948e853a3f17a076b9ddf2b` e `bc4f33a7f501eba9725040f313e9a948fd7bc7e6` (dependências e provider).
+- Grafo final `cargo tree --workspace --all-features --target all`: `rustls 0.23.46`, `ring 0.17.14`, `hyper-rustls` e `tokio-rustls`; inversões para `native-tls`, `openssl` e `openssl-sys` não encontram package ID.
+- Gates executados: `cargo fmt --all --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `cargo test --workspace --doc --all-features` e `RUSTDOCFLAGS=-D warnings cargo doc --workspace --all-features` passaram.
+- `cargo deny check` passa bans, licenses e sources, mas permanece não verde por `RUSTSEC-2026-0543` (`chrono` não mantido; sem versão corrigida), conforme saída oficial RustSec; não foi adicionada exceção ou supressão.
+- O client municipal mantém a entrada pública `ProviderCtx::http_client`, valida o PFX com `fiscal_crypto::certificate::load_certificate`, converte a identidade para PEM PKCS#8/certificado e usa `reqwest` com `rustls-no-provider`/provider `ring`; o teste de PFX inválido comprova falha antes de transporte, sem certificado real ou transmissão.
