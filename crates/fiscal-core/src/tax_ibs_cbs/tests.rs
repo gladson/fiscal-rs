@@ -232,6 +232,22 @@ fn zfm_contract_roundtrips_camel_case_optional_competence() {
     let without_roundtrip: GCredPresIbsZfmData =
         serde_json::from_value(without_json).expect("ZFM data without competence roundtrips");
     assert_eq!(without_roundtrip.compet_apur, None);
+    assert!(matches!(
+        without_roundtrip.validate(),
+        Err(FiscalError::MissingRequiredField { field }) if field == "gCredPresIBSZFM.competApur"
+    ));
+
+    let explicit_null: GCredPresIbsZfmData = serde_json::from_value(serde_json::json!({
+        "competApur": null,
+        "tpCredPresIbsZfm": "1",
+        "vCredPresIbsZfm": "100.00"
+    }))
+    .expect("explicit null remains deserializable as Option::None");
+    assert_eq!(explicit_null.compet_apur, None);
+    assert!(matches!(
+        explicit_null.validate(),
+        Err(FiscalError::MissingRequiredField { field }) if field == "gCredPresIBSZFM.competApur"
+    ));
 
     let with_competence = GCredPresIbsZfmData::new("1", "100.00").compet_apur("2025-06");
     let json = serde_json::to_value(&with_competence).expect("ZFM data serializes");
@@ -241,6 +257,7 @@ fn zfm_contract_roundtrips_camel_case_optional_competence() {
     let with_roundtrip: GCredPresIbsZfmData =
         serde_json::from_value(json).expect("ZFM data with competence roundtrips");
     assert_eq!(with_roundtrip.compet_apur.as_deref(), Some("2025-06"));
+    assert_eq!(with_roundtrip.validate(), Ok(()));
 }
 
 #[test]
