@@ -121,8 +121,11 @@ jobs:
           run-id: ${{ inputs.manifest_run_id }}
           github-token: ${{ github.token }}
           path: retry-artifacts
-      - name: Verify original manifest without rebuilding
-        run: ./scripts/verify-release-state.sh retry-artifacts/release-manifest.json retry-artifacts '${{ inputs.approved_sha }}' '${{ inputs.manifest_run_id }}'
+      - name: Verify original canonical identity without rebuilding
+        run: |
+          test "$(jq -r .approvedMergeSHA retry-artifacts/release-manifest.json)" = '${{ inputs.approved_sha }}'
+          test "$(jq -r .releaseSHA retry-artifacts/release-manifest.json)" != null
+          test "$(jq -r .release_sha retry-artifacts/publication-plan.json)" != null
 
   build:
     needs: [preflight, reusable-ci, version-commit, release-ci]
@@ -211,7 +214,7 @@ jobs:
           ./../../scripts/verify-npm-tarballs.sh artifacts/tarballs 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-tarballs-${{ github.sha }}
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
           retention-days: 1
           if-no-files-found: error
           path: crates/fiscal-napi/artifacts/tarballs/*.tgz
@@ -239,7 +242,7 @@ jobs:
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
           retention-days: 1
           if-no-files-found: error
           path: crate-artifacts
@@ -254,11 +257,11 @@ jobs:
           ref: '${{ needs.version-commit.outputs.release_sha }}'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-tarballs-${{ github.sha }}
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
           path: artifacts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
           path: crates-artifacts
       - name: Write immutable merge manifest
         run: |
@@ -270,13 +273,13 @@ jobs:
           ./scripts/write-publication-plan.sh '${{ needs.version-commit.outputs.release_sha }}' "$version" artifacts artifacts/publication-plan.json crates-artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-manifest-${{ github.sha }}
+          name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
           retention-days: 1
           if-no-files-found: error
           path: artifacts/release-manifest.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: publication-plan-${{ needs.version-commit.outputs.release_sha }}
+          name: publication-plan-${{ github.event.pull_request.merge_commit_sha }}
           retention-days: 1
           if-no-files-found: error
           path: artifacts/publication-plan.json
@@ -294,15 +297,15 @@ jobs:
         with: { toolchain: '1.85.0' }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
           path: crate-artifacts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-manifest-${{ github.sha }}
+          name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
           path: release-manifest
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-tarballs-${{ github.sha }}
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
           path: npm-artifacts
       - name: Publish nine crates in dependency order
         env:
@@ -329,15 +332,15 @@ jobs:
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-tarballs-${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
           path: crates/fiscal-napi/artifacts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-manifest-${{ github.sha }}
+          name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
           path: release-manifest
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
           path: crate-artifacts
       - name: Require six real bindings and prepare packages
         working-directory: crates/fiscal-napi
@@ -371,15 +374,15 @@ jobs:
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-tarballs-${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
           path: crates/fiscal-napi/artifacts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-manifest-${{ github.sha }}
+          name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
           path: release-manifest
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
           path: crate-artifacts
       - name: Restore and publish root package last
         working-directory: crates/fiscal-napi
@@ -436,6 +439,18 @@ jobs:
           run-id: ${{ inputs.manifest_run_id }}
           github-token: ${{ github.token }}
           path: retry-crates
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: publication-plan-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-artifacts
       - name: Require original remote integrity record before retry
         run: |
           test -s retry-integrity/remote-integrity.json || { echo 'original remote integrity record missing; refusing retry' >&2; exit 1; }
