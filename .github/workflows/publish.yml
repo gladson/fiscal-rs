@@ -313,3 +313,80 @@ jobs:
         run: |
           cp artifacts/index.js artifacts/index.d.ts .
           npm publish --access public --provenance
+
+  retry-publish:
+    needs: retry-guard
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.retry-guard.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read, id-token: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { ref: '${{ inputs.approved_sha }}' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-tarballs-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-tarballs
+      - name: Require original remote integrity record before retry
+        run: |
+          test -s retry-artifacts/remote-integrity.json || { echo 'original remote integrity record missing; refusing retry' >&2; exit 1; }
+          ./scripts/verify-npm-tarballs.sh retry-tarballs 7
+          jq -e --arg sha '${{ inputs.approved_sha }}' '.merge_sha == $sha' retry-artifacts/release-manifest.json
+          ./scripts/verify-remote-publications.sh retry-artifacts/npm-integrity.tsv retry-artifacts/crate-integrity.tsv
+      - name: Publish only original tarballs
+        env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' }
+        run: for tarball in retry-tarballs/*.tgz; do npm publish "$tarball" --access public --provenance; done
+
+  verify-release:
+    needs: [publish-root, retry-publish]
+    if: ${{ always() && ((needs.publish-root.result == 'success' && github.event_name == 'pull_request') || (needs.retry-publish.result == 'success' && github.event_name == 'workflow_dispatch')) }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}'
+      - name: Verify nine crates and seven npm packages before tagging
+        run: |
+          test -s release-versions.json
+          test -s remote-integrity.json || { echo 'remote integrity record missing; refusing tag/release' >&2; exit 1; }
+          ./scripts/verify-remote-publications.sh npm-integrity.tsv crate-integrity.tsv
+
+  tag-release:
+    needs: verify-release
+    if: ${{ needs.verify-release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { fetch-depth: 0, ref: '${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}' }
+      - name: Tag and create release only after remote verification
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: |
+          version=$(jq -r '.version' release-versions.json)
+          tag="v$version"
+          git tag -a "$tag" -m "Release $tag"
+          git push origin "$tag"
+          gh release create "$tag" --verify-tag --generate-notes
+
+  sync-version-master:
+    needs: version-commit
+    if: ${{ github.event_name == 'pull_request' && needs.version-commit.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { fetch-depth: 0, ref: master }
+      - name: Sync release metadata only, refusing concurrent master advance
+        env: { RELEASE_SHA: '${{ needs.version-commit.outputs.release_sha }}' }
+        run: |
+          git fetch origin deploy
+          git diff --name-only "origin/master...origin/deploy" | grep -Ev '^(Cargo.toml|Cargo.lock|crates/fiscal-napi/package.json|release-versions.json)$' && { echo 'product diff cannot be synced automatically' >&2; exit 1; } || :
+          git diff --quiet origin/master -- Cargo.toml Cargo.lock crates/fiscal-napi/package.json release-versions.json || true
+          git config user.name 'Gladson Brito'
+          git config user.email 'gbrito@paytech.com.br'
+          git cherry-pick "$RELEASE_SHA"
+          git diff --name-only HEAD^ HEAD | grep -Ev '^(Cargo.toml|Cargo.lock|crates/fiscal-napi/package.json|release-versions.json)$' && exit 1 || :
+          git push origin HEAD:master
