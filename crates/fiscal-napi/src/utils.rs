@@ -1,3 +1,5 @@
+#![allow(clippy::too_many_arguments)]
+
 use napi_derive::napi;
 
 // ── Standardize ─────────────────────────────────────────────────
@@ -118,7 +120,7 @@ pub fn xml_to_value(xml: String) -> napi::Result<serde_json::Value> {
 pub fn xml_to_map(xml: String) -> napi::Result<serde_json::Value> {
     let result = fiscal_core::standardize::xml_to_map(&xml)
         .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-    serde_json::to_value(&result).map_err(|e| napi::Error::from_reason(e.to_string()))
+    serde_json::to_value(result).map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
 // ── Convert ─────────────────────────────────────────────────────
@@ -307,7 +309,7 @@ pub fn calculate_check_digit(gtin: String) -> napi::Result<u8> {
 pub fn get_state_code(uf: String) -> napi::Result<serde_json::Value> {
     let result = fiscal_core::state_codes::get_state_code(&uf)
         .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-    serde_json::to_value(&result).map_err(|e| napi::Error::from_reason(e.to_string()))
+    serde_json::to_value(result).map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
 /// Get the UF abbreviation for an IBGE numeric code.
@@ -320,7 +322,7 @@ pub fn get_state_code(uf: String) -> napi::Result<serde_json::Value> {
 pub fn get_state_by_code(code: String) -> napi::Result<serde_json::Value> {
     let result = fiscal_core::state_codes::get_state_by_code(&code)
         .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-    serde_json::to_value(&result).map_err(|e| napi::Error::from_reason(e.to_string()))
+    serde_json::to_value(result).map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
 // ── Timezone ────────────────────────────────────────────────────
@@ -479,9 +481,9 @@ pub fn replace_unacceptable_characters(input: String) -> napi::Result<String> {
 /// ```
 #[napi]
 pub fn validate_xml(xml: String) -> napi::Result<serde_json::Value> {
-    let result = fiscal_core::xml_utils::validate_xml(&xml)
+    fiscal_core::xml_utils::validate_xml(&xml)
         .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-    serde_json::to_value(&result).map_err(|e| napi::Error::from_reason(e.to_string()))
+    Ok(serde_json::Value::Null)
 }
 
 /// Remove characters that are invalid in XML 1.0 documents.
@@ -634,9 +636,9 @@ pub fn is_valid_xml(content: String) -> napi::Result<bool> {
 /// ```
 #[napi]
 pub fn validate_nfe_xml(xml: String, version: String) -> napi::Result<serde_json::Value> {
-    let result = fiscal_sefaz::validate::validate_nfe_xml(&xml, &version)
+    fiscal_sefaz::validate::validate_nfe_xml(&xml, &version)
         .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-    serde_json::to_value(&result).map_err(|e| napi::Error::from_reason(e.to_string()))
+    Ok(serde_json::Value::Null)
 }
 
 /// Extract validation data from an authorized NF-e XML for comparison
@@ -724,9 +726,9 @@ pub fn validate_request_xml(
     version: String,
     method: String,
 ) -> napi::Result<serde_json::Value> {
-    let result = fiscal_sefaz::validate::validate_request_xml(&xml, &version, &method)
+    fiscal_sefaz::validate::validate_request_xml(&xml, &version, &method)
         .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-    serde_json::to_value(&result).map_err(|e| napi::Error::from_reason(e.to_string()))
+    Ok(serde_json::Value::Null)
 }
 
 // ── SEFAZ URLs ──────────────────────────────────────────────────

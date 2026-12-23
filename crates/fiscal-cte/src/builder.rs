@@ -102,47 +102,6 @@ pub(crate) fn format_datetime_cte(dt: &fiscal_core::FiscalDateTime, uf: &str) ->
     dt.with_offset(offset).format_seconds()
 }
 
-#[cfg(test)]
-mod datetime_tests {
-    use super::format_datetime_cte;
-    use fiscal_core::{FiscalDate, FiscalDateTime, FiscalOffset};
-
-    fn brt(y: i16, m: i8, d: i8, h: i8, min: i8) -> FiscalDateTime {
-        FiscalDateTime::from_local(
-            FiscalDate::new(y, m, d).unwrap(),
-            h,
-            min,
-            0,
-            0,
-            FiscalOffset::west(3).unwrap(),
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn am_converts_brt_to_amt() {
-        // 10:30 BRT (UTC-3) = 09:30 AMT (UTC-4)
-        let dt = brt(2026, 1, 15, 10, 30);
-        let out = format_datetime_cte(&dt, "AM");
-        assert_eq!(out, "2026-01-15T09:30:00-04:00");
-    }
-
-    #[test]
-    fn sp_stays_brt() {
-        let dt = brt(2026, 6, 10, 14, 0);
-        let out = format_datetime_cte(&dt, "SP");
-        assert_eq!(out, "2026-06-10T14:00:00-03:00");
-    }
-
-    #[test]
-    fn ac_converts_brt_to_act() {
-        // 10:00 BRT (UTC-3) = 08:00 ACT (UTC-5)
-        let dt = brt(2026, 3, 1, 10, 0);
-        let out = format_datetime_cte(&dt, "AC");
-        assert_eq!(out, "2026-03-01T08:00:00-05:00");
-    }
-}
-
 /// Emit a `<CNPJ>` or `<CPF>` element from a [`Documento`].
 pub(crate) fn build_documento(doc: &Documento) -> String {
     match doc {
@@ -707,4 +666,43 @@ pub(crate) fn build_inf_resp_tec(rt: &InfRespTec) -> String {
             tag("fone", &[], TagContent::Text(&rt.fone)),
         ]),
     )
+}
+
+#[cfg(test)]
+mod datetime_tests {
+    use super::format_datetime_cte;
+    use fiscal_core::{FiscalDate, FiscalDateTime, FiscalOffset};
+
+    fn brt(y: i16, m: i8, d: i8, h: i8, min: i8) -> FiscalDateTime {
+        FiscalDateTime::from_local(
+            FiscalDate::new(y, m, d).unwrap(),
+            h,
+            min,
+            0,
+            0,
+            FiscalOffset::west(3).unwrap(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn am_converts_brt_to_amt() {
+        let dt = brt(2026, 1, 15, 10, 30);
+        let out = format_datetime_cte(&dt, "AM");
+        assert_eq!(out, "2026-01-15T09:30:00-04:00");
+    }
+
+    #[test]
+    fn sp_stays_brt() {
+        let dt = brt(2026, 6, 10, 14, 0);
+        let out = format_datetime_cte(&dt, "SP");
+        assert_eq!(out, "2026-06-10T14:00:00-03:00");
+    }
+
+    #[test]
+    fn ac_converts_brt_to_act() {
+        let dt = brt(2026, 3, 1, 10, 0);
+        let out = format_datetime_cte(&dt, "AC");
+        assert_eq!(out, "2026-03-01T08:00:00-05:00");
+    }
 }
