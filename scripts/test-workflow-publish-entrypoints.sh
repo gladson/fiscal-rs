@@ -19,15 +19,15 @@ approved=$(printf 'a%.0s' $(seq 1 40)); release=$(printf 'b%.0s' $(seq 1 40))
 ./scripts/write-canonical-manifest.sh "$approved" "$release" 0.8.1 "$root/npm" "$root/crate" "$root/manifest.json"
 cp "$root/npm"/* "$root/files/npm/"; cp "$root/crate"/* "$root/files/crate/"
 ./scripts/verify-release-inputs.sh "$root/manifest.json" "$root/files/npm" "$root/files/crate" "$approved" "$release"
+port="$root/crate-port"; digests="$root/crate-digests"
+ruby scripts/fake-crates-server.rb "$port" "$digests" 9 & crate_server=$!
+while test ! -s "$port"; do sleep 0.01; done
 printf altered >> "$root/files/npm/fiscalbr-0.8.1.tgz"
 if ./scripts/verify-release-inputs.sh "$root/manifest.json" "$root/files/npm" "$root/files/crate" "$approved" "$release"; then
   echo 'mutated artifact was accepted' >&2; exit 1
 fi
+test ! -s "$digests"
 cp "$root/npm/fiscalbr-0.8.1.tgz" "$root/files/npm/fiscalbr-0.8.1.tgz"
-
-port="$root/crate-port"; digests="$root/crate-digests"
-ruby scripts/fake-crates-server.rb "$port" "$digests" 9 & crate_server=$!
-while test ! -s "$port"; do sleep 0.01; done
 CRATE_PUBLISH_ENDPOINT="http://127.0.0.1:$(cat "$port")" CARGO_REGISTRY_TOKEN=test-token \
   ./scripts/publish-crate-archives.sh "$root/crate" "$root/meta"
 wait "$crate_server"
