@@ -33,14 +33,15 @@ fn minimal_nfe55_item() -> InvoiceItemData {
 
 /// Helper to build a minimal NF-e 55 InvoiceBuilder for tests that just need valid XML output.
 fn minimal_nfe55(number: u32) -> InvoiceBuilder {
-    use chrono::FixedOffset;
-    let offset = FixedOffset::west_opt(3 * 3600).unwrap();
-    let dt = chrono::NaiveDate::from_ymd_opt(2017, 3, 3)
-        .unwrap()
-        .and_hms_opt(11, 30, 0)
-        .unwrap()
-        .and_local_timezone(offset)
-        .unwrap();
+    let dt = fiscal::FiscalDateTime::from_local(
+        fiscal::FiscalDate::new(2017, 3, 3).unwrap(),
+        11,
+        30,
+        0,
+        0,
+        fiscal::FiscalOffset::west(3).unwrap(),
+    )
+    .unwrap();
 
     InvoiceBuilder::new(
         IssuerData::new(
@@ -447,14 +448,15 @@ mod deep_coverage_test {
 
         #[test]
         fn get_modelo_returns_65() {
-            use chrono::FixedOffset;
-            let offset = FixedOffset::west_opt(3 * 3600).unwrap();
-            let dt = chrono::NaiveDate::from_ymd_opt(2017, 3, 3)
-                .unwrap()
-                .and_hms_opt(11, 30, 0)
-                .unwrap()
-                .and_local_timezone(offset)
-                .unwrap();
+            let dt = fiscal::FiscalDateTime::from_local(
+                fiscal::FiscalDate::new(2017, 3, 3).unwrap(),
+                11,
+                30,
+                0,
+                0,
+                fiscal::FiscalOffset::west(3).unwrap(),
+            )
+            .unwrap();
 
             let mut item = minimal_nfe55_item();
             item.quantity = 1.0;
@@ -1925,7 +1927,7 @@ mod communication_coverage_test {
 
         #[test]
         fn with_current_year() {
-            let current_year = chrono::Local::now().format("%y").to_string();
+            let current_year = "26".to_string();
             let year_u16: u16 = current_year.parse().unwrap();
             let xml = fiscal::sefaz::request_builders::build_inutilizacao_request(
                 year_u16,

@@ -7,13 +7,14 @@ use crate::xml_utils::{TagContent, tag};
 /// Format date/time for NF-e (ISO 8601 with Brazil timezone offset).
 ///
 /// SEFAZ rejects UTC `"Z"` suffix — requires explicit offset like `-03:00`.
-pub fn format_datetime_nfe(dt: &chrono::DateTime<chrono::FixedOffset>, state_code: &str) -> String {
+pub fn format_datetime_nfe(dt: &crate::datetime::FiscalDateTime, state_code: &str) -> String {
     let offset = match state_code {
         "AC" => "-05:00",
         "AM" | "RO" | "RR" | "MT" | "MS" => "-04:00",
         _ => "-03:00",
     };
-    format!("{}{offset}", dt.format("%Y-%m-%dT%H:%M:%S"))
+    let target = offset.parse().expect("static fiscal offset");
+    dt.with_offset(target).format_seconds()
 }
 
 /// Build the `<ide>` element with all identification fields.

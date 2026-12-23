@@ -91,10 +91,8 @@ pub(super) fn build_event_xml_with_org(
         .map(|d| d.as_millis().to_string())
         .unwrap_or_else(|_| "1".to_string());
     // Event datetime with BRT offset (-03:00)
-    let dh_evento = chrono::Utc::now()
-        .with_timezone(&chrono::FixedOffset::west_opt(3 * 3600).unwrap())
-        .format("%Y-%m-%dT%H:%M:%S%:z")
-        .to_string();
+    let dh_evento = fiscal_core::FiscalDateTime::now(fiscal_core::FiscalOffset::west(3).unwrap())
+        .format_seconds();
 
     format!(
         "<envEvento xmlns=\"{NFE_NAMESPACE}\" versao=\"1.00\"><idLote>{lot_id}</idLote><evento xmlns=\"{NFE_NAMESPACE}\" versao=\"1.00\"><infEvento Id=\"{event_id}\"><cOrgao>{org_code}</cOrgao><tpAmb>{tp_amb}</tpAmb>{tax_id_tag}<chNFe>{access_key}</chNFe><dhEvento>{dh_evento}</dhEvento><tpEvento>{event_type}</tpEvento><nSeqEvento>{seq}</nSeqEvento><verEvento>1.00</verEvento><detEvento versao=\"1.00\"><descEvento>{desc_evento}</descEvento>{additional_tags}</detEvento></infEvento></evento></envEvento>"

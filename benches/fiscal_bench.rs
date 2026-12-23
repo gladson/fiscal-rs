@@ -1,4 +1,3 @@
-use chrono::TimeZone;
 use fiscal::certificate::sign_xml;
 use fiscal::complement::{attach_b2b, attach_event_protocol, attach_inutilizacao, attach_protocol};
 use fiscal::contingency::{Contingency, adjust_nfe_contingency, contingency_for_state};
@@ -656,10 +655,15 @@ fn bench_generate_numeric_code(bencher: divan::Bencher) {
 
 #[divan::bench]
 fn bench_format_year_month(bencher: divan::Bencher) {
-    let dt = chrono::FixedOffset::west_opt(3 * 3600)
-        .unwrap()
-        .with_ymd_and_hms(2026, 3, 11, 10, 30, 0)
-        .unwrap();
+    let dt = fiscal::FiscalDateTime::from_local(
+        fiscal::FiscalDate::new(2026, 3, 11).unwrap(),
+        10,
+        30,
+        0,
+        0,
+        fiscal::FiscalOffset::west(3).unwrap(),
+    )
+    .unwrap();
     bencher.bench(|| format_year_month(divan::black_box(&dt)));
 }
 
@@ -697,10 +701,15 @@ fn bench_tax_id_to_xml_tag(bencher: divan::Bencher) {
 
 #[divan::bench]
 fn bench_format_datetime_nfe(bencher: divan::Bencher) {
-    let dt = chrono::FixedOffset::west_opt(3 * 3600)
-        .unwrap()
-        .with_ymd_and_hms(2026, 3, 11, 10, 30, 0)
-        .unwrap();
+    let dt = fiscal::FiscalDateTime::from_local(
+        fiscal::FiscalDate::new(2026, 3, 11).unwrap(),
+        10,
+        30,
+        0,
+        0,
+        fiscal::FiscalOffset::west(3).unwrap(),
+    )
+    .unwrap();
     bencher.bench(|| format_datetime_nfe(divan::black_box(&dt), divan::black_box("PR")));
 }
 

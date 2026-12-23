@@ -13,7 +13,6 @@ readme = "README.md"
 [dependencies]
 fiscal-core = { path = "../fiscal-core", version = "0.7.3" }
 serde = { version = "1", features = ["derive"] }
-chrono = { version = "0.4", features = ["serde"] }
 
 [dev-dependencies]
 fiscal-crypto = { path = "../fiscal-crypto", version = "0.5.0" }

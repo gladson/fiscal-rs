@@ -92,36 +92,44 @@ pub fn build_cte_xml(data: &CteBuildData) -> Result<String, FiscalError> {
 /// Converts the instant to the UF's local timezone before formatting so that
 /// the AAMM in the access key matches the `dhEmi` field even across midnight
 /// or month-end crossings (same fix applied to MDF-e in fiscal-mdfe).
-pub(crate) fn format_datetime_cte(dt: &chrono::DateTime<chrono::FixedOffset>, uf: &str) -> String {
+pub(crate) fn format_datetime_cte(dt: &fiscal_core::FiscalDateTime, uf: &str) -> String {
     let secs = match uf {
         "AC" => 5 * 3600,
         "AM" | "RO" | "RR" | "MT" | "MS" => 4 * 3600,
         _ => 3 * 3600,
     };
-    let offset = chrono::FixedOffset::west_opt(secs).expect("static offset is valid");
-    let local = dt.with_timezone(&offset);
-    local.format("%Y-%m-%dT%H:%M:%S%:z").to_string()
+    let offset = fiscal_core::FiscalOffset::from_seconds(-secs).expect("static offset is valid");
+    dt.with_offset(offset).format_seconds()
 }
 
 #[cfg(test)]
 mod datetime_tests {
-    use chrono::{FixedOffset, TimeZone};
-
     use super::format_datetime_cte;
+    use fiscal_core::{FiscalDate, FiscalDateTime, FiscalOffset};
+
+    fn brt(y: i16, m: i8, d: i8, h: i8, min: i8) -> FiscalDateTime {
+        FiscalDateTime::from_local(
+            FiscalDate::new(y, m, d).unwrap(),
+            h,
+            min,
+            0,
+            0,
+            FiscalOffset::west(3).unwrap(),
+        )
+        .unwrap()
+    }
 
     #[test]
     fn am_converts_brt_to_amt() {
         // 10:30 BRT (UTC-3) = 09:30 AMT (UTC-4)
-        let brt = FixedOffset::west_opt(3 * 3600).unwrap();
-        let dt = brt.with_ymd_and_hms(2026, 1, 15, 10, 30, 0).unwrap();
+        let dt = brt(2026, 1, 15, 10, 30);
         let out = format_datetime_cte(&dt, "AM");
         assert_eq!(out, "2026-01-15T09:30:00-04:00");
     }
 
     #[test]
     fn sp_stays_brt() {
-        let brt = FixedOffset::west_opt(3 * 3600).unwrap();
-        let dt = brt.with_ymd_and_hms(2026, 6, 10, 14, 0, 0).unwrap();
+        let dt = brt(2026, 6, 10, 14, 0);
         let out = format_datetime_cte(&dt, "SP");
         assert_eq!(out, "2026-06-10T14:00:00-03:00");
     }
@@ -129,8 +137,7 @@ mod datetime_tests {
     #[test]
     fn ac_converts_brt_to_act() {
         // 10:00 BRT (UTC-3) = 08:00 ACT (UTC-5)
-        let brt = FixedOffset::west_opt(3 * 3600).unwrap();
-        let dt = brt.with_ymd_and_hms(2026, 3, 1, 10, 0, 0).unwrap();
+        let dt = brt(2026, 3, 1, 10, 0);
         let out = format_datetime_cte(&dt, "AC");
         assert_eq!(out, "2026-03-01T08:00:00-05:00");
     }

@@ -16,7 +16,6 @@ client = ["dep:reqwest", "dep:rustls"]
 [dependencies]
 fiscal-core = { path = "../fiscal-core", version = "0.7.3" }
 fiscal-crypto = { path = "../fiscal-crypto", version = "0.5.0" }
-chrono = { version = "0.4", features = ["serde"] }
 quick-xml = "0.41"
 # rustls-no-provider + rustls/ring: o provider default do rustls (aws-lc-rs)
 # compila C e quebra o cross-compile aarch64-gnu do napi (falta stdatomic.h

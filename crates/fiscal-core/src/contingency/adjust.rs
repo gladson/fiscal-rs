@@ -219,12 +219,11 @@ pub(super) fn format_timestamp_with_offset(timestamp: u64, offset: &str) -> Stri
     // Parse offset to get total seconds
     let offset_seconds = parse_offset_seconds(offset);
 
-    // Create a chrono FixedOffset and format
-    if let Some(fo) = chrono::FixedOffset::east_opt(offset_seconds) {
-        if let Some(dt) = chrono::DateTime::from_timestamp(timestamp as i64, 0) {
-            let local = dt.with_timezone(&fo);
-            return local.format("%Y-%m-%dT%H:%M:%S").to_string() + offset;
-        }
+    if let (Ok(fo), Ok(ts)) = (
+        crate::datetime::FiscalOffset::from_seconds(offset_seconds),
+        jiff::Timestamp::from_second(timestamp as i64),
+    ) {
+        return crate::datetime::FiscalDateTime::from_timestamp(ts, fo).format_seconds();
     }
 
     // Fallback: just format as UTC

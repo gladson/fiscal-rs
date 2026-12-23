@@ -336,7 +336,6 @@ mod certificate_test {
 
     #[test]
     fn pj_certificate_extracts_cnpj_and_validity_date() {
-        use chrono::Datelike;
         let pfx_bytes = std::fs::read(CNPJ_PFX_PATH).expect("Failed to read PJ PFX");
         let cert_data = fiscal::certificate::load_certificate(&pfx_bytes, PASSWORD)
             .expect("load_certificate failed");
@@ -361,7 +360,6 @@ mod certificate_test {
 
     #[test]
     fn pf_certificate_extracts_cpf_and_validity_date() {
-        use chrono::Datelike;
         let pfx_bytes = std::fs::read(CPF_PFX_PATH).expect("Failed to read PF PFX");
         let cert_data = fiscal::certificate::load_certificate(&pfx_bytes, PASSWORD)
             .expect("load_certificate failed");

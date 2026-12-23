@@ -172,15 +172,19 @@ fn extract_cn_from_name(name: &x509_cert::name::Name) -> String {
     format!("{name:?}")
 }
 
-/// Convert an x509-cert Time to a chrono NaiveDate.
-fn x509_time_to_naive_date(time: &x509_cert::time::Time) -> Result<chrono::NaiveDate, FiscalError> {
-    // Convert to SystemTime -> Unix timestamp -> NaiveDate
+/// Convert an x509-cert Time to a fiscal civil date.
+fn x509_time_to_naive_date(
+    time: &x509_cert::time::Time,
+) -> Result<fiscal_core::FiscalDate, FiscalError> {
     let system_time = match time {
         x509_cert::time::Time::UtcTime(utc) => utc.to_system_time(),
         x509_cert::time::Time::GeneralTime(gt) => gt.to_system_time(),
     };
 
-    // Use chrono to convert
-    let dt: chrono::DateTime<chrono::Utc> = system_time.into();
-    Ok(dt.date_naive())
+    let timestamp = jiff::Timestamp::try_from(system_time)
+        .map_err(|err| FiscalError::Certificate(err.to_string()))?;
+    Ok(
+        fiscal_core::FiscalDateTime::from_timestamp(timestamp, fiscal_core::FiscalOffset::UTC)
+            .date(),
+    )
 }

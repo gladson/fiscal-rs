@@ -153,10 +153,9 @@ pub fn build_event_batch_request(
     let tp_amb = environment.as_str();
 
     // Event datetime with BRT offset (-03:00)
-    let dh_evento = chrono::Utc::now()
-        .with_timezone(&chrono::FixedOffset::west_opt(3 * 3600).expect("valid offset"))
-        .format("%Y-%m-%dT%H:%M:%S%:z")
-        .to_string();
+    let dh_evento =
+        fiscal_core::FiscalDateTime::now(fiscal_core::FiscalOffset::west(3).expect("valid offset"))
+            .format_seconds();
 
     let mut batch = String::new();
     for evt in events {

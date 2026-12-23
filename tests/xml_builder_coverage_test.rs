@@ -12,12 +12,15 @@ use fiscal::xml_builder::InvoiceBuilder;
 
 fn nfe_builder() -> InvoiceBuilder {
     let offset = common::br_offset();
-    let issued_at = chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-        .unwrap()
-        .and_hms_opt(10, 30, 0)
-        .unwrap()
-        .and_local_timezone(offset)
-        .unwrap();
+    let issued_at = fiscal::FiscalDateTime::from_local(
+        fiscal::FiscalDate::new(2026, 1, 15).unwrap(),
+        10,
+        30,
+        0,
+        0,
+        offset,
+    )
+    .unwrap();
 
     InvoiceBuilder::new(
         common::sample_issuer()
@@ -160,12 +163,15 @@ fn builder_payment_card_id_term_pag_only() {
 #[test]
 fn builder_exit_at() {
     let offset = common::br_offset();
-    let exit = chrono::NaiveDate::from_ymd_opt(2026, 1, 16)
-        .unwrap()
-        .and_hms_opt(8, 0, 0)
-        .unwrap()
-        .and_local_timezone(offset)
-        .unwrap();
+    let exit = fiscal::FiscalDateTime::from_local(
+        fiscal::FiscalDate::new(2026, 1, 16).unwrap(),
+        8,
+        0,
+        0,
+        0,
+        offset,
+    )
+    .unwrap();
 
     let built = nfe_builder()
         .exit_at(exit)

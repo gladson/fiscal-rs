@@ -59,8 +59,8 @@ pub fn expect_wrapped_in(xml: &str, wrapper: &str) {
 // ── Sample data factories ───────────────────────────────────────────────────
 
 /// Standard Brazilian timezone offset (UTC-3).
-pub fn br_offset() -> chrono::FixedOffset {
-    chrono::FixedOffset::west_opt(3 * 3600).unwrap()
+pub fn br_offset() -> fiscal::FiscalOffset {
+    fiscal::FiscalOffset::west(3).unwrap()
 }
 
 /// Sample issuer with Simples Nacional tax regime.
@@ -133,12 +133,15 @@ pub fn sample_payment() -> PaymentData {
 /// Call `.build().unwrap()` to get the Built state with XML.
 pub fn sample_invoice_builder() -> InvoiceBuilder {
     let offset = br_offset();
-    let issued_at = chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-        .unwrap()
-        .and_hms_opt(10, 30, 0)
-        .unwrap()
-        .and_local_timezone(offset)
-        .unwrap();
+    let issued_at = fiscal::FiscalDateTime::from_local(
+        fiscal::FiscalDate::new(2026, 1, 15).unwrap(),
+        10,
+        30,
+        0,
+        0,
+        offset,
+    )
+    .unwrap();
 
     InvoiceBuilder::new(
         sample_issuer(),
