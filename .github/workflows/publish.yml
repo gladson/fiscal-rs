@@ -1,0 +1,135 @@
+name: Publish fiscalbr
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22.14.0'
+  NPM_VERSION: '11.6.2'
+  NAPI_CLI_VERSION: '3.13.0'
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: '1.96.0' }
+      - run: ./scripts/release-preflight.sh
+
+  build:
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            npm: linux-x64-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            npm: linux-arm64-gnu
+            runner: ubuntu-24.04-arm
+          - target: x86_64-apple-darwin
+            npm: darwin-x64
+            runner: macos-13
+          - target: aarch64-apple-darwin
+            npm: darwin-arm64
+            runner: macos-14
+          - target: x86_64-pc-windows-msvc
+            npm: win32-x64-msvc
+            runner: windows-2022
+          - target: aarch64-pc-windows-msvc
+            npm: win32-arm64-msvc
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          package-manager-cache: false
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: '1.96.0'
+          targets: '${{ matrix.target }}'
+      - name: Build native binding
+        working-directory: crates/fiscal-napi
+        run: npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} build --release --platform --target ${{ matrix.target }} --js index.js
+      - name: Minify generated loader without changing exports
+        run: ./scripts/minify-napi-loader.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: binding-${{ matrix.npm }}-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            crates/fiscal-napi/index.js
+            crates/fiscal-napi/index.d.ts
+            crates/fiscal-napi/fiscal.*.node
+
+  publish-platforms:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: 'binding-*-${{ github.sha }}'
+          path: crates/fiscal-napi/artifacts
+          merge-multiple: true
+      - name: Require six real bindings and prepare packages
+        working-directory: crates/fiscal-napi
+        run: |
+          test "$(find artifacts -name '*.node' | wc -l | tr -d ' ')" = 6
+          cp artifacts/index.js artifacts/index.d.ts .
+          for f in artifacts/*.node; do cp "$f" .; done
+          npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} artifacts --output-dir . --npm-dir npm
+          for d in npm/*; do test "$(find "$d" -maxdepth 1 -name '*.node' | wc -l | tr -d ' ')" = 1; done
+      - name: Publish six platform tarballs serially
+        working-directory: crates/fiscal-napi
+        env:
+          NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
+        run: |
+          for d in npm/*; do (cd "$d" && npm publish --access public --provenance); done
+
+  publish-root:
+    needs: publish-platforms
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: 'binding-*-${{ github.sha }}'
+          path: crates/fiscal-napi/artifacts
+          merge-multiple: true
+      - name: Restore and publish root package last
+        working-directory: crates/fiscal-napi
+        env:
+          NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
+        run: |
+          cp artifacts/index.js artifacts/index.d.ts .
+          npm publish --access public --provenance
