@@ -84,6 +84,11 @@ jobs:
           printf 'release_sha=%s\n' "$release_sha" >> "$GITHUB_OUTPUT"
           printf 'release_version=%s\n' '${{ steps.prepare.outputs.version }}' >> "$GITHUB_OUTPUT"
 
+  release-ci:
+    needs: version-commit
+    if: ${{ needs.version-commit.result == 'success' }}
+    uses: ./.github/workflows/ci.yml
+
   retry-guard:
     needs: preflight
     if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -114,7 +119,7 @@ jobs:
         run: ./scripts/verify-release-state.sh retry-artifacts/release-manifest.json retry-artifacts '${{ inputs.approved_sha }}' '${{ inputs.manifest_run_id }}'
 
   build:
-    needs: [preflight, reusable-ci, version-commit]
+    needs: [preflight, reusable-ci, version-commit, release-ci]
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
     strategy:
       fail-fast: false
@@ -171,7 +176,7 @@ jobs:
             crates/fiscal-napi/fiscal.*.node
 
   package-tarballs:
-    needs: [preflight, reusable-ci, version-commit, build]
+    needs: [preflight, reusable-ci, version-commit, release-ci, build]
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
     runs-on: ubuntu-24.04
     steps:
