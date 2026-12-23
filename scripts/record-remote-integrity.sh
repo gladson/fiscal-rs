@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+version=${1:?version required}
+sha=${2:?release SHA required}
+out=${3:?output required}
+remote_npm=${REMOTE_NPM_JSON-}
+remote_crates=${REMOTE_CRATES_JSON-}
+command -v jq >/dev/null 2>&1 || { echo 'jq required' >&2; exit 1; }
+npm_packages='@immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-darwin-x64 @immensa3g/fiscalbr-darwin-arm64 @immensa3g/fiscalbr-win32-x64-msvc @immensa3g/fiscalbr-win32-arm64-msvc'
+crate_packages='fiscalbr fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun'
+npm='[]'
+for name in $npm_packages; do
+  if [ -n "$remote_npm" ]; then value=$(printf '%s' "$remote_npm" | jq -r --arg k "$name@$version" '.[$k] // empty'); else value=$(npm view "$name@$version" dist.integrity --json | tr -d '\r\n"'); fi
+  test -n "$value" || { echo "package absent: $name@$version" >&2; exit 1; }
+  npm=$(printf '%s' "$npm" | jq --arg n "$name" --arg v "$version" --arg i "$value" '. + [{name:$n,version:$v,integrity:$i}]')
+done
+crates='[]'
+for name in $crate_packages; do
+  if [ -n "$remote_crates" ]; then value=$(printf '%s' "$remote_crates" | jq -r --arg k "$name@$version" '.[$k] // empty'); else value=$(curl --fail --silent --show-error "https://crates.io/api/v1/crates/$name/$version" | jq -r '.version.num // empty'); fi
+  test "$value" = "$version" || { echo "crate absent or wrong version: $name@$version" >&2; exit 1; }
+  crates=$(printf '%s' "$crates" | jq --arg n "$name" --arg v "$version" --arg i "$value" '. + [{name:$n,version:$v,integrity:$i}]')
+done
+jq -n --arg sha "$sha" --arg version "$version" --argjson npm "$npm" --argjson crates "$crates" '{release_sha:$sha,version:$version,npm:$npm,crates:$crates}' > "$out"
+echo "recorded remote integrity: $out"
