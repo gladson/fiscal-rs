@@ -216,8 +216,31 @@ jobs:
           if-no-files-found: error
           path: crates/fiscal-napi/artifacts/tarballs/*.tgz
 
+  package-crates:
+    needs: [preflight, reusable-ci, version-commit, release-ci, build]
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { ref: '${{ needs.version-commit.outputs.release_sha }}' }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: '1.85.0' }
+      - name: Package nine crates in dependency order
+        run: |
+          mkdir -p crate-artifacts
+          for p in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr; do
+            cargo package --allow-dirty -p "$p"
+            cp target/package/"$p"-*.crate crate-artifacts/
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          retention-days: 1
+          if-no-files-found: error
+          path: crate-artifacts/*.crate
+
   release-manifest:
-    needs: [package-tarballs, version-commit]
+    needs: [package-tarballs, package-crates, version-commit]
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
     runs-on: ubuntu-24.04
     steps:
@@ -228,11 +251,15 @@ jobs:
         with:
           name: release-tarballs-${{ github.sha }}
           path: artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          path: crates-artifacts
       - name: Write immutable merge manifest
         run: |
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
           ./scripts/write-release-manifest.sh '${{ github.event.pull_request.merge_commit_sha }}' '${{ github.run_id }}' "$version" artifacts artifacts/release-manifest.json
-          ./scripts/write-publication-plan.sh '${{ needs.version-commit.outputs.release_sha }}' "$version" artifacts artifacts/publication-plan.json
+          ./scripts/write-publication-plan.sh '${{ needs.version-commit.outputs.release_sha }}' "$version" artifacts artifacts/publication-plan.json crates-artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-manifest-${{ github.sha }}
@@ -365,11 +392,18 @@ jobs:
           run-id: ${{ inputs.manifest_run_id }}
           github-token: ${{ github.token }}
           path: retry-integrity
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-crates
       - name: Require original remote integrity record before retry
         run: |
           test -s retry-integrity/remote-integrity.json || { echo 'original remote integrity record missing; refusing retry' >&2; exit 1; }
           test -s retry-artifacts/publication-plan.json || { echo 'original publication plan missing; refusing retry' >&2; exit 1; }
           ./scripts/check-publication-plan.sh retry-artifacts/publication-plan.json
+          test "$(find retry-crates -name '*.crate' | wc -l | tr -d ' ')" = 9
           ./scripts/verify-npm-tarballs.sh retry-tarballs 7
           jq -e --arg sha '${{ inputs.approved_sha }}' '.merge_sha == $sha' retry-artifacts/release-manifest.json
           jq -r '.npm[] | [.name,.version,.integrity] | @tsv' retry-integrity/remote-integrity.json > /tmp/npm-integrity.tsv
@@ -380,6 +414,9 @@ jobs:
       - name: Publish only original tarballs
         env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' }
         run: for tarball in retry-tarballs/*.tgz; do npm publish "$tarball" --access public --provenance; done
+      - name: Publish only original crate archives
+        env: { CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}' }
+        run: for crate in retry-crates/*.crate; do cargo publish --token "$CARGO_REGISTRY_TOKEN" "$crate"; done
 
   verify-release:
     needs: [publish-root, retry-publish, record-integrity, version-commit]
