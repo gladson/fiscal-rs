@@ -28,6 +28,9 @@ env:
   NAPI_CLI_VERSION: '3.13.0'
 
 jobs:
+  reusable-ci:
+    uses: ./.github/workflows/ci.yml
+
   preflight:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'deploy' && github.event.pull_request.head.ref == 'master' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
@@ -45,8 +48,29 @@ jobs:
           GITHUB_HEAD_REF: ${{ github.event.pull_request.head.ref || '' }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
 
-  build:
+  retry-guard:
     needs: preflight
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, pull-requests: read }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ inputs.approved_sha }}'
+      - name: Validate original merged PR and immutable retry identity
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          APPROVED_SHA: '${{ inputs.approved_sha }}'
+          RUN_ID: '${{ inputs.manifest_run_id }}'
+          GITHUB_REPOSITORY: '${{ github.repository }}'
+        run: |
+          payload=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/pulls" -f state=closed -f base=deploy -f head="${GITHUB_REPOSITORY%%/*}:master")
+          RETRY_PR_JSON=$(printf '%s' "$payload" | jq -c --arg sha "$APPROVED_SHA" 'map(select(.merge_commit_sha == $sha))[0]')
+          test "$RETRY_PR_JSON" != null
+          RETRY_PR_JSON="$RETRY_PR_JSON" ./scripts/validate-retry.sh "$APPROVED_SHA" "$RUN_ID"
+
+  build:
+    needs: [preflight, reusable-ci]
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
     strategy:
       fail-fast: false
@@ -60,16 +84,16 @@ jobs:
             runner: ubuntu-24.04-arm
           - target: x86_64-apple-darwin
             npm: darwin-x64
-            runner: macos-13
+            runner: macos-15-intel
           - target: aarch64-apple-darwin
             npm: darwin-arm64
-            runner: macos-14
+            runner: macos-15
           - target: x86_64-pc-windows-msvc
             npm: win32-x64-msvc
             runner: windows-2022
           - target: aarch64-pc-windows-msvc
             npm: win32-arm64-msvc
-            runner: windows-2025
+            runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -93,6 +117,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: binding-${{ matrix.npm }}-${{ github.sha }}
+          retention-days: 1
           if-no-files-found: error
           path: |
             crates/fiscal-napi/index.js
@@ -100,8 +125,9 @@ jobs:
             crates/fiscal-napi/fiscal.*.node
 
   publish-platforms:
-    needs: [preflight, build]
-    if: ${{ always() && needs.preflight.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true)) }}
+    needs: [preflight, reusable-ci, build]
+    # Disabled until remote artifact/manifest and integrity protocol is approved and exercised.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: { contents: read, id-token: write }
     steps:
@@ -137,7 +163,7 @@ jobs:
 
   publish-root:
     needs: publish-platforms
-    if: ${{ needs.publish-platforms.result == 'success' }}
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions: { contents: read, id-token: write }
     steps:
