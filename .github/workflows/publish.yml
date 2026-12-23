@@ -263,7 +263,10 @@ jobs:
       - name: Write immutable merge manifest
         run: |
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
-          ./scripts/write-release-manifest.sh '${{ needs.version-commit.outputs.release_sha }}' '${{ github.run_id }}' "$version" artifacts artifacts/release-manifest.json
+          mkdir -p canonical/npm canonical/crate
+          cp artifacts/*.tgz canonical/npm/
+          cp crates-artifacts/*.crate canonical/crate/
+          ./scripts/write-canonical-manifest.sh '${{ github.event.pull_request.merge_commit_sha }}' '${{ needs.version-commit.outputs.release_sha }}' "$version" canonical/npm canonical/crate artifacts/release-manifest.json
           ./scripts/write-publication-plan.sh '${{ needs.version-commit.outputs.release_sha }}' "$version" artifacts artifacts/publication-plan.json crates-artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -316,24 +319,21 @@ jobs:
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: 'binding-*-${{ inputs.approved_sha || github.sha }}'
+          name: release-tarballs-${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}
           path: crates/fiscal-napi/artifacts
-          merge-multiple: true
       - name: Require six real bindings and prepare packages
         working-directory: crates/fiscal-napi
         run: |
-          test "$(find artifacts -name '*.node' | wc -l | tr -d ' ')" = 6
-          ./../../scripts/verify-artifacts.sh artifacts 6
-          cp artifacts/index.js artifacts/index.d.ts .
-          for f in artifacts/*.node; do cp "$f" .; done
-          npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} artifacts --output-dir . --npm-dir npm
-          for d in npm/*; do test "$(find "$d" -maxdepth 1 -name '*.node' | wc -l | tr -d ' ')" = 1; done
+          ./../../scripts/verify-npm-tarballs.sh artifacts 7
       - name: Publish six platform tarballs serially
         working-directory: crates/fiscal-napi
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
         run: |
-          for d in npm/*; do (cd "$d" && npm publish --access public --provenance); done
+          for tarball in artifacts/*.tgz; do
+            test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr' && continue
+            npm publish "$tarball" --access public --provenance
+          done
 
   publish-root:
     needs: [publish-platforms, version-commit]
@@ -352,16 +352,17 @@ jobs:
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: 'binding-*-${{ inputs.approved_sha || github.sha }}'
+          name: release-tarballs-${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}
           path: crates/fiscal-napi/artifacts
-          merge-multiple: true
       - name: Restore and publish root package last
         working-directory: crates/fiscal-napi
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
         run: |
-          cp artifacts/index.js artifacts/index.d.ts .
-          npm publish --access public --provenance
+          for tarball in artifacts/*.tgz; do
+            test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr'
+            npm publish "$tarball" --access public --provenance
+          done
 
   record-integrity:
     needs: [publish-root, publish-crates, version-commit]
@@ -414,7 +415,11 @@ jobs:
           ./scripts/check-publication-plan.sh retry-artifacts/publication-plan.json
           test "$(find retry-crates -name '*.crate' | wc -l | tr -d ' ')" = 9
           ./scripts/verify-npm-tarballs.sh retry-tarballs 7
-          jq -e --arg sha '${{ inputs.approved_sha }}' '.merge_sha == $sha' retry-artifacts/release-manifest.json
+          mkdir -p verify-files/npm verify-files/crate
+          cp retry-tarballs/*.tgz verify-files/npm/
+          cp retry-crates/*.crate verify-files/crate/
+          release_sha=$(jq -r .releaseSHA retry-artifacts/release-manifest.json)
+          ./scripts/verify-canonical-manifest.sh retry-artifacts/release-manifest.json verify-files '${{ inputs.approved_sha }}' "$release_sha"
           jq -r '.npm[] | [.name,.version,.integrity] | @tsv' retry-integrity/remote-integrity.json > /tmp/npm-integrity.tsv
           jq -r '.crates[] | [.name,.version,.integrity] | @tsv' retry-integrity/remote-integrity.json > /tmp/crate-integrity.tsv
           REMOTE_NPM_JSON=$(jq -c 'reduce .npm[] as $p ({}; .[($p.name+"@"+$p.version)]=$p.integrity)' retry-integrity/remote-integrity.json) \
