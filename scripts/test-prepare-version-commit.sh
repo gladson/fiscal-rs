@@ -2,7 +2,8 @@
 set -eu
 root=$(mktemp -d /tmp/fiscalbr-version-prepare.XXXXXX)
 mkdir -p "$root/crates/fiscal-napi"
-for n in core crypto sefaz xsd cte mdfe nfse nfse-mun extra; do mkdir -p "$root/crates/fiscalbr-$n"; printf '[package]\nname = "fiscalbr-%s"\nversion = "0.1.1"\n' "$n" > "$root/crates/fiscalbr-$n/Cargo.toml"; done
+for n in core crypto sefaz xsd cte mdfe nfse nfse-mun extra unrelated; do mkdir -p "$root/crates/fiscalbr-$n"; printf '[package]\nname = "fiscalbr-%s"\nversion = "0.1.1"\n' "$n" > "$root/crates/fiscalbr-$n/Cargo.toml"; done
+printf '[dependencies]\nfiscal_core = { package = "fiscalbr-core", version = "0.1.1" }\n' >> "$root/crates/fiscalbr-extra/Cargo.toml"
 mkdir -p "$root/src"
 printf 'pub fn fixture() {}\n' > "$root/src/lib.rs"
 printf '[package]\nname = "fixture"\nversion = "0.8.1"\n' > "$root/Cargo.toml"
@@ -19,4 +20,7 @@ mkdir -p "$root/crates/fiscalbr-core/src"; printf 'pub fn changed() {}\n' > "$ro
 git -C "$root" add . && git -C "$root" commit -qm second-merge
 sha2=$(printf 'b%.0s' $(seq 1 40)); ./scripts/prepare-version-commit.sh "$root" "$sha2" "$state"
 test "$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$root/crates/fiscalbr-core/Cargo.toml")" = 0.1.2
+test "$(sed -n 's/^version = "\([^\"]*\)"/\1/p' "$root/crates/fiscalbr-extra/Cargo.toml")" = 0.1.2
+test "$(sed -n 's/^version = "\([^\"]*\)"/\1/p' "$root/crates/fiscalbr-unrelated/Cargo.toml")" = 0.1.1
+grep -q 'version = "0.1.2"' "$root/crates/fiscalbr-extra/Cargo.toml"
 echo 'version preparation tests passed'

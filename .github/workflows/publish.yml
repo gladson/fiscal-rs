@@ -296,11 +296,21 @@ jobs:
         with:
           name: release-crates-${{ needs.version-commit.outputs.release_sha }}
           path: crate-artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ github.sha }}
+          path: release-manifest
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-tarballs-${{ github.sha }}
+          path: npm-artifacts
       - name: Publish nine crates in dependency order
         env:
           CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}'
           CRATE_PUBLISH_ENDPOINT: '${{ vars.CRATE_PUBLISH_ENDPOINT }}'
-        run: ./scripts/publish-crate-archives.sh crate-artifacts crate-artifacts/metadata
+        run: |
+          ./scripts/verify-release-inputs.sh release-manifest/release-manifest.json npm-artifacts crate-artifacts '${{ github.event.pull_request.merge_commit_sha }}' '${{ needs.version-commit.outputs.release_sha }}'
+          ./scripts/publish-crate-archives.sh crate-artifacts crate-artifacts/metadata
 
   publish-platforms:
     needs: [preflight, reusable-ci, version-commit, build, package-tarballs, release-manifest, publish-crates]
@@ -321,10 +331,19 @@ jobs:
         with:
           name: release-tarballs-${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}
           path: crates/fiscal-napi/artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ github.sha }}
+          path: release-manifest
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          path: crate-artifacts
       - name: Require six real bindings and prepare packages
         working-directory: crates/fiscal-napi
         run: |
           ./../../scripts/verify-npm-tarballs.sh artifacts 7
+          ./../../scripts/verify-release-inputs.sh ../../release-manifest/release-manifest.json artifacts ../../crate-artifacts '${{ github.event.pull_request.merge_commit_sha }}' '${{ needs.version-commit.outputs.release_sha }}'
       - name: Publish six platform tarballs serially
         working-directory: crates/fiscal-napi
         env:
@@ -354,14 +373,23 @@ jobs:
         with:
           name: release-tarballs-${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}
           path: crates/fiscal-napi/artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ github.sha }}
+          path: release-manifest
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ needs.version-commit.outputs.release_sha }}
+          path: crate-artifacts
       - name: Restore and publish root package last
         working-directory: crates/fiscal-napi
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
         run: |
           for tarball in artifacts/*.tgz; do
-            test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr'
-            npm publish "$tarball" --access public --provenance
+            if test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr'; then
+              npm publish "$tarball" --access public --provenance
+            fi
           done
 
   record-integrity:

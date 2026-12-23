@@ -49,14 +49,22 @@ if [ "$had_state" = true ]; then
       *.*.*) major=${old%%.*}; rest=${old#*.}; minor=${rest%%.*}; patch=${rest#*.}; next="$major.$minor.$((patch + 1))";;
       *) echo "invalid crate version in $manifest" >&2; exit 1;;
     esac
-    printf '%s\t%s\n' "$old" "$next" >> "$version_map"
+    printf '%s\t%s\t%s\n' "$name" "$old" "$next" >> "$version_map"
     tmp_manifest="$manifest.tmp"
     awk -v n="$next" 'BEGIN{done=0} /^version = "/ && !done{$0="version = \"" n "\""; done=1} {print}' "$manifest" > "$tmp_manifest"
     mv "$tmp_manifest" "$manifest"
   done
-  sort -u "$version_map" | while IFS='	' read -r old next; do
-    find . -name Cargo.toml -type f -exec sed -i.bak "s/version = \"$old\"/version = \"$next\"/g" {} +
-    find . -name Cargo.toml -type f -name '*.bak' -delete
+  sort -u "$version_map" | while IFS='	' read -r dep old next; do
+    for manifest in Cargo.toml crates/*/Cargo.toml; do
+      package_name=$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$manifest" | head -n 1)
+      test "$package_name" = "$dep" && continue
+      tmp_manifest="$manifest.tmp"
+      awk -v dep="$dep" -v old="$old" -v newver="$next" '
+        index($0, dep) && index($0, "version = \"" old "\"") { sub("version = \\\"" old "\\\"", "version = \\\"" newver "\\\"") }
+        { print }
+      ' "$manifest" > "$tmp_manifest"
+      mv "$tmp_manifest" "$manifest"
+    done
   done
 fi
 cargo generate-lockfile
