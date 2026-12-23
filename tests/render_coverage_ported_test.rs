@@ -5,7 +5,6 @@
 
 mod common;
 
-use chrono::FixedOffset;
 use fiscal::newtypes::{Cents, IbgeCode, Rate, Rate4};
 use fiscal::types::*;
 use fiscal::xml_builder::InvoiceBuilder;
@@ -14,14 +13,16 @@ use fiscal::xml_utils::{TagContent, tag};
 use common::expect_xml_tag_values as expect_xml_contains;
 
 /// Build a DateTime<FixedOffset> for 2025-01-15T10:30:00-03:00
-fn make_issued_at() -> chrono::DateTime<FixedOffset> {
-    let offset = FixedOffset::west_opt(3 * 3600).unwrap();
-    chrono::NaiveDate::from_ymd_opt(2025, 1, 15)
-        .unwrap()
-        .and_hms_opt(10, 30, 0)
-        .unwrap()
-        .and_local_timezone(offset)
-        .unwrap()
+fn make_issued_at() -> fiscal::FiscalDateTime {
+    fiscal::FiscalDateTime::from_local(
+        fiscal::FiscalDate::new(2025, 1, 15).unwrap(),
+        10,
+        30,
+        0,
+        0,
+        fiscal::FiscalOffset::west(3).unwrap(),
+    )
+    .unwrap()
 }
 
 /// Shared issuer for model 55 tests (tax_regime = Normal)

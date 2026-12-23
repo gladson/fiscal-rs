@@ -40,7 +40,7 @@ pub struct DpsBuildData {
 pub struct IdeDps {
     /// `tpAmb` — `1` Produção, `2` Homologação.
     pub tp_amb: String,
-    pub dh_emi: chrono::DateTime<chrono::FixedOffset>,
+    pub dh_emi: fiscal_core::FiscalDateTime,
     #[serde(default = "ver_aplic_default")]
     pub ver_aplic: String,
     pub serie: String,

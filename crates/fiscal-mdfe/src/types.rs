@@ -56,7 +56,7 @@ pub struct Ide {
     /// `modal` — transport modal: `1` road, `2` air, `3` waterway, `4` rail.
     pub modal: String,
     /// `dhEmi` — emission timestamp.
-    pub dh_emi: chrono::DateTime<chrono::FixedOffset>,
+    pub dh_emi: fiscal_core::FiscalDateTime,
     /// `tpEmis` — emission type: `1` = normal, `2` = contingency.
     pub tp_emis: String,
     /// `procEmi` — emission process code (usually `0`).
@@ -76,7 +76,7 @@ pub struct Ide {
     pub inf_percurso: Vec<String>,
     /// `dhIniViagem` — optional trip-start timestamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dh_ini_viagem: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub dh_ini_viagem: Option<fiscal_core::FiscalDateTime>,
 }
 
 /// `infMunCarrega` — a single loading municipality.

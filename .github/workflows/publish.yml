@@ -1,0 +1,560 @@
+name: Publish fiscalbr
+
+# Bootstrap once, outside this workflow: create deploy from the pre-installation
+# master tip, install these workflows on master through infrastructure review,
+# then merge the first master -> deploy PR with its required diff. Subsequent
+# merged master -> deploy PRs are the only automatic release trigger.
+
+on:
+  pull_request:
+    branches: [deploy]
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: Merge SHA from the approved master-to-deploy PR
+        required: true
+        type: string
+      manifest_run_id:
+        description: Original successful build run ID whose artifacts are retried
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22.14.0'
+  NPM_VERSION: '11.6.2'
+  NAPI_CLI_VERSION: '3.13.0'
+
+jobs:
+  reusable-ci:
+    uses: ./.github/workflows/ci.yml
+
+  preflight:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'deploy' && github.event.pull_request.head.ref == 'master' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          ref: '${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}'
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: '1.96.0' }
+      - run: ./scripts/release-preflight.sh
+        env:
+          APPROVED_SHA: '${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}'
+          GITHUB_BASE_REF: ${{ github.event.pull_request.base.ref || '' }}
+          GITHUB_HEAD_REF: ${{ github.event.pull_request.head.ref || '' }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+
+  version-commit:
+    needs: [preflight, reusable-ci]
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    outputs:
+      release_sha: ${{ steps.release.outputs.release_sha }}
+      release_version: ${{ steps.release.outputs.release_version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          ref: '${{ github.event.pull_request.merge_commit_sha }}'
+      - name: Reserve version and update only release metadata
+        id: prepare
+        run: |
+          ./scripts/prepare-version-commit.sh . '${{ github.event.pull_request.merge_commit_sha }}' /tmp/fiscalbr-version-state.json
+          version=$(jq -r .version release-versions.json)
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Commit versioned release metadata without overwriting deploy
+        id: release
+        env:
+          MERGE_SHA: '${{ github.event.pull_request.merge_commit_sha }}'
+        run: |
+          remote_sha=$(git ls-remote origin refs/heads/deploy | cut -f1)
+          test "$remote_sha" = "$MERGE_SHA"
+          git config user.name 'Gladson Brito'
+          git config user.email 'gbrito@paytech.com.br'
+          git add Cargo.toml Cargo.lock crates/*/Cargo.toml crates/fiscal-napi/package.json release-versions.json
+          git diff --cached --exit-code && { echo 'no version change'; exit 1; } || :
+          git commit -m "chore: version release ${{ steps.prepare.outputs.version }}"
+          git push origin "HEAD:deploy"
+          release_sha=$(git rev-parse HEAD)
+          printf 'release_sha=%s\n' "$release_sha" >> "$GITHUB_OUTPUT"
+          printf 'release_version=%s\n' '${{ steps.prepare.outputs.version }}' >> "$GITHUB_OUTPUT"
+
+  release-ci:
+    needs: version-commit
+    if: ${{ needs.version-commit.result == 'success' }}
+    uses: ./.github/workflows/ci.yml
+
+  retry-guard:
+    needs: preflight
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, pull-requests: read }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ inputs.approved_sha }}'
+      - name: Validate original merged PR and immutable retry identity
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          APPROVED_SHA: '${{ inputs.approved_sha }}'
+          RUN_ID: '${{ inputs.manifest_run_id }}'
+          GITHUB_REPOSITORY: '${{ github.repository }}'
+        run: |
+          payload=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/pulls" -f state=closed -f base=deploy -f head="${GITHUB_REPOSITORY%%/*}:master")
+          RETRY_PR_JSON=$(printf '%s' "$payload" | jq -c --arg sha "$APPROVED_SHA" 'map(select(.merge_commit_sha == $sha))[0]')
+          test "$RETRY_PR_JSON" != null
+          RETRY_PR_JSON="$RETRY_PR_JSON" ./scripts/validate-retry.sh "$APPROVED_SHA" "$RUN_ID"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: publication-plan-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-artifacts
+      - name: Verify original canonical identity without rebuilding
+        run: |
+          test "$(jq -r .approvedMergeSHA retry-artifacts/release-manifest.json)" = '${{ inputs.approved_sha }}'
+          test "$(jq -r .releaseSHA retry-artifacts/release-manifest.json)" != null
+          test "$(jq -r .release_sha retry-artifacts/publication-plan.json)" != null
+
+  build:
+    needs: [preflight, reusable-ci, version-commit, release-ci]
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            npm: linux-x64-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            npm: linux-arm64-gnu
+            runner: ubuntu-24.04-arm
+          - target: x86_64-apple-darwin
+            npm: darwin-x64
+            runner: macos-15-intel
+          - target: aarch64-apple-darwin
+            npm: darwin-arm64
+            runner: macos-15
+          - target: x86_64-pc-windows-msvc
+            npm: win32-x64-msvc
+            runner: windows-2022
+          - target: aarch64-pc-windows-msvc
+            npm: win32-arm64-msvc
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ needs.version-commit.outputs.release_sha }}'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          package-manager-cache: false
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: '1.96.0'
+          targets: '${{ matrix.target }}'
+      - name: Build native binding
+        working-directory: crates/fiscal-napi
+        run: npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} build --release --platform --target ${{ matrix.target }} --js index.js
+      - name: Minify generated loader without changing exports
+        run: ./scripts/minify-napi-loader.sh
+      - name: Load native binding on its target runner
+        working-directory: crates/fiscal-napi
+        run: node -e "const b=require('./index.js'); if (typeof b.buildInvoice !== 'function') process.exit(1)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: binding-${{ matrix.npm }}-${{ github.sha }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            crates/fiscal-napi/index.js
+            crates/fiscal-napi/index.d.ts
+            crates/fiscal-napi/fiscal.*.node
+
+  package-tarballs:
+    needs: [preflight, reusable-ci, version-commit, release-ci, build]
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ needs.version-commit.outputs.release_sha }}'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: 'binding-*-${{ github.sha }}'
+          path: crates/fiscal-napi/artifacts
+          merge-multiple: true
+      - name: Build and verify seven npm tarballs without publishing
+        working-directory: crates/fiscal-napi
+        run: |
+          ./../../scripts/verify-artifacts.sh artifacts 6
+          cp artifacts/index.js artifacts/index.d.ts .
+          for f in artifacts/*.node; do cp "$f" .; done
+          npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} artifacts --output-dir . --npm-dir npm
+          mkdir -p artifacts/tarballs
+          for d in npm/*; do npm pack --ignore-scripts --pack-destination artifacts/tarballs "$d"; done
+          npm pack --ignore-scripts --pack-destination artifacts/tarballs .
+          ./../../scripts/verify-npm-tarballs.sh artifacts/tarballs 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
+          retention-days: 1
+          if-no-files-found: error
+          path: crates/fiscal-napi/artifacts/tarballs/*.tgz
+
+  package-crates:
+    needs: [preflight, reusable-ci, version-commit, release-ci, build]
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { ref: '${{ needs.version-commit.outputs.release_sha }}' }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: '1.85.0' }
+      - name: Package nine crates in dependency order
+        run: |
+          mkdir -p crate-artifacts
+          for p in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr; do
+            cargo package --allow-dirty -p "$p"
+            cp target/package/"$p"-*.crate crate-artifacts/
+          done
+          mkdir -p crate-artifacts/metadata
+          metadata=$(cargo metadata --no-deps --format-version 1)
+          for p in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr; do
+            printf '%s' "$metadata" | jq --arg p "$p" '.packages[] | select(.name == $p) | {name,vers:.version,description,homepage,documentation,readme,repository,license,license_file,keywords,categories,features,deps:(.dependencies | map({name,version_req,features,optional,default_features,target,kind,registry,explicit_name_in_toml}))}' > "crate-artifacts/metadata/$p.json"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
+          retention-days: 1
+          if-no-files-found: error
+          path: crate-artifacts
+
+  release-manifest:
+    needs: [package-tarballs, package-crates, version-commit]
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ needs.version-commit.outputs.release_sha }}'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
+          path: artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
+          path: crates-artifacts
+      - name: Write immutable merge manifest
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
+          mkdir -p canonical/npm canonical/crate
+          cp artifacts/*.tgz canonical/npm/
+          cp crates-artifacts/*.crate canonical/crate/
+          ./scripts/write-canonical-manifest.sh '${{ github.event.pull_request.merge_commit_sha }}' '${{ needs.version-commit.outputs.release_sha }}' "$version" canonical/npm canonical/crate artifacts/release-manifest.json
+          ./scripts/write-publication-plan.sh '${{ needs.version-commit.outputs.release_sha }}' "$version" artifacts artifacts/publication-plan.json crates-artifacts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
+          retention-days: 1
+          if-no-files-found: error
+          path: artifacts/release-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: publication-plan-${{ github.event.pull_request.merge_commit_sha }}
+          retention-days: 1
+          if-no-files-found: error
+          path: artifacts/publication-plan.json
+
+  publish-crates:
+    needs: [preflight, reusable-ci, version-commit, release-manifest]
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true && needs.preflight.result == 'success' && needs.reusable-ci.result == 'success' && needs.version-commit.result == 'success' && needs.release-manifest.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ needs.version-commit.outputs.release_sha }}'
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: '1.85.0' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
+          path: crate-artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
+          path: npm-artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
+          path: release-manifest
+      - name: Publish nine crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}'
+          CRATE_PUBLISH_ENDPOINT: '${{ vars.CRATE_PUBLISH_ENDPOINT }}'
+        run: |
+          ./scripts/verify-release-inputs.sh release-manifest/release-manifest.json npm-artifacts crate-artifacts '${{ github.event.pull_request.merge_commit_sha }}' '${{ needs.version-commit.outputs.release_sha }}'
+          ./scripts/publish-crate-archives.sh crate-artifacts crate-artifacts/metadata
+
+  publish-platforms:
+    needs: [preflight, reusable-ci, version-commit, build, package-tarballs, release-manifest, publish-crates]
+    if: ${{ always() && needs.preflight.result == 'success' && needs.reusable-ci.result == 'success' && needs.version-commit.result == 'success' && needs.build.result == 'success' && needs.package-tarballs.result == 'success' && needs.release-manifest.result == 'success' && needs.publish-crates.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
+          path: crates/fiscal-napi/artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
+          path: release-manifest
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
+          path: crate-artifacts
+      - name: Require six real bindings and prepare packages
+        working-directory: crates/fiscal-napi
+        run: |
+          ./../../scripts/verify-npm-tarballs.sh artifacts 7
+          ./../../scripts/verify-release-inputs.sh ../../release-manifest/release-manifest.json artifacts ../../crate-artifacts '${{ github.event.pull_request.merge_commit_sha }}' '${{ needs.version-commit.outputs.release_sha }}'
+      - name: Publish six platform tarballs serially
+        working-directory: crates/fiscal-napi
+        env:
+          NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
+        run: |
+          for tarball in artifacts/*.tgz; do
+            test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr' && continue
+            npm publish "$tarball" --access public --provenance
+          done
+
+  publish-root:
+    needs: [publish-platforms, version-commit]
+    if: ${{ needs.publish-platforms.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
+          path: crates/fiscal-napi/artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
+          path: release-manifest
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
+          path: crate-artifacts
+      - name: Restore and publish root package last
+        working-directory: crates/fiscal-napi
+        env:
+          NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
+        run: |
+          for tarball in artifacts/*.tgz; do
+            if test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr'; then
+              npm publish "$tarball" --access public --provenance
+            fi
+          done
+
+  record-integrity:
+    needs: [publish-root, publish-crates, version-commit]
+    if: ${{ needs.publish-root.result == 'success' && needs.publish-crates.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { ref: '${{ needs.version-commit.outputs.release_sha }}' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
+          path: crate-artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
+          path: npm-artifacts
+      - name: Record actual registry responses for this release SHA
+        env:
+          APPROVED_MERGE_SHA: '${{ github.event.pull_request.merge_commit_sha }}'
+          ARTIFACT_RUN_ID: '${{ github.run_id }}'
+        run: |
+          version=$(jq -r .version release-versions.json)
+          ./scripts/record-remote-integrity.sh "$version" '${{ needs.version-commit.outputs.release_sha }}' remote-integrity.json crate-artifacts npm-artifacts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: remote-integrity-${{ github.event.pull_request.merge_commit_sha }}
+          retention-days: 1
+          path: remote-integrity.json
+
+  retry-publish:
+    needs: retry-guard
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.retry-guard.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read, id-token: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { ref: '${{ inputs.approved_sha }}' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-tarballs-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-tarballs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: remote-integrity-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-integrity
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-crates
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-manifest-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: publication-plan-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-artifacts
+      - name: Require original remote integrity record before retry
+        run: |
+          test -s retry-integrity/remote-integrity.json || { echo 'original remote integrity record missing; refusing retry' >&2; exit 1; }
+          test -s retry-artifacts/publication-plan.json || { echo 'original publication plan missing; refusing retry' >&2; exit 1; }
+          ./scripts/verify-retry-identity.sh retry-artifacts/release-manifest.json retry-artifacts/publication-plan.json retry-integrity/remote-integrity.json '${{ inputs.approved_sha }}' '${{ inputs.manifest_run_id }}'
+          ./scripts/check-publication-plan.sh retry-artifacts/publication-plan.json
+          test "$(find retry-crates -name '*.crate' | wc -l | tr -d ' ')" = 9
+          ./scripts/verify-npm-tarballs.sh retry-tarballs 7
+          mkdir -p verify-files/npm verify-files/crate
+          cp retry-tarballs/*.tgz verify-files/npm/
+          cp retry-crates/*.crate verify-files/crate/
+          release_sha=$(jq -r .releaseSHA retry-artifacts/release-manifest.json)
+          ./scripts/verify-canonical-manifest.sh retry-artifacts/release-manifest.json verify-files '${{ inputs.approved_sha }}' "$release_sha"
+          jq -r '.npm[] | [.name,.version,.integrity] | @tsv' retry-integrity/remote-integrity.json > /tmp/npm-integrity.tsv
+          jq -r '.crates[] | [.name,.version,.integrity] | @tsv' retry-integrity/remote-integrity.json > /tmp/crate-integrity.tsv
+          REMOTE_NPM_JSON=$(jq -c 'reduce .npm[] as $p ({}; .[($p.name+"@"+$p.version)]=$p.integrity)' retry-integrity/remote-integrity.json) \
+          REMOTE_CRATES_JSON=$(jq -c 'reduce .crates[] as $p ({}; .[($p.name+"@"+$p.version)]=$p.integrity)' retry-integrity/remote-integrity.json) \
+          ./scripts/verify-remote-publications.sh /tmp/npm-integrity.tsv /tmp/crate-integrity.tsv
+      - name: Publish only original tarballs
+        env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' }
+        run: for tarball in retry-tarballs/*.tgz; do npm publish "$tarball" --access public --provenance; done
+      - name: Publish only original crate archives
+        env: { CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}' }
+        run: for crate in retry-crates/*.crate; do cargo publish --token "$CARGO_REGISTRY_TOKEN" "$crate"; done
+
+  verify-release:
+    needs: [publish-root, retry-publish, record-integrity, version-commit]
+    if: ${{ always() && ((needs.record-integrity.result == 'success' && needs.publish-root.result == 'success' && github.event_name == 'pull_request') || (needs.retry-publish.result == 'success' && github.event_name == 'workflow_dispatch')) }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: '${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          name: remote-integrity-${{ github.event.pull_request.merge_commit_sha }}
+          path: remote-integrity
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        with:
+          name: remote-integrity-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: remote-integrity
+      - name: Verify nine crates and seven npm packages before tagging
+        run: |
+          test -s release-versions.json
+          test -s remote-integrity/remote-integrity.json || { echo 'remote integrity record missing; refusing tag/release' >&2; exit 1; }
+          jq -r '.npm[] | [.name,.version,.integrity] | @tsv' remote-integrity/remote-integrity.json > /tmp/npm.tsv
+          jq -r '.crates[] | [.name,.version,.integrity] | @tsv' remote-integrity/remote-integrity.json > /tmp/crates.tsv
+          ./scripts/verify-remote-publications.sh /tmp/npm.tsv /tmp/crates.tsv
+
+  tag-release:
+    needs: [verify-release, version-commit]
+    if: ${{ needs.verify-release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { fetch-depth: 0, ref: '${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}' }
+      - name: Tag and create release only after remote verification
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        run: |
+          version=$(jq -r '.version' release-versions.json)
+          tag="v$version"
+          git tag -a "$tag" -m "Release $tag"
+          git push origin "$tag"
+          gh release create "$tag" --verify-tag --generate-notes
+
+  sync-version-master:
+    needs: version-commit
+    if: ${{ github.event_name == 'pull_request' && needs.version-commit.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { fetch-depth: 0, ref: master }
+      - name: Sync release metadata only, refusing concurrent master advance
+        env: { RELEASE_SHA: '${{ needs.version-commit.outputs.release_sha }}' }
+        run: |
+          git fetch origin deploy
+          git diff --name-only "origin/master...origin/deploy" | grep -Ev '^(Cargo.toml|Cargo.lock|crates/[^/]+/Cargo.toml|crates/fiscal-napi/package.json|release-versions.json)$' && { echo 'product diff cannot be synced automatically' >&2; exit 1; } || :
+          git diff --quiet origin/master -- Cargo.toml Cargo.lock crates/*/Cargo.toml crates/fiscal-napi/package.json release-versions.json || true
+          git config user.name 'Gladson Brito'
+          git config user.email 'gbrito@paytech.com.br'
+          git cherry-pick "$RELEASE_SHA"
+          git diff --name-only HEAD^ HEAD | grep -Ev '^(Cargo.toml|Cargo.lock|crates/[^/]+/Cargo.toml|crates/fiscal-napi/package.json|release-versions.json)$' && exit 1 || :
+          git push origin HEAD:master

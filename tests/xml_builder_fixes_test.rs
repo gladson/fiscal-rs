@@ -8,22 +8,24 @@
 //! 7. vTotTrib in ICMSTot when > 0
 //! 8. indIntermed conditional
 
-use chrono::FixedOffset;
 use fiscal::newtypes::{Cents, IbgeCode, Rate};
 use fiscal::types::*;
 use fiscal::xml_builder::InvoiceBuilder;
 
-fn br_offset() -> FixedOffset {
-    FixedOffset::west_opt(3 * 3600).expect("valid offset")
+fn br_offset() -> fiscal::FiscalOffset {
+    fiscal::FiscalOffset::west(3).expect("valid offset")
 }
 
-fn fixed_issued_at() -> chrono::DateTime<FixedOffset> {
-    chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-        .unwrap()
-        .and_hms_opt(10, 30, 0)
-        .unwrap()
-        .and_local_timezone(br_offset())
-        .unwrap()
+fn fixed_issued_at() -> fiscal::FiscalDateTime {
+    fiscal::FiscalDateTime::from_local(
+        fiscal::FiscalDate::new(2026, 1, 15).unwrap(),
+        10,
+        30,
+        0,
+        0,
+        br_offset(),
+    )
+    .unwrap()
 }
 
 fn sample_issuer() -> IssuerData {

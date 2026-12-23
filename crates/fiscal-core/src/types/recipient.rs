@@ -1,6 +1,6 @@
 use super::ContingencyType;
+use crate::datetime::FiscalDateTime;
 use crate::newtypes::IbgeCode;
-use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize};
 
 /// Recipient (destinatário) identification and optional address data.
@@ -176,7 +176,7 @@ pub struct ContingencyData {
     /// Human-readable justification for entering contingency (15–256 chars).
     pub reason: String,
     /// Timestamp when contingency mode was activated.
-    pub at: DateTime<FixedOffset>,
+    pub at: FiscalDateTime,
 }
 
 impl ContingencyData {
@@ -184,7 +184,7 @@ impl ContingencyData {
     pub fn new(
         contingency_type: ContingencyType,
         reason: impl Into<String>,
-        at: DateTime<FixedOffset>,
+        at: FiscalDateTime,
     ) -> Self {
         Self {
             contingency_type,

@@ -1,6 +1,6 @@
 {
-  "name": "@fiscal-rs/node-darwin-x64",
-  "version": "0.1.0",
+  "name": "@immensa3g/fiscalbr-darwin-x64",
+  "version": "0.8.1",
   "cpu": [
     "x64"
   ],
@@ -22,7 +22,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JoaoHenriqueBarbosa/fiscal-rs"
+    "url": "https://github.com/gladson/fiscal-rs"
   },
   "publishConfig": {
     "access": "public"

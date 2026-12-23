@@ -33,8 +33,9 @@ fn sample_build_data() -> InvoiceBuildData {
         number: 1,
         emission_type: crate::types::EmissionType::Normal,
         environment: SefazEnvironment::Homologation,
-        issued_at: chrono::Utc::now()
-            .with_timezone(&chrono::FixedOffset::west_opt(3 * 3600).expect("valid offset")),
+        issued_at: crate::datetime::FiscalDateTime::now(
+            crate::datetime::FiscalOffset::west(3).expect("valid offset"),
+        ),
         operation_nature: "VENDA".to_string(),
         issuer,
         recipient: None,

@@ -331,9 +331,9 @@ fn extract_day(iso_date: &str) -> String {
     if iso_date.len() >= 10 && iso_date.as_bytes()[4] == b'-' && iso_date.as_bytes()[7] == b'-' {
         return iso_date[8..10].to_string();
     }
-    // Fallback: try chrono parsing
-    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(iso_date) {
-        return format!("{:02}", dt.format("%d"));
+    // Fallback: try fiscal datetime parsing
+    if let Ok(dt) = iso_date.parse::<crate::datetime::FiscalDateTime>() {
+        return format!("{:02}", dt.day());
     }
     "01".to_string()
 }
@@ -794,8 +794,8 @@ mod tests {
     }
 
     #[test]
-    fn extract_day_fallback_chrono() {
-        // Not standard ISO format but something chrono can parse
+    fn extract_day_fallback_fiscal_datetime() {
+        // Not standard ISO format but accepted by the fiscal datetime parser
         let day = extract_day("bad");
         assert_eq!(day, "01");
     }

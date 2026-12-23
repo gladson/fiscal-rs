@@ -1,12 +1,12 @@
 {
-  "name": "@fiscal-rs/node",
-  "version": "0.1.0",
-  "description": "Node.js native binding for fiscal-rs — Brazilian fiscal document library (NF-e/NFC-e)",
+  "name": "@immensa3g/fiscalbr",
+  "version": "0.8.1",
+  "description": "Node.js native binding for fiscalbr — Brazilian fiscal document library (NF-e/NFC-e)",
   "main": "index.js",
   "types": "index.d.ts",
   "napi": {
     "binaryName": "fiscal",
-    "packageName": "@fiscal-rs/node",
+    "packageName": "@immensa3g/fiscalbr",
     "targets": [
       "x86_64-unknown-linux-gnu",
       "aarch64-unknown-linux-gnu",
@@ -19,7 +19,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JoaoHenriqueBarbosa/fiscal-rs"
+    "url": "https://github.com/gladson/fiscal-rs"
   },
   "keywords": [
     "nfe",
@@ -36,12 +36,12 @@
     "index.d.ts"
   ],
   "optionalDependencies": {
-    "@fiscal-rs/node-linux-x64-gnu": "0.1.0",
-    "@fiscal-rs/node-linux-arm64-gnu": "0.1.0",
-    "@fiscal-rs/node-darwin-x64": "0.1.0",
-    "@fiscal-rs/node-darwin-arm64": "0.1.0",
-    "@fiscal-rs/node-win32-x64-msvc": "0.1.0",
-    "@fiscal-rs/node-win32-arm64-msvc": "0.1.0"
+    "@immensa3g/fiscalbr-linux-x64-gnu": "0.8.1",
+    "@immensa3g/fiscalbr-linux-arm64-gnu": "0.8.1",
+    "@immensa3g/fiscalbr-darwin-x64": "0.8.1",
+    "@immensa3g/fiscalbr-darwin-arm64": "0.8.1",
+    "@immensa3g/fiscalbr-win32-x64-msvc": "0.8.1",
+    "@immensa3g/fiscalbr-win32-arm64-msvc": "0.8.1"
   },
   "publishConfig": {
     "access": "public"

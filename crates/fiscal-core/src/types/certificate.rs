@@ -1,6 +1,6 @@
 use super::{EmissionType, InvoiceModel};
+use crate::datetime::FiscalDate;
 use crate::newtypes::IbgeCode;
-use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 // ── Data structures ──────────────────────────────────────────────────────────
@@ -55,9 +55,9 @@ pub struct CertificateInfo {
     /// Common name (CN) from the certificate's subject field.
     pub common_name: String,
     /// Date from which the certificate is valid (`notBefore`).
-    pub valid_from: NaiveDate,
+    pub valid_from: FiscalDate,
     /// Expiry date of the certificate (`notAfter`).
-    pub valid_until: NaiveDate,
+    pub valid_until: FiscalDate,
     /// Hex-encoded X.509 serial number.
     pub serial_number: String,
     /// Common name (CN) of the certificate issuer.
@@ -68,8 +68,8 @@ impl CertificateInfo {
     /// Create a new `CertificateInfo` with all required fields.
     pub fn new(
         common_name: impl Into<String>,
-        valid_from: NaiveDate,
-        valid_until: NaiveDate,
+        valid_from: FiscalDate,
+        valid_until: FiscalDate,
         serial_number: impl Into<String>,
         issuer: impl Into<String>,
     ) -> Self {

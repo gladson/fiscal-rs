@@ -67,15 +67,14 @@ pub fn build_mdfe_xml(data: &MdfeBuildData) -> Result<String, FiscalError> {
 /// Converts the instant to the UF's fixed offset **before** formatting, so that
 /// the wall-clock time in the output matches the target timezone. Discarding the
 /// offset without converting would silently shift the represented instant.
-fn format_datetime_mdfe(dt: &chrono::DateTime<chrono::FixedOffset>, uf: &str) -> String {
+fn format_datetime_mdfe(dt: &fiscal_core::FiscalDateTime, uf: &str) -> String {
     let secs = match uf {
         "AC" => 5 * 3600,
         "AM" | "RO" | "RR" | "MT" | "MS" => 4 * 3600,
         _ => 3 * 3600,
     };
-    let offset = chrono::FixedOffset::west_opt(secs).expect("static offset is valid");
-    let local = dt.with_timezone(&offset);
-    local.format("%Y-%m-%dT%H:%M:%S%:z").to_string()
+    let offset = fiscal_core::FiscalOffset::from_seconds(-secs).expect("static offset is valid");
+    dt.with_offset(offset).format_seconds()
 }
 
 /// Choose `CNPJ` or `CPF` tag by tax-id length (14 → CNPJ, otherwise CPF).
@@ -550,14 +549,25 @@ fn build_inf_adic(adic: &InfAdic) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{FixedOffset, TimeZone};
+    use fiscal_core::{FiscalDate, FiscalDateTime, FiscalOffset};
+
+    fn brt(h: i8, min: i8) -> FiscalDateTime {
+        FiscalDateTime::from_local(
+            FiscalDate::new(2026, 6, 4).unwrap(),
+            h,
+            min,
+            0,
+            0,
+            FiscalOffset::west(3).unwrap(),
+        )
+        .unwrap()
+    }
 
     #[test]
     fn format_datetime_preserves_instant_across_uf_offsets() {
         // 2026-06-04T09:30:00-03:00 passed with UF="AM" (-04:00):
         // should output 08:30:00-04:00 (same instant, different wall-clock), NOT 09:30:00-04:00.
-        let brt = FixedOffset::west_opt(3 * 3600).unwrap();
-        let dt = brt.with_ymd_and_hms(2026, 6, 4, 9, 30, 0).unwrap();
+        let dt = brt(9, 30);
 
         let out = format_datetime_mdfe(&dt, "AM");
         assert_eq!(
@@ -569,8 +579,7 @@ mod tests {
     #[test]
     fn format_datetime_same_zone_unchanged() {
         // UF in BRT zone: wall-clock unchanged.
-        let brt = FixedOffset::west_opt(3 * 3600).unwrap();
-        let dt = brt.with_ymd_and_hms(2026, 6, 4, 12, 0, 0).unwrap();
+        let dt = brt(12, 0);
 
         let out = format_datetime_mdfe(&dt, "SP");
         assert_eq!(out, "2026-06-04T12:00:00-03:00");
@@ -578,8 +587,7 @@ mod tests {
 
     #[test]
     fn format_datetime_ac_offset() {
-        let brt = FixedOffset::west_opt(3 * 3600).unwrap();
-        let dt = brt.with_ymd_and_hms(2026, 6, 4, 10, 0, 0).unwrap();
+        let dt = brt(10, 0);
 
         let out = format_datetime_mdfe(&dt, "AC");
         assert_eq!(out, "2026-06-04T08:00:00-05:00");
