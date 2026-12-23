@@ -304,6 +304,8 @@ impl_ts_string!(FiscalDateTime);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::Hasher;
     fn dt(s: &str) -> FiscalDateTime {
         s.parse().unwrap()
     }
@@ -320,6 +322,25 @@ mod tests {
     #[test]
     fn equality_is_by_instant() {
         assert_eq!(dt("2026-01-15T10:30:00-03:00"), dt("2026-01-15T13:30:00Z"));
+    }
+    #[test]
+    fn ordering_and_hashing_are_by_instant() {
+        let local = dt("2026-01-15T10:30:00-03:00");
+        let utc = dt("2026-01-15T13:30:00Z");
+        assert_eq!(local.cmp(&utc), std::cmp::Ordering::Equal);
+        let mut left = DefaultHasher::new();
+        let mut right = DefaultHasher::new();
+        local.hash(&mut left);
+        utc.hash(&mut right);
+        assert_eq!(left.finish(), right.finish());
+    }
+    #[cfg(feature = "ts")]
+    #[test]
+    fn ts_contract_is_string() {
+        assert_eq!(
+            <FiscalDateTime as ts_rs::TS>::name(&ts_rs::Config::default()),
+            "string"
+        );
     }
     #[test]
     fn rejects_bad_offset_minutes_and_leap_seconds() {

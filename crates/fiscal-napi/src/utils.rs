@@ -1,5 +1,3 @@
-#![allow(clippy::too_many_arguments)]
-
 use napi_derive::napi;
 
 // ── Standardize ─────────────────────────────────────────────────
@@ -12,7 +10,7 @@ use napi_derive::napi;
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the input is empty, whitespace-only,
+/// Returns `FiscalError::XmlParsing` if the input is empty, whitespace-only,
 /// not valid XML, or not a recognised NFe document type.
 #[napi]
 pub fn identify_xml_type(xml: String) -> napi::Result<String> {
@@ -23,7 +21,7 @@ pub fn identify_xml_type(xml: String) -> napi::Result<String> {
 /// Convert an NFe XML string to a JSON string representation.
 ///
 /// First validates that the XML is a recognised NFe document via
-/// [`identify_xml_type`], then converts the XML tree to a JSON object.
+/// `identify_xml_type`, then converts the XML tree to a JSON object.
 ///
 /// ## Root-tag unwrapping (PHP parity)
 ///
@@ -57,17 +55,17 @@ pub fn identify_xml_type(xml: String) -> napi::Result<String> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the input is not valid NFe XML,
+/// Returns `FiscalError::XmlParsing` if the input is not valid NFe XML,
 /// or if conversion to JSON fails.
 #[napi]
 pub fn xml_to_json(xml: String) -> napi::Result<String> {
     fiscal_core::standardize::xml_to_json(&xml).map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
-/// Convert an NFe XML string to a navigable [`serde_json::Value`] tree.
+/// Convert an NFe XML string to a navigable `serde_json::Value` tree.
 ///
 /// This is the Rust equivalent of PHP's `Standardize::toStd()`, which returns
-/// a `stdClass` object. In Rust, [`serde_json::Value`] serves the same role:
+/// a `stdClass` object. In Rust, `serde_json::Value` serves the same role:
 /// it is a dynamically-typed, navigable tree that can be indexed with
 /// `value["fieldName"]`.
 ///
@@ -87,21 +85,21 @@ pub fn xml_to_json(xml: String) -> napi::Result<String> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the input is not valid NFe XML.
+/// Returns `FiscalError::XmlParsing` if the input is not valid NFe XML.
 #[napi(ts_return_type = "Record<string, unknown>")]
 pub fn xml_to_value(xml: String) -> napi::Result<serde_json::Value> {
     fiscal_core::standardize::xml_to_value(&xml)
         .map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
-/// Convert an NFe XML string to a [`serde_json::Map`] (equivalent to an
+/// Convert an NFe XML string to a `serde_json::Map` (equivalent to an
 /// associative array / hash map).
 ///
 /// This is the Rust equivalent of PHP's `Standardize::toArray()`, which returns
-/// an associative array. In Rust, [`serde_json::Map<String, Value>`] is the
+/// an associative array. In Rust, `serde_json::Map<String, Value>` is the
 /// natural equivalent: an ordered map of string keys to dynamically-typed values.
 ///
-/// Like [`xml_to_value`], the identified root element is unwrapped: the map
+/// Like `xml_to_value`, the identified root element is unwrapped: the map
 /// contains the *children* of the root tag, not the root tag itself.
 ///
 /// # Example
@@ -113,7 +111,7 @@ pub fn xml_to_value(xml: String) -> napi::Result<serde_json::Value> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the input is not valid NFe XML,
+/// Returns `FiscalError::XmlParsing` if the input is not valid NFe XML,
 /// or if the top-level JSON value is not an object (should not happen for
 /// well-formed NFe documents).
 #[napi]
@@ -127,14 +125,14 @@ pub fn xml_to_map(xml: String) -> napi::Result<serde_json::Value> {
 
 /// Convert SPED TXT format to NF-e XML (first invoice only).
 ///
-/// Convenience wrapper around [`txt_to_xml_all`] that returns only the first
+/// Convenience wrapper around `txt_to_xml_all` that returns only the first
 /// invoice XML. Use this when you know the TXT contains a single NF-e.
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::InvalidTxt`] if the TXT is empty, not a valid
+/// Returns `FiscalError::InvalidTxt` if the TXT is empty, not a valid
 /// NOTAFISCAL document, has structural errors, or if the access key is
-/// malformed. Returns [`FiscalError::WrongDocument`] if the document header
+/// malformed. Returns `FiscalError::WrongDocument` if the document header
 /// is missing.
 #[napi]
 pub fn txt_to_xml(txt: String, layout: String) -> napi::Result<String> {
@@ -154,9 +152,9 @@ pub fn txt_to_xml(txt: String, layout: String) -> napi::Result<String> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::InvalidTxt`] if the TXT is empty, not a valid
+/// Returns `FiscalError::InvalidTxt` if the TXT is empty, not a valid
 /// NOTAFISCAL document, has structural errors, or if the access key is
-/// malformed. Returns [`FiscalError::WrongDocument`] if the document header
+/// malformed. Returns `FiscalError::WrongDocument` if the document header
 /// is missing or the declared invoice count does not match.
 #[napi]
 pub fn txt_to_xml_all(txt: String, layout: String) -> napi::Result<Vec<String>> {
@@ -171,7 +169,7 @@ pub fn txt_to_xml_all(txt: String, layout: String) -> napi::Result<Vec<String>> 
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::WrongDocument`] if the document header is missing
+/// Returns `FiscalError::WrongDocument` if the document header is missing
 /// or empty.
 #[napi]
 pub fn validate_txt(txt: String, layout: String) -> napi::Result<bool> {
@@ -207,9 +205,9 @@ pub fn build_nfce_consult_url(
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if required XML tags are missing.
-/// Returns [`FiscalError::MissingRequiredField`] if CSC token/ID is missing for v200.
-/// Returns [`FiscalError::XmlGeneration`] if `<Signature` is not found in the XML.
+/// Returns `FiscalError::XmlParsing` if required XML tags are missing.
+/// Returns `FiscalError::MissingRequiredField` if CSC token/ID is missing for v200.
+/// Returns `FiscalError::XmlGeneration` if `<Signature` is not found in the XML.
 #[napi]
 pub fn put_qr_tag(params: serde_json::Value) -> napi::Result<String> {
     let __params = serde_json::from_value(params)
@@ -238,7 +236,7 @@ pub fn sanitize_to_ascii(input: String) -> napi::Result<String> {
     Ok(fiscal_core::sanitize::sanitize_to_ascii(&input))
 }
 
-/// Apply [`sanitize_to_ascii`] to the text content of an XML string, leaving
+/// Apply `sanitize_to_ascii` to the text content of an XML string, leaving
 /// tag names, attribute names, and attribute values like namespaces/IDs intact.
 ///
 /// The function walks through the XML and only transforms text that appears
@@ -303,7 +301,7 @@ pub fn calculate_check_digit(gtin: String) -> napi::Result<u8> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::InvalidStateCode`] if `uf` is not a known
+/// Returns `FiscalError::InvalidStateCode` if `uf` is not a known
 /// Brazilian state abbreviation.
 #[napi]
 pub fn get_state_code(uf: String) -> napi::Result<serde_json::Value> {
@@ -316,7 +314,7 @@ pub fn get_state_code(uf: String) -> napi::Result<serde_json::Value> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::InvalidStateCode`] if `code` is not a known
+/// Returns `FiscalError::InvalidStateCode` if `code` is not a known
 /// IBGE numeric state code.
 #[napi]
 pub fn get_state_by_code(code: String) -> napi::Result<serde_json::Value> {
@@ -412,7 +410,7 @@ pub fn pretty_print_xml(xml: String) -> napi::Result<String> {
 
 /// Replace characters that are valid in XML but rejected by SEFAZ.
 ///
-/// This is a **SEFAZ-level** sanitisation function, distinct from [`escape_xml`].
+/// This is a **SEFAZ-level** sanitisation function, distinct from `escape_xml`.
 /// While `escape_xml` performs standard XML entity encoding, this function
 /// mirrors the PHP `Strings::replaceUnacceptableCharacters` from `sped-common`:
 ///
@@ -469,7 +467,7 @@ pub fn replace_unacceptable_characters(input: String) -> napi::Result<String> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] with a description of all missing tags.
+/// Returns `FiscalError::XmlParsing` with a description of all missing tags.
 ///
 /// # Examples
 ///
@@ -563,7 +561,7 @@ pub fn clear_xml_string(input: String, remove_encoding_tag: bool) -> napi::Resul
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::ConfigValidation`] if any validation rule fails.
+/// Returns `FiscalError::ConfigValidation` if any validation rule fails.
 #[napi]
 pub fn validate_config(json: String) -> napi::Result<serde_json::Value> {
     let result = fiscal_core::config::validate_config(&json)
@@ -619,7 +617,7 @@ pub fn is_valid_xml(content: String) -> napi::Result<bool> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if:
+/// Returns `FiscalError::XmlParsing` if:
 /// - The XML string is empty or not well-formed.
 /// - Any required structural element is missing or incorrect.
 ///
@@ -650,7 +648,7 @@ pub fn validate_nfe_xml(xml: String, version: String) -> napi::Result<serde_json
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is empty or missing
+/// Returns `FiscalError::XmlParsing` if the XML is empty or missing
 /// required elements (`infNFe`, `nProt`, `DigestValue`).
 #[napi]
 pub fn extract_nfe_validation_data(nfe_xml: String) -> napi::Result<serde_json::Value> {
@@ -663,8 +661,8 @@ pub fn extract_nfe_validation_data(nfe_xml: String) -> napi::Result<serde_json::
 /// consultation response.
 ///
 /// This is the offline comparison portion of the PHP `sefazValidate()`
-/// method. Call [`extract_nfe_validation_data`] to get the local values,
-/// then use [`SefazClient::consult`](crate::client::SefazClient::consult)
+/// method. Call `extract_nfe_validation_data` to get the local values,
+/// then use `SefazClient::consult`(crate::client::SefazClient::consult)
 /// to query SEFAZ, and finally pass both to this function.
 ///
 /// The validation checks three conditions (all must match for `is_valid`
@@ -683,7 +681,7 @@ pub fn extract_nfe_validation_data(nfe_xml: String) -> napi::Result<serde_json::
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the SEFAZ response is missing
+/// Returns `FiscalError::XmlParsing` if the SEFAZ response is missing
 /// the `<protNFe>` / `<infProt>` structure, or if required fields are
 /// absent.
 #[napi]
@@ -718,7 +716,7 @@ pub fn validate_authorized_nfe(
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is not well-formed or
+/// Returns `FiscalError::XmlParsing` if the XML is not well-formed or
 /// is missing the expected root element.
 #[napi]
 pub fn validate_request_xml(
@@ -745,8 +743,8 @@ pub fn validate_request_xml(
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::InvalidStateCode`] if `uf` is not a valid Brazilian
-/// state abbreviation, or [`FiscalError::XmlGeneration`] if the service name
+/// Returns `FiscalError::InvalidStateCode` if `uf` is not a valid Brazilian
+/// state abbreviation, or `FiscalError::XmlGeneration` if the service name
 /// is unknown.
 #[napi]
 pub fn get_sefaz_url(uf: String, environment: String, service: String) -> napi::Result<String> {
@@ -799,7 +797,7 @@ pub fn get_state_contingency_authorizer(uf: String) -> napi::Result<Option<Strin
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::InvalidStateCode`] if `uf` is not a valid Brazilian
+/// Returns `FiscalError::InvalidStateCode` if `uf` is not a valid Brazilian
 /// state abbreviation or has no contingency mapping.
 #[napi]
 pub fn get_sefaz_contingency_url(
@@ -825,7 +823,7 @@ pub fn get_sefaz_contingency_url(
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if:
+/// Returns `FiscalError::XmlParsing` if:
 /// - The `nfe_proc_xml` does not contain `<nfeProc>`
 /// - The `b2b_xml` does not contain the expected B2B tag
 /// - Either tag cannot be extracted
@@ -861,7 +859,7 @@ pub fn attach_b2b(
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if:
+/// Returns `FiscalError::XmlParsing` if:
 /// - The `nfe_proc_xml` does not contain `<protNFe>` (not an authorized NF-e)
 /// - The `<protNFe>` does not contain `<chNFe>`
 #[napi]
@@ -879,14 +877,14 @@ pub fn attach_cancellation(nfe_proc_xml: String, cancel_event_xml: String) -> na
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if:
+/// Returns `FiscalError::XmlParsing` if:
 /// - Either input is empty
 /// - The `<evento>` tag is missing from `request_xml`
 /// - The `<retEvento>` tag is missing from `response_xml`
 /// - The `<idLote>` tag is missing from `request_xml` or `response_xml`
 /// - The `idLote` values differ between request and response
 ///
-/// Returns [`FiscalError::SefazRejection`] if the event status code
+/// Returns `FiscalError::SefazRejection` if the event status code
 /// is not valid (135, 136, or 155 for cancellation only).
 #[napi]
 pub fn attach_event_protocol(request_xml: String, response_xml: String) -> napi::Result<String> {
@@ -903,12 +901,12 @@ pub fn attach_event_protocol(request_xml: String, response_xml: String) -> napi:
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if:
+/// Returns `FiscalError::XmlParsing` if:
 /// - Either input is empty
 /// - The `<inutNFe>` tag is missing from `request_xml`
 /// - The `<retInutNFe>` tag is missing from `response_xml`
 ///
-/// Returns [`FiscalError::SefazRejection`] if the response status is not `102`.
+/// Returns `FiscalError::SefazRejection` if the response status is not `102`.
 #[napi]
 pub fn attach_inutilizacao(request_xml: String, response_xml: String) -> napi::Result<String> {
     fiscal_core::complement::attach_inutilizacao(&request_xml, &response_xml)
@@ -924,13 +922,13 @@ pub fn attach_inutilizacao(request_xml: String, response_xml: String) -> napi::R
 ///
 /// | Detected tag    | Dispatches to                  |
 /// |-----------------|-------------------------------|
-/// | `NFe`           | [`attach_protocol`]           |
-/// | `envEvento`     | [`attach_event_protocol`]     |
-/// | `inutNFe`       | [`attach_inutilizacao`]       |
+/// | `NFe`           | `attach_protocol`           |
+/// | `envEvento`     | `attach_event_protocol`     |
+/// | `inutNFe`       | `attach_inutilizacao`       |
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if:
+/// Returns `FiscalError::XmlParsing` if:
 /// - Either input is empty
 /// - The request XML does not match any of the known document types
 /// - The delegated function returns an error
@@ -953,13 +951,13 @@ pub fn to_authorize(request_xml: String, response_xml: String) -> napi::Result<S
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if:
+/// Returns `FiscalError::XmlParsing` if:
 /// - Either input is empty
 /// - The `<NFe>` tag is missing from `request_xml`
 /// - No `<protNFe>` can be found in `response_xml`
 ///
-/// Returns [`FiscalError::SefazRejection`] if the protocol status code
-/// is not in [`VALID_PROTOCOL_STATUSES`].
+/// Returns `FiscalError::SefazRejection` if the protocol status code
+/// is not in `VALID_PROTOCOL_STATUSES`.
 #[napi]
 pub fn attach_protocol(request_xml: String, response_xml: String) -> napi::Result<String> {
     fiscal_core::complement::attach_protocol(&request_xml, &response_xml)
@@ -1061,6 +1059,7 @@ pub fn build_consulta_recibo_request(receipt: String, environment: String) -> na
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_inutilizacao_request(
     year: u16,
     tax_id: String,
@@ -1186,7 +1185,7 @@ pub fn build_csc_request(
     ))
 }
 
-/// Extract [`EpecData`] from a signed NF-e XML string.
+/// Extract `EpecData` from a signed NF-e XML string.
 ///
 /// Parses the XML to extract all fields needed by the EPEC event. The
 /// `ver_aplic_override` parameter, when `Some`, overrides the `<verProc>`
@@ -1195,7 +1194,7 @@ pub fn build_csc_request(
 ///
 /// # Errors
 ///
-/// Returns [`fiscal_core::FiscalError::XmlParsing`] if required tags are missing.
+/// Returns `fiscal_core::FiscalError::XmlParsing` if required tags are missing.
 #[napi]
 pub fn extract_epec_data(
     nfe_xml: String,
@@ -1216,7 +1215,7 @@ pub fn extract_epec_data(
 ///
 /// # Arguments
 ///
-/// * `epec_data` - Pre-extracted NF-e data (see [`extract_epec_data`]).
+/// * `epec_data` - Pre-extracted NF-e data (see `extract_epec_data`).
 /// * `environment` - SEFAZ environment (production or homologation).
 ///
 /// # Example
@@ -1263,15 +1262,15 @@ pub fn build_epec_nfce_status_request(uf: String, environment: String) -> napi::
     Ok(fiscal_sefaz::request_builders::build_epec_nfce_status_request(&uf, sefaz_environment))
 }
 
-/// Extract [`EpecNfceData`] from a signed NFC-e XML string.
+/// Extract `EpecNfceData` from a signed NFC-e XML string.
 ///
 /// Parses the XML to extract all fields needed by the EPEC NFC-e event.
-/// Unlike [`extract_epec_data`], the destination section is optional (NFC-e
+/// Unlike `extract_epec_data`, the destination section is optional (NFC-e
 /// can be issued without a recipient) and `vST` is not extracted.
 ///
 /// # Errors
 ///
-/// Returns [`fiscal_core::FiscalError::XmlParsing`] if required tags are missing.
+/// Returns `fiscal_core::FiscalError::XmlParsing` if required tags are missing.
 #[napi]
 pub fn extract_epec_nfce_data(
     nfce_xml: String,
@@ -1300,7 +1299,7 @@ pub fn extract_epec_nfce_data(
 ///
 /// # Arguments
 ///
-/// * `epec_data` - Pre-extracted NFC-e data (see [`extract_epec_nfce_data`]).
+/// * `epec_data` - Pre-extracted NFC-e data (see `extract_epec_nfce_data`).
 /// * `environment` - SEFAZ environment (production or homologation).
 #[napi]
 pub fn build_epec_nfce_request(
@@ -1473,6 +1472,7 @@ pub fn build_manifesta_request(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_cancel_substituicao_request(
     access_key: String,
     ref_access_key: String,
@@ -1499,6 +1499,7 @@ pub fn build_cancel_substituicao_request(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_ator_interessado_request(
     access_key: String,
     tp_autor: u32,
@@ -1529,6 +1530,7 @@ pub fn build_ator_interessado_request(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_comprovante_entrega_request(
     access_key: String,
     ver_aplic: String,
@@ -1589,6 +1591,7 @@ pub fn build_cancel_comprovante_entrega_request(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_insucesso_entrega_request(
     access_key: String,
     ver_aplic: String,
@@ -1676,6 +1679,7 @@ pub fn build_rtc_info_pagto_integral(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_rtc_aceite_debito(
     access_key: String,
     seq: u32,
@@ -1700,6 +1704,7 @@ pub fn build_rtc_aceite_debito(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_rtc_manif_transf_cred_ibs(
     access_key: String,
     seq: u32,
@@ -1726,6 +1731,7 @@ pub fn build_rtc_manif_transf_cred_ibs(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_rtc_manif_transf_cred_cbs(
     access_key: String,
     seq: u32,
@@ -1752,6 +1758,7 @@ pub fn build_rtc_manif_transf_cred_cbs(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_rtc_cancela_evento(
     access_key: String,
     seq: u32,
@@ -1778,6 +1785,7 @@ pub fn build_rtc_cancela_evento(
 }
 
 #[napi]
+#[allow(clippy::too_many_arguments)]
 pub fn build_rtc_atualizacao_data_entrega(
     access_key: String,
     seq: u32,
@@ -1813,7 +1821,7 @@ pub fn build_rtc_atualizacao_data_entrega(
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element at any level.
 #[napi]
 pub fn parse_autorizacao_response(xml: String) -> napi::Result<serde_json::Value> {
@@ -1830,7 +1838,7 @@ pub fn parse_autorizacao_response(xml: String) -> napi::Result<serde_json::Value
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element.
 #[napi]
 pub fn parse_consulta_recibo_response(xml: String) -> napi::Result<serde_json::Value> {
@@ -1847,7 +1855,7 @@ pub fn parse_consulta_recibo_response(xml: String) -> napi::Result<serde_json::V
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element.
 #[napi]
 pub fn parse_consulta_situacao_response(xml: String) -> napi::Result<serde_json::Value> {
@@ -1864,7 +1872,7 @@ pub fn parse_consulta_situacao_response(xml: String) -> napi::Result<serde_json:
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element.
 #[napi]
 pub fn parse_cancellation_response(xml: String) -> napi::Result<serde_json::Value> {
@@ -1880,7 +1888,7 @@ pub fn parse_cancellation_response(xml: String) -> napi::Result<serde_json::Valu
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element.
 #[napi]
 pub fn parse_inutilizacao_response(xml: String) -> napi::Result<serde_json::Value> {
@@ -1897,7 +1905,7 @@ pub fn parse_inutilizacao_response(xml: String) -> napi::Result<serde_json::Valu
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element.
 #[napi]
 pub fn parse_dist_dfe_response(xml: String) -> napi::Result<serde_json::Value> {
@@ -1913,7 +1921,7 @@ pub fn parse_dist_dfe_response(xml: String) -> napi::Result<serde_json::Value> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element.
 #[napi]
 pub fn parse_cadastro_response(xml: String) -> napi::Result<serde_json::Value> {
@@ -1930,7 +1938,7 @@ pub fn parse_cadastro_response(xml: String) -> napi::Result<serde_json::Value> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element.
 #[napi]
 pub fn parse_csc_response(xml: String) -> napi::Result<serde_json::Value> {
@@ -1947,7 +1955,7 @@ pub fn parse_csc_response(xml: String) -> napi::Result<serde_json::Value> {
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::XmlParsing`] if the XML is malformed or does not
+/// Returns `FiscalError::XmlParsing` if the XML is malformed or does not
 /// contain the expected `<cStat>` element.
 #[napi]
 pub fn parse_status_response(xml: String) -> napi::Result<serde_json::Value> {

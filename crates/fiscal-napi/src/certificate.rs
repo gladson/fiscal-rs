@@ -23,13 +23,13 @@ pub fn ensure_modern_pfx(
 
 /// Extract private key and certificate PEM strings from a PKCS#12/PFX buffer.
 ///
-/// Parses the PFX using the provided passphrase and returns a [`CertificateData`]
+/// Parses the PFX using the provided passphrase and returns a `CertificateData`
 /// containing both PEM-encoded private key and certificate, along with the
 /// original PFX buffer and passphrase for later reuse.
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::Certificate`] if:
+/// Returns `FiscalError::Certificate` if:
 /// - The buffer is not a valid PKCS#12 file
 /// - The passphrase is incorrect
 /// - The PFX does not contain a private key or certificate
@@ -47,7 +47,7 @@ pub fn load_certificate(pfx_buffer: Buffer, passphrase: String) -> napi::Result<
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::Certificate`] if:
+/// Returns `FiscalError::Certificate` if:
 /// - The buffer is not a valid PKCS#12 file
 /// - The passphrase is incorrect
 /// - The certificate fields cannot be parsed
@@ -68,11 +68,11 @@ pub fn get_certificate_info(
 ///
 /// The signed element is identified by the `Id` attribute on `<infNFe>`.
 ///
-/// For SHA-256 support, use [`sign_xml_with_algorithm`].
+/// For SHA-256 support, use `sign_xml_with_algorithm`.
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::Certificate`] if:
+/// Returns `FiscalError::Certificate` if:
 /// - The XML does not contain an `<infNFe>` element with an `Id` attribute
 /// - The private key or certificate PEM cannot be parsed
 /// - The signing operation fails
@@ -84,12 +84,12 @@ pub fn sign_xml(xml: String, private_key: String, certificate: String) -> napi::
 
 /// Sign an NF-e XML with the specified hash algorithm.
 ///
-/// Same as [`sign_xml`] but allows choosing between SHA-1 and SHA-256.
-/// Use [`SignatureAlgorithm::Sha256`] for ICP-Brasil v5 certificates.
+/// Same as `sign_xml` but allows choosing between SHA-1 and SHA-256.
+/// Use `SignatureAlgorithm::Sha256` for ICP-Brasil v5 certificates.
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::Certificate`] if:
+/// Returns `FiscalError::Certificate` if:
 /// - The XML does not contain an `<infNFe>` element with an `Id` attribute
 /// - The private key or certificate PEM cannot be parsed
 /// - The signing operation fails
@@ -112,13 +112,13 @@ pub fn sign_xml_with_algorithm(
 
 /// Sign a SEFAZ event XML with RSA-SHA1 enveloped XMLDSig signature.
 ///
-/// Same algorithm as [`sign_xml`] but targets `<infEvento>` inside `<evento>`.
+/// Same algorithm as `sign_xml` but targets `<infEvento>` inside `<evento>`.
 ///
-/// For SHA-256 support, use [`sign_event_xml_with_algorithm`].
+/// For SHA-256 support, use `sign_event_xml_with_algorithm`.
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::Certificate`] if:
+/// Returns `FiscalError::Certificate` if:
 /// - The XML does not contain an `<infEvento>` element with an `Id` attribute
 /// - The private key or certificate PEM cannot be parsed
 /// - The signing operation fails
@@ -134,12 +134,12 @@ pub fn sign_event_xml(
 
 /// Sign a SEFAZ event XML with the specified hash algorithm.
 ///
-/// Same as [`sign_event_xml`] but allows choosing between SHA-1 and SHA-256.
-/// Use [`SignatureAlgorithm::Sha256`] for ICP-Brasil v5 certificates.
+/// Same as `sign_event_xml` but allows choosing between SHA-1 and SHA-256.
+/// Use `SignatureAlgorithm::Sha256` for ICP-Brasil v5 certificates.
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::Certificate`] if:
+/// Returns `FiscalError::Certificate` if:
 /// - The XML does not contain an `<infEvento>` element with an `Id` attribute
 /// - The private key or certificate PEM cannot be parsed
 /// - The signing operation fails
@@ -162,13 +162,13 @@ pub fn sign_event_xml_with_algorithm(
 
 /// Sign a SEFAZ inutilização XML with RSA-SHA1 enveloped XMLDSig signature.
 ///
-/// Same algorithm as [`sign_xml`] but targets `<infInut>` inside `<inutNFe>`.
+/// Same algorithm as `sign_xml` but targets `<infInut>` inside `<inutNFe>`.
 ///
-/// For SHA-256 support, use [`sign_inutilizacao_xml_with_algorithm`].
+/// For SHA-256 support, use `sign_inutilizacao_xml_with_algorithm`.
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::Certificate`] if:
+/// Returns `FiscalError::Certificate` if:
 /// - The XML does not contain an `<infInut>` element with an `Id` attribute
 /// - The private key or certificate PEM cannot be parsed
 /// - The signing operation fails
@@ -184,12 +184,12 @@ pub fn sign_inutilizacao_xml(
 
 /// Sign a SEFAZ inutilização XML with the specified hash algorithm.
 ///
-/// Same as [`sign_inutilizacao_xml`] but allows choosing between SHA-1 and SHA-256.
-/// Use [`SignatureAlgorithm::Sha256`] for ICP-Brasil v5 certificates.
+/// Same as `sign_inutilizacao_xml` but allows choosing between SHA-1 and SHA-256.
+/// Use `SignatureAlgorithm::Sha256` for ICP-Brasil v5 certificates.
 ///
 /// # Errors
 ///
-/// Returns [`FiscalError::Certificate`] if:
+/// Returns `FiscalError::Certificate` if:
 /// - The XML does not contain an `<infInut>` element with an `Id` attribute
 /// - The private key or certificate PEM cannot be parsed
 /// - The signing operation fails

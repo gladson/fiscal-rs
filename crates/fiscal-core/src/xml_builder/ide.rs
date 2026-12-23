@@ -217,6 +217,26 @@ fn build_references(references: Option<&[ReferenceDoc]>) -> Vec<String> {
 }
 
 #[cfg(test)]
+mod offset_tests {
+    use super::format_datetime_nfe;
+    use crate::{FiscalDate, FiscalDateTime, FiscalOffset};
+
+    #[test]
+    fn converts_instant_to_brazil_offset_without_z_or_fraction() {
+        let dt = FiscalDateTime::from_local(
+            FiscalDate::new(2026, 1, 15).unwrap(),
+            13,
+            30,
+            0,
+            123_456_789,
+            FiscalOffset::UTC,
+        )
+        .unwrap();
+        assert_eq!(format_datetime_nfe(&dt, "SP"), "2026-01-15T10:30:00-03:00");
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
