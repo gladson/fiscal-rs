@@ -2,6 +2,7 @@
 set -eu
 dir=${1:?crate archive directory required}
 endpoint=${CRATE_PUBLISH_ENDPOINT-}
+metadata_dir=${2:?crate metadata directory required}
 test -n "$endpoint" || { echo 'crate publish endpoint unavailable; refusing partial release' >&2; exit 78; }
 for package in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr; do
   if [ "$package" = fiscalbr ]; then
@@ -11,10 +12,15 @@ for package in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalb
   fi
   test -n "$archive" || { echo "missing crate archive: $package" >&2; exit 1; }
   test -s "$archive" || exit 1
-  if [ -n "${FILE_SINK-}" ]; then
-    mkdir -p "$FILE_SINK"; cp "$archive" "$FILE_SINK/"
-  else
-    curl --fail --silent --show-error --retry 2 -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN:?token missing}" --data-binary "@$archive" "$endpoint/$(basename "$archive")" >/dev/null
-  fi
+  package=$(basename "$archive" | sed -E 's/-[0-9].*\.crate$//')
+  metadata="$metadata_dir/$package.json"
+  test -s "$metadata" || { echo "missing Cargo metadata: $package" >&2; exit 1; }
+  digest=$(sha256sum "$archive" | cut -d' ' -f1)
+  code=$(curl --fail --silent --show-error --retry 2 -o /dev/null -w '%{http_code}' \
+    -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN:?token missing}" \
+    -F "package=@$archive;type=application/octet-stream" \
+    -F "metadata=@$metadata;type=application/json" \
+    "$endpoint/api/v1/crates/new")
+  case "$code" in 200|201) :;; *) echo "crate publish rejected ($code): $package digest=$digest" >&2; exit 1;; esac
 done
 echo 'exact crate archives submitted'

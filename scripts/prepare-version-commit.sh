@@ -16,8 +16,34 @@ rm -f Cargo.toml.bak
 node -e 'const fs=require("fs"); const p="crates/fiscal-napi/package.json"; const x=JSON.parse(fs.readFileSync(p)); x.version=process.argv[1]; for (const k of Object.keys(x.optionalDependencies||{})) x.optionalDependencies[k]=process.argv[1]; fs.writeFileSync(p, JSON.stringify(x,null,2)+"\n")' "$version"
 if [ "$had_state" = true ]; then
   version_map=$(mktemp /tmp/fiscalbr-version-map.XXXXXX)
-  trap 'rm -f "$version_map"' EXIT
+  changed_pkgs=$(mktemp /tmp/fiscalbr-changed-pkgs.XXXXXX)
+  trap 'rm -f "$version_map" "$changed_pkgs"' EXIT
+  git diff-tree --no-commit-id --name-only -r HEAD^ HEAD | while IFS= read -r path; do
+    case "$path" in
+      crates/*/*)
+        dir=${path#crates/}; dir=${dir%%/*}
+        manifest="crates/$dir/Cargo.toml"
+        test -f "$manifest" && sed -n 's/^name = "\([^"]*\)"/\1/p' "$manifest" | head -n 1 >> "$changed_pkgs";;
+      src/*|Cargo.toml) echo fiscalbr >> "$changed_pkgs";;
+    esac
+  done
+  sort -u "$changed_pkgs" -o "$changed_pkgs"
+  if test -s "$changed_pkgs"; then
+    changed=true
+    while [ "$changed" = true ]; do
+      changed=false
+      for manifest in crates/*/Cargo.toml; do
+        name=$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$manifest" | head -n 1)
+        if ! grep -qx "$name" "$changed_pkgs" && grep -Fq -f "$changed_pkgs" "$manifest"; then
+          printf '%s\n' "$name" >> "$changed_pkgs"; changed=true
+        fi
+      done
+      sort -u "$changed_pkgs" -o "$changed_pkgs"
+    done
+  fi
   for manifest in crates/*/Cargo.toml; do
+    name=$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$manifest" | head -n 1)
+    grep -qx "$name" "$changed_pkgs" || continue
     old=$(sed -n 's/^version = "\([0-9][0-9.]*\)"/\1/p' "$manifest" | head -n 1)
     case "$old" in
       *.*.*) major=${old%%.*}; rest=${old#*.}; minor=${rest%%.*}; patch=${rest#*.}; next="$major.$minor.$((patch + 1))";;
