@@ -1,0 +1,105 @@
+name: Native binding canary
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22.14.0'
+  NPM_VERSION: '11.6.2'
+  NAPI_CLI_VERSION: '3.13.0'
+
+jobs:
+  native:
+    name: Build ${{ matrix.npm }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            npm: linux-x64-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            npm: linux-arm64-gnu
+            runner: ubuntu-24.04-arm
+          - target: x86_64-apple-darwin
+            npm: darwin-x64
+            runner: macos-15-intel
+          - target: aarch64-apple-darwin
+            npm: darwin-arm64
+            runner: macos-15
+          - target: x86_64-pc-windows-msvc
+            npm: win32-x64-msvc
+            runner: windows-2022
+          - target: aarch64-pc-windows-msvc
+            npm: win32-arm64-msvc
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: '1.96.0'
+          targets: ${{ matrix.target }}
+      - name: Build native binding
+        working-directory: crates/fiscal-napi
+        run: npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} build --release --platform --target ${{ matrix.target }} --js index.js
+      - name: Load binding and check generated contract
+        working-directory: crates/fiscal-napi
+        run: node -e "const b=require('./index.js'); if (typeof b.buildInvoice !== 'function') process.exit(1)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: canary-binding-${{ matrix.npm }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            crates/fiscal-napi/index.js
+            crates/fiscal-napi/index.d.ts
+            crates/fiscal-napi/fiscal.*.node
+
+  packages:
+    name: Assemble seven complete tarballs
+    needs: native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: canary-binding-*
+          path: crates/fiscal-napi/artifacts
+          merge-multiple: true
+      - name: Assemble and load all packages without publishing
+        working-directory: crates/fiscal-napi
+        run: |
+          ./../../scripts/verify-artifacts.sh artifacts 6
+          cp artifacts/index.js artifacts/index.d.ts .
+          for f in artifacts/*.node; do cp "$f" .; done
+          npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} artifacts --output-dir . --npm-dir npm
+          mkdir -p artifacts/tarballs
+          for d in npm/*; do npm pack --ignore-scripts --pack-destination artifacts/tarballs "$d"; done
+          npm pack --ignore-scripts --pack-destination artifacts/tarballs .
+          ./../../scripts/verify-npm-tarballs.sh artifacts/tarballs 7
+          root_tgz=$(find artifacts/tarballs -name '*fiscalbr-0.8.1.tgz' | head -n 1)
+          test -s "$root_tgz"
+          npm install --ignore-scripts --no-save "$root_tgz"
+          node -e "const b=require('./index.js'); if (typeof b.buildInvoice !== 'function') process.exit(1)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: canary-tarballs
+          retention-days: 1
+          if-no-files-found: error
+          path: crates/fiscal-napi/artifacts/tarballs/*.tgz
