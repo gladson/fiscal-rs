@@ -60,7 +60,7 @@ if [ "$had_state" = true ]; then
       test "$package_name" = "$dep" && continue
       tmp_manifest="$manifest.tmp"
       awk -v dep="$dep" -v old="$old" -v newver="$next" '
-        index($0, dep) && index($0, "version = \"" old "\"") { sub("version = \\\"" old "\\\"", "version = \\\"" newver "\\\"") }
+        index($0, dep) && index($0, "version = \"" old "\"") { sub("version = \"" old "\"", "version = \"" newver "\"") }
         { print }
       ' "$manifest" > "$tmp_manifest"
       mv "$tmp_manifest" "$manifest"

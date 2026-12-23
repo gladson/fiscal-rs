@@ -4,6 +4,7 @@ version=${1:?version required}
 sha=${2:?release SHA required}
 out=${3:?output required}
 crate_dir=${4-}
+npm_dir=${5-}
 remote_npm=${REMOTE_NPM_JSON-}
 remote_crates=${REMOTE_CRATES_JSON-}
 command -v jq >/dev/null 2>&1 || { echo 'jq required' >&2; exit 1; }
@@ -13,6 +14,19 @@ npm='[]'
 for name in $npm_packages; do
   if [ -n "$remote_npm" ]; then value=$(printf '%s' "$remote_npm" | jq -r --arg k "$name@$version" '.[$k] // empty'); else value=$(npm view "$name@$version" dist.integrity --json | tr -d '\r\n"'); fi
   test -n "$value" || { echo "package absent: $name@$version" >&2; exit 1; }
+  if [ -n "$npm_dir" ]; then
+    archive=''
+    for candidate in "$npm_dir"/*.tgz; do
+      test -s "$candidate" || continue
+      package_json=$(tar -xOf "$candidate" package/package.json)
+      test "$(printf '%s' "$package_json" | jq -r .name)" = "$name" || continue
+      test "$(printf '%s' "$package_json" | jq -r .version)" = "$version" || continue
+      archive="$candidate"; break
+    done
+    test -n "$archive" || { echo "npm tarball missing: $name@$version" >&2; exit 1; }
+    local_sri="sha512-$(sha512sum "$archive" | cut -d' ' -f1 | xxd -r -p | base64 | tr -d '\r\n')"
+    test "$value" = "$local_sri" || { echo "npm dist.integrity mismatch: $name@$version" >&2; exit 1; }
+  fi
   npm=$(printf '%s' "$npm" | jq --arg n "$name" --arg v "$version" --arg i "$value" '. + [{name:$n,version:$v,integrity:$i}]')
 done
 crates='[]'
