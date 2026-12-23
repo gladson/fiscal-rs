@@ -16,11 +16,15 @@ for package in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalb
   metadata="$metadata_dir/$package.json"
   test -s "$metadata" || { echo "missing Cargo metadata: $package" >&2; exit 1; }
   digest=$(sha256sum "$archive" | cut -d' ' -f1)
-  code=$(curl --fail --silent --show-error --retry 2 -o /dev/null -w '%{http_code}' \
-    -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN:?token missing}" \
-    -F "package=@$archive;type=application/octet-stream" \
-    -F "metadata=@$metadata;type=application/json" \
-    "$endpoint/api/v1/crates/new")
+  frame=$(mktemp /tmp/cargo-publish-frame.XXXXXX); config=$(mktemp /tmp/cargo-publish-config.XXXXXX)
+  trap 'rm -f "$frame" "$config"' EXIT
+  ruby scripts/cargo-publish-frame.rb "$metadata" "$archive" > "$frame"
+  chmod 600 "$config"
+  printf 'header = "Authorization: Bearer %s"\n' "${CARGO_REGISTRY_TOKEN:?token missing}" > "$config"
+  code=$(curl --fail --silent --show-error --retry 2 --config "$config" -X PUT -o /dev/null -w '%{http_code}' \
+    -H 'Content-Type: application/octet-stream' -H 'Accept: application/json' \
+    --data-binary "@$frame" "$endpoint/api/v1/crates/new")
+  rm -f "$frame" "$config"
   case "$code" in 200|201) :;; *) echo "crate publish rejected ($code): $package digest=$digest" >&2; exit 1;; esac
 done
 echo 'exact crate archives submitted'

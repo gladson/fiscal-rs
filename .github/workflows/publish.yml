@@ -232,12 +232,17 @@ jobs:
             cargo package --allow-dirty -p "$p"
             cp target/package/"$p"-*.crate crate-artifacts/
           done
+          mkdir -p crate-artifacts/metadata
+          metadata=$(cargo metadata --no-deps --format-version 1)
+          for p in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr; do
+            printf '%s' "$metadata" | jq --arg p "$p" '.packages[] | select(.name == $p) | {name,vers:.version,description,homepage,documentation,readme,repository,license,license_file,keywords,categories,features,deps:(.dependencies | map({name,version_req,features,optional,default_features,target,kind,registry,explicit_name_in_toml}))}' > "crate-artifacts/metadata/$p.json"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-crates-${{ needs.version-commit.outputs.release_sha }}
           retention-days: 1
           if-no-files-found: error
-          path: crate-artifacts/*.crate
+          path: crate-artifacts
 
   release-manifest:
     needs: [package-tarballs, package-crates, version-commit]
@@ -292,7 +297,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}'
           CRATE_PUBLISH_ENDPOINT: '${{ vars.CRATE_PUBLISH_ENDPOINT }}'
-        run: ./scripts/publish-crate-archives.sh crate-artifacts
+        run: ./scripts/publish-crate-archives.sh crate-artifacts crate-artifacts/metadata
 
   publish-platforms:
     needs: [preflight, reusable-ci, version-commit, build, package-tarballs, release-manifest, publish-crates]
