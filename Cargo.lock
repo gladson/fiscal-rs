@@ -593,10 +593,13 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
  "fiscalbr-xsd",
+ "idna",
+ "idna_adapter",
  "reqwest",
  "rustls",
  "serde",
  "tokio",
+ "url",
 ]
 
 [[package]]
@@ -607,10 +610,13 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
  "flate2",
+ "idna",
+ "idna_adapter",
  "quick-xml",
  "reqwest",
  "rustls",
  "serde",
+ "url",
 ]
 
 [[package]]
