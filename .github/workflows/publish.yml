@@ -115,6 +115,12 @@ jobs:
           run-id: ${{ inputs.manifest_run_id }}
           github-token: ${{ github.token }}
           path: retry-artifacts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: publication-plan-${{ inputs.approved_sha }}
+          run-id: ${{ inputs.manifest_run_id }}
+          github-token: ${{ github.token }}
+          path: retry-artifacts
       - name: Verify original manifest without rebuilding
         run: ./scripts/verify-release-state.sh retry-artifacts/release-manifest.json retry-artifacts '${{ inputs.approved_sha }}' '${{ inputs.manifest_run_id }}'
 
@@ -226,12 +232,19 @@ jobs:
         run: |
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
           ./scripts/write-release-manifest.sh '${{ github.event.pull_request.merge_commit_sha }}' '${{ github.run_id }}' "$version" artifacts artifacts/release-manifest.json
+          ./scripts/write-publication-plan.sh '${{ needs.version-commit.outputs.release_sha }}' "$version" artifacts artifacts/publication-plan.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-manifest-${{ github.sha }}
           retention-days: 1
           if-no-files-found: error
           path: artifacts/release-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: publication-plan-${{ needs.version-commit.outputs.release_sha }}
+          retention-days: 1
+          if-no-files-found: error
+          path: artifacts/publication-plan.json
 
   publish-crates:
     needs: [preflight, reusable-ci, version-commit, release-manifest]
@@ -355,6 +368,8 @@ jobs:
       - name: Require original remote integrity record before retry
         run: |
           test -s retry-integrity/remote-integrity.json || { echo 'original remote integrity record missing; refusing retry' >&2; exit 1; }
+          test -s retry-artifacts/publication-plan.json || { echo 'original publication plan missing; refusing retry' >&2; exit 1; }
+          ./scripts/check-publication-plan.sh retry-artifacts/publication-plan.json
           ./scripts/verify-npm-tarballs.sh retry-tarballs 7
           jq -e --arg sha '${{ inputs.approved_sha }}' '.merge_sha == $sha' retry-artifacts/release-manifest.json
           jq -r '.npm[] | [.name,.version,.integrity] | @tsv' retry-integrity/remote-integrity.json > /tmp/npm-integrity.tsv
