@@ -23,4 +23,12 @@ test "$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$root/crates/fiscalbr-core/Cargo
 test "$(sed -n 's/^version = "\([^\"]*\)"/\1/p' "$root/crates/fiscalbr-extra/Cargo.toml")" = 0.1.2
 test "$(sed -n 's/^version = "\([^\"]*\)"/\1/p' "$root/crates/fiscalbr-unrelated/Cargo.toml")" = 0.1.1
 grep -q 'version = "0.1.2"' "$root/crates/fiscalbr-extra/Cargo.toml"
+git -C "$root" add Cargo.toml Cargo.lock 'crates/*/Cargo.toml' crates/fiscal-napi/package.json release-versions.json
+git -C "$root" commit -qm release-versioned-metadata
+release_sha=$(git -C "$root" rev-parse HEAD)
+git -C "$root" show "$release_sha:crates/fiscalbr-core/Cargo.toml" | grep -q 'version = "0.1.2"'
+git -C "$root" show "$release_sha:Cargo.lock" >/dev/null
+git -C "$root" diff-tree --no-commit-id --name-only -r "$release_sha" | while IFS= read -r path; do
+  case "$path" in Cargo.toml|Cargo.lock|crates/*/Cargo.toml|crates/fiscal-napi/package.json|release-versions.json) ;; *) exit 1 ;; esac
+done
 echo 'version preparation tests passed'

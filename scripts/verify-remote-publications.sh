@@ -19,7 +19,7 @@ while IFS='	' read -r name version expected; do
   if [ -n "$remote_crates" ]; then
     actual=$(printf '%s' "$remote_crates" | jq -r --arg n "$name" --arg v "$version" '.[$n+"@"+$v] // empty')
   else
-    actual=$(curl --fail --silent --show-error "https://crates.io/api/v1/crates/$name/$version" | jq -r '.version.num // empty')
+    actual=$(curl --fail --silent --show-error "https://crates.io/api/v1/crates/$name/$version" | jq -r '.version.checksum // empty')
   fi
   test -n "$actual" && test "$actual" = "$expected" || { echo "crate publication mismatch: $name@$version" >&2; exit 1; }
 done < "$crate_list"

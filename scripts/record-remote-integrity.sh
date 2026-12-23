@@ -3,6 +3,7 @@ set -eu
 version=${1:?version required}
 sha=${2:?release SHA required}
 out=${3:?output required}
+crate_dir=${4-}
 remote_npm=${REMOTE_NPM_JSON-}
 remote_crates=${REMOTE_CRATES_JSON-}
 command -v jq >/dev/null 2>&1 || { echo 'jq required' >&2; exit 1; }
@@ -16,9 +17,17 @@ for name in $npm_packages; do
 done
 crates='[]'
 for name in $crate_packages; do
-  if [ -n "$remote_crates" ]; then value=$(printf '%s' "$remote_crates" | jq -r --arg k "$name@$version" '.[$k] // empty'); else value=$(curl --fail --silent --show-error "https://crates.io/api/v1/crates/$name/$version" | jq -r '.version.num // empty'); fi
-  test "$value" = "$version" || { echo "crate absent or wrong version: $name@$version" >&2; exit 1; }
+  if [ -n "$remote_crates" ]; then value=$(printf '%s' "$remote_crates" | jq -r --arg k "$name@$version" '.[$k] // empty'); else value=$(curl --fail --silent --show-error "https://crates.io/api/v1/crates/$name/$version" | jq -r '.version.checksum // empty'); fi
+  test -n "$value" || { echo "crate absent or checksum missing: $name@$version" >&2; exit 1; }
+  if [ -n "$crate_dir" ]; then
+    archive="$crate_dir/$name-$version.crate"
+    test -s "$archive" || { echo "crate archive missing: $archive" >&2; exit 1; }
+    expected=$(sha256sum "$archive" | cut -d' ' -f1)
+    test "$value" = "$expected" || { echo "crate checksum mismatch: $name@$version" >&2; exit 1; }
+  fi
   crates=$(printf '%s' "$crates" | jq --arg n "$name" --arg v "$version" --arg i "$value" '. + [{name:$n,version:$v,integrity:$i}]')
 done
-jq -n --arg sha "$sha" --arg version "$version" --argjson npm "$npm" --argjson crates "$crates" '{release_sha:$sha,version:$version,npm:$npm,crates:$crates}' > "$out"
+approved=${APPROVED_MERGE_SHA-}
+run_id=${ARTIFACT_RUN_ID-}
+jq -n --arg sha "$sha" --arg approved "$approved" --arg run "$run_id" --arg version "$version" --argjson npm "$npm" --argjson crates "$crates" '{release_sha:$sha,releaseSHA:$sha,version:$version,npm:$npm,crates:$crates} + (if $approved == "" then {} else {approvedMergeSHA:$approved} end) + (if $run == "" then {} else {run_id:($run|tonumber)} end)' > "$out"
 echo "recorded remote integrity: $out"

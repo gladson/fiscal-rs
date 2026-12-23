@@ -76,7 +76,7 @@ jobs:
           test "$remote_sha" = "$MERGE_SHA"
           git config user.name 'Gladson Brito'
           git config user.email 'gbrito@paytech.com.br'
-          git add Cargo.toml Cargo.lock crates/fiscal-napi/package.json release-versions.json
+          git add Cargo.toml Cargo.lock crates/*/Cargo.toml crates/fiscal-napi/package.json release-versions.json
           git diff --cached --exit-code && { echo 'no version change'; exit 1; } || :
           git commit -m "chore: version release ${{ steps.prepare.outputs.version }}"
           git push origin "HEAD:deploy"
@@ -403,13 +403,20 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with: { ref: '${{ needs.version-commit.outputs.release_sha }}' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
+          path: crate-artifacts
       - name: Record actual registry responses for this release SHA
+        env:
+          APPROVED_MERGE_SHA: '${{ github.event.pull_request.merge_commit_sha }}'
+          ARTIFACT_RUN_ID: '${{ github.run_id }}'
         run: |
           version=$(jq -r .version release-versions.json)
-          ./scripts/record-remote-integrity.sh "$version" '${{ needs.version-commit.outputs.release_sha }}' remote-integrity.json
+          ./scripts/record-remote-integrity.sh "$version" '${{ needs.version-commit.outputs.release_sha }}' remote-integrity.json crate-artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: remote-integrity-${{ needs.version-commit.outputs.release_sha }}
+          name: remote-integrity-${{ github.event.pull_request.merge_commit_sha }}
           retention-days: 1
           path: remote-integrity.json
 
@@ -455,6 +462,8 @@ jobs:
         run: |
           test -s retry-integrity/remote-integrity.json || { echo 'original remote integrity record missing; refusing retry' >&2; exit 1; }
           test -s retry-artifacts/publication-plan.json || { echo 'original publication plan missing; refusing retry' >&2; exit 1; }
+          test "$(jq -r .approvedMergeSHA retry-integrity/remote-integrity.json)" = '${{ inputs.approved_sha }}'
+          test "$(jq -r .releaseSHA retry-integrity/remote-integrity.json)" = "$(jq -r .release_sha retry-artifacts/publication-plan.json)"
           ./scripts/check-publication-plan.sh retry-artifacts/publication-plan.json
           test "$(find retry-crates -name '*.crate' | wc -l | tr -d ' ')" = 9
           ./scripts/verify-npm-tarballs.sh retry-tarballs 7
@@ -487,7 +496,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: ${{ github.event_name == 'pull_request' }}
         with:
-          name: remote-integrity-${{ needs.version-commit.outputs.release_sha }}
+          name: remote-integrity-${{ github.event.pull_request.merge_commit_sha }}
           path: remote-integrity
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -534,10 +543,10 @@ jobs:
         env: { RELEASE_SHA: '${{ needs.version-commit.outputs.release_sha }}' }
         run: |
           git fetch origin deploy
-          git diff --name-only "origin/master...origin/deploy" | grep -Ev '^(Cargo.toml|Cargo.lock|crates/fiscal-napi/package.json|release-versions.json)$' && { echo 'product diff cannot be synced automatically' >&2; exit 1; } || :
-          git diff --quiet origin/master -- Cargo.toml Cargo.lock crates/fiscal-napi/package.json release-versions.json || true
+          git diff --name-only "origin/master...origin/deploy" | grep -Ev '^(Cargo.toml|Cargo.lock|crates/[^/]+/Cargo.toml|crates/fiscal-napi/package.json|release-versions.json)$' && { echo 'product diff cannot be synced automatically' >&2; exit 1; } || :
+          git diff --quiet origin/master -- Cargo.toml Cargo.lock crates/*/Cargo.toml crates/fiscal-napi/package.json release-versions.json || true
           git config user.name 'Gladson Brito'
           git config user.email 'gbrito@paytech.com.br'
           git cherry-pick "$RELEASE_SHA"
-          git diff --name-only HEAD^ HEAD | grep -Ev '^(Cargo.toml|Cargo.lock|crates/fiscal-napi/package.json|release-versions.json)$' && exit 1 || :
+          git diff --name-only HEAD^ HEAD | grep -Ev '^(Cargo.toml|Cargo.lock|crates/[^/]+/Cargo.toml|crates/fiscal-napi/package.json|release-versions.json)$' && exit 1 || :
           git push origin HEAD:master
