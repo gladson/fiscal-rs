@@ -173,7 +173,7 @@ jobs:
           targets: '${{ matrix.target }}'
       - name: Build native binding
         working-directory: crates/fiscal-napi
-        run: npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} build --release --platform --target ${{ matrix.target }} --js index.js
+        run: npm exec --yes --package=@napi-rs/cli@${{ env.NAPI_CLI_VERSION }} -- napi build --release --platform --target ${{ matrix.target }} --js index.js
       - name: Minify generated loader without changing exports
         run: ./scripts/minify-napi-loader.sh
       - name: Load native binding on its target runner
@@ -212,7 +212,7 @@ jobs:
           ./../../scripts/verify-artifacts.sh artifacts 6
           cp artifacts/index.js artifacts/index.d.ts .
           for f in artifacts/*.node; do cp "$f" .; done
-          npx --yes @napi-rs/cli@${{ env.NAPI_CLI_VERSION }} artifacts --output-dir . --npm-dir npm
+          npm exec --yes --package=@napi-rs/cli@${{ env.NAPI_CLI_VERSION }} -- napi artifacts --output-dir . --npm-dir npm
           mkdir -p artifacts/tarballs
           for d in npm/*; do npm pack --ignore-scripts --pack-destination artifacts/tarballs "$d"; done
           npm pack --ignore-scripts --pack-destination artifacts/tarballs .
