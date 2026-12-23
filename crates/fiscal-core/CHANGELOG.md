@@ -7,13 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.7.2](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.7.1...fiscal-core-v0.7.2) - 2026-07-04
+## [0.7.2](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.7.1...fiscal-core-v0.7.2) - 2026-07-04
 
 ### Fixed
 
 - *(deps)* bump quick-xml to 0.41 and anyhow to 1.0.103 for RUSTSEC advisories
 
-## [0.7.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.7.0...fiscal-core-v0.7.1) - 2026-07-04
+## [0.7.1](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.7.0...fiscal-core-v0.7.1) - 2026-07-04
 
 ### Fixed
 
@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Merge pull request #40 from tfiliano/fix/xfant-empty
 
-## [0.7.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.6.1...fiscal-core-v0.7.0) - 2026-03-14
+## [0.7.0](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.6.1...fiscal-core-v0.7.0) - 2026-03-14
 
 ### Added
 
@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Merge pull request #18 from JoaoHenriqueBarbosa/feat/napi-node-binding
 - *(napi)* serde deserializes directly into InvoiceBuildData
 
-## [0.6.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.6.0...fiscal-core-v0.6.1) - 2026-03-13
+## [0.6.1](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.6.0...fiscal-core-v0.6.1) - 2026-03-13
 
 ### Other
 
@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(core)* split tax_ibs_cbs.rs into 7 modules (1848 lines)
 - *(core)* split newtypes.rs into 6 modules (1057 lines)
 
-## [0.6.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.5.1...fiscal-core-v0.6.0) - 2026-03-13
+## [0.6.0](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.5.1...fiscal-core-v0.6.0) - 2026-03-13
 
 ### Added
 
@@ -65,14 +65,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(convert)* split builder.rs into 7 focused modules
 - *(convert)* split monolithic convert.rs into 6 modules + expand TXT entity coverage
 
-## [0.5.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.5.0...fiscal-core-v0.5.1) - 2026-03-13
+## [0.5.1](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.5.0...fiscal-core-v0.5.1) - 2026-03-13
 
 ### Fixed
 
 - *(clippy)* use str::repeat instead of manual iterator in pad_decimal
 - *(parity)* round 9 — 11 fixes from blind audit with real execution
 
-## [0.5.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.4.0...fiscal-core-v0.5.0) - 2026-03-13
+## [0.5.0](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.4.0...fiscal-core-v0.5.0) - 2026-03-13
 
 ### Fixed
 
@@ -94,7 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Merge branch 'worktree-agent-a0aade6b'
 - Merge branch 'worktree-agent-afbe5f78'
 
-## [0.4.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.3.0...fiscal-core-v0.4.0) - 2026-03-13
+## [0.4.0](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.3.0...fiscal-core-v0.4.0) - 2026-03-13
 
 ### Added
 
@@ -105,7 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(fmt)* aplicar cargo fmt nos testes de cobertura
 - *(coverage)* elevar cobertura de 76.59% para 94.00% (98.20% excl. client.rs)
 
-## [0.3.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.2.0...fiscal-core-v0.3.0) - 2026-03-13
+## [0.3.0](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.2.0...fiscal-core-v0.3.0) - 2026-03-13
 
 ### Added
 
@@ -115,7 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - *(clippy)* corrigir collapsible_if, too_many_arguments, manual_map
 
-## [0.2.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.1.2...fiscal-core-v0.2.0) - 2026-03-13
+## [0.2.0](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.1.2...fiscal-core-v0.2.0) - 2026-03-13
 
 ### Added
 
@@ -133,7 +133,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - *(fmt)* apply cargo fmt
 
-## [0.1.2](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.1.1...fiscal-core-v0.1.2) - 2026-03-12
+## [0.1.2](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.1.1...fiscal-core-v0.1.2) - 2026-03-12
 
 ### Fixed
 
@@ -144,7 +144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - *(fmt)* apply cargo fmt
 
-## [0.1.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-core-v0.1.0...fiscal-core-v0.1.1) - 2026-03-12
+## [0.1.1](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.1.0...fiscal-core-v0.1.1) - 2026-03-12
 
 ### Other
 

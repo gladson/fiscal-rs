@@ -1,11 +1,12 @@
 [package]
-name = "fiscal-nfse-mun"
+name = "fiscalbr-nfse-mun"
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 description = "NFS-e municipal (ABRASF + sistemas próprios) — interface padrão por provedor"
 license = "MIT"
-repository = "https://github.com/tfiliano/fiscal-rs"
+repository = "https://github.com/gladson/fiscal-rs"
+include = ["Cargo.toml", "CHANGELOG.md", "README.md", "src/**", "tests/**"]
 keywords = ["nfse", "nota-fiscal", "fiscal", "brazil", "abrasf"]
 categories = ["api-bindings", "finance"]
 readme = "README.md"
@@ -16,13 +17,19 @@ default = []
 client = ["dep:reqwest", "dep:rustls", "dep:async-trait"]
 
 [dependencies]
-fiscal-core = { path = "../fiscal-core", version = "0.7.3" }
-fiscal-crypto = { path = "../fiscal-crypto", version = "0.5.0" }
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.3" }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.0" }
 serde = { version = "1", features = ["derive"] }
 async-trait = { version = "0.1", optional = true }
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"], optional = true }
+reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
+url = "=2.5.9"
+idna = "=1.1.0"
+idna_adapter = "=1.2.0"
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
-fiscal-xsd = { path = "../fiscal-xsd", version = "0.1.0", features = ["abrasf", "saopaulo"] }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.0", features = ["abrasf", "saopaulo"] }
+
+[lib]
+name = "fiscal_nfse_mun"

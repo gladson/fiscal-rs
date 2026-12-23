@@ -1,3 +1,3 @@
-# `@fiscal-rs/node-darwin-arm64`
+# `@fiscal/fiscalbr-darwin-arm64`
 
-This is the **aarch64-apple-darwin** binary for `@fiscal-rs/node`
+This is the **aarch64-apple-darwin** binary for `@fiscal/fiscalbr`

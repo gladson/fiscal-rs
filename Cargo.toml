@@ -16,21 +16,25 @@ exclude = [
 resolver = "2"
 
 [package]
-name = "fiscal"
+name = "fiscalbr"
 version = "0.8.1"
 edition = "2024"
 rust-version = "1.85"
 description = "Brazilian fiscal document library (NF-e/NFC-e) — Rust port of sped-nfe"
 license = "MIT"
-repository = "https://github.com/JoaoHenriqueBarbosa/fiscal-rs"
+repository = "https://github.com/gladson/fiscal-rs"
+include = ["Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "src/**", "benches/fiscal_bench.rs"]
 documentation = "https://fiscal-rs-docs.vercel.app/"
 keywords = ["nfe", "nfce", "fiscal", "brazil", "sefaz"]
 categories = ["encoding", "cryptography", "web-programming"]
 
 [dependencies]
-fiscal-core = { path = "crates/fiscal-core", version = "0.7.3" }
-fiscal-crypto = { path = "crates/fiscal-crypto", version = "0.5.0" }
-fiscal-sefaz = { path = "crates/fiscal-sefaz", version = "0.7.1" }
+fiscal_core = { package = "fiscalbr-core", path = "crates/fiscal-core", version = "0.7.3" }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "crates/fiscal-crypto", version = "0.5.0" }
+fiscal_sefaz = { package = "fiscalbr-sefaz", path = "crates/fiscal-sefaz", version = "0.7.1" }
+
+[lib]
+name = "fiscal"
 
 [dev-dependencies]
 pretty_assertions = "1"

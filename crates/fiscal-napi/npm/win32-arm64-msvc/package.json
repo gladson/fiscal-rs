@@ -1,6 +1,6 @@
 {
-  "name": "@fiscal-rs/node-win32-arm64-msvc",
-  "version": "0.1.0",
+  "name": "@immensa3g/fiscalbr-win32-arm64-msvc",
+  "version": "0.8.1",
   "cpu": [
     "arm64"
   ],
@@ -22,7 +22,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JoaoHenriqueBarbosa/fiscal-rs"
+    "url": "https://github.com/gladson/fiscal-rs"
   },
   "publishConfig": {
     "access": "public"

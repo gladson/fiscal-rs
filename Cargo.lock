@@ -475,14 +475,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 
 [[package]]
-name = "fiscal"
+name = "fiscal-napi"
+version = "0.2.0"
+dependencies = [
+ "fiscalbr-core",
+ "fiscalbr-crypto",
+ "fiscalbr-sefaz",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fiscalbr"
 version = "0.8.1"
 dependencies = [
  "base64",
  "divan",
- "fiscal-core",
- "fiscal-crypto",
- "fiscal-sefaz",
+ "fiscalbr-core",
+ "fiscalbr-crypto",
+ "fiscalbr-sefaz",
  "insta",
  "pkcs8",
  "pretty_assertions",
@@ -496,11 +510,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "fiscal-core"
+name = "fiscalbr-core"
 version = "0.7.3"
 dependencies = [
  "base64",
- "fiscal-xsd",
+ "fiscalbr-xsd",
  "jiff",
  "quick-xml",
  "serde",
@@ -511,7 +525,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "fiscal-crypto"
+name = "fiscalbr-crypto"
 version = "0.5.0"
 dependencies = [
  "aes",
@@ -520,7 +534,7 @@ dependencies = [
  "cipher",
  "der",
  "des",
- "fiscal-core",
+ "fiscalbr-core",
  "hmac",
  "jiff",
  "pbkdf2",
@@ -535,12 +549,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "fiscal-cte"
+name = "fiscalbr-cte"
 version = "0.1.2"
 dependencies = [
- "fiscal-core",
- "fiscal-crypto",
- "fiscal-xsd",
+ "fiscalbr-core",
+ "fiscalbr-crypto",
+ "fiscalbr-xsd",
  "quick-xml",
  "serde",
  "serde_json",
@@ -549,11 +563,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "fiscal-mdfe"
+name = "fiscalbr-mdfe"
 version = "0.1.1"
 dependencies = [
- "fiscal-core",
- "fiscal-crypto",
+ "fiscalbr-core",
+ "fiscalbr-crypto",
  "quick-xml",
  "serde",
  "serde_json",
@@ -562,37 +576,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "fiscal-napi"
-version = "0.2.0"
-dependencies = [
- "fiscal-core",
- "fiscal-crypto",
- "fiscal-sefaz",
- "napi",
- "napi-build",
- "napi-derive",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "fiscal-nfse"
+name = "fiscalbr-nfse"
 version = "0.1.2"
 dependencies = [
- "fiscal-core",
- "fiscal-crypto",
- "fiscal-xsd",
+ "fiscalbr-core",
+ "fiscalbr-crypto",
+ "fiscalbr-xsd",
  "serde",
 ]
 
 [[package]]
-name = "fiscal-nfse-mun"
+name = "fiscalbr-nfse-mun"
 version = "0.1.1"
 dependencies = [
  "async-trait",
- "fiscal-core",
- "fiscal-crypto",
- "fiscal-xsd",
+ "fiscalbr-core",
+ "fiscalbr-crypto",
+ "fiscalbr-xsd",
  "reqwest",
  "rustls",
  "serde",
@@ -600,12 +600,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "fiscal-sefaz"
+name = "fiscalbr-sefaz"
 version = "0.7.1"
 dependencies = [
  "base64",
- "fiscal-core",
- "fiscal-crypto",
+ "fiscalbr-core",
+ "fiscalbr-crypto",
  "flate2",
  "quick-xml",
  "reqwest",
@@ -614,7 +614,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "fiscal-xsd"
+name = "fiscalbr-xsd"
 version = "0.1.0"
 dependencies = [
  "libxml",

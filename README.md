@@ -1,26 +1,26 @@
 <p align="center">
-  <img src="assets/logo-200.png" alt="fiscal-rs logo" width="120" />
+  <img src="assets/logo-200.png" alt="fiscalbr logo" width="120" />
 </p>
 
 <p align="center">
-  <strong>fiscal-rs</strong><br>
+  <strong>fiscalbr</strong><br>
   <em>Biblioteca Rust de alta performance para documentos fiscais brasileiros (NF-e / NFC-e)</em>
 </p>
 
 <p align="center">
   <a href="https://crates.io/crates/fiscal"><img src="https://img.shields.io/crates/v/fiscal.svg" alt="crates.io" /></a>
   <a href="https://docs.rs/fiscal"><img src="https://docs.rs/fiscal/badge.svg" alt="docs.rs" /></a>
-  <a href="https://github.com/JoaoHenriqueBarbosa/fiscal-rs/actions/workflows/ci.yml"><img src="https://github.com/JoaoHenriqueBarbosa/fiscal-rs/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://codecov.io/gh/JoaoHenriqueBarbosa/fiscal-rs"><img src="https://codecov.io/gh/JoaoHenriqueBarbosa/fiscal-rs/branch/master/graph/badge.svg" alt="coverage" /></a>
-  <a href="https://www.npmjs.com/package/@fiscal-rs/node"><img src="https://img.shields.io/npm/v/@fiscal-rs/node.svg?label=npm" alt="npm" /></a>
-  <a href="https://fiscal-rs-docs.vercel.app/"><img src="https://img.shields.io/badge/docs-passing-brightgreen" alt="docs" /></a>
-  <a href="https://github.com/JoaoHenriqueBarbosa/fiscal-rs/blob/master/LICENSE"><img src="https://img.shields.io/crates/l/fiscal.svg" alt="license" /></a>
+  <a href="https://github.com/gladson/fiscal-rs/actions/workflows/ci.yml"><img src="https://github.com/gladson/fiscal-rs/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://codecov.io/gh/gladson/fiscal-rs"><img src="https://codecov.io/gh/gladson/fiscal-rs/branch/master/graph/badge.svg" alt="coverage" /></a>
+  <a href="https://www.npmjs.com/package/@immensa3g/fiscalbr"><img src="https://img.shields.io/npm/v/@immensa3g/fiscalbr.svg?label=npm" alt="npm" /></a>
+  <a href="https://fiscalbr-docs.vercel.app/"><img src="https://img.shields.io/badge/docs-passing-brightgreen" alt="docs" /></a>
+  <a href="https://github.com/gladson/fiscal-rs/blob/master/LICENSE"><img src="https://img.shields.io/crates/l/fiscal.svg" alt="license" /></a>
 </p>
 
 <p align="center">
-  <a href="https://fiscal-rs-docs.vercel.app/">Documentação</a> &middot;
+  <a href="https://fiscalbr-docs.vercel.app/">Documentação</a> &middot;
   <a href="https://docs.rs/fiscal">API Reference</a> &middot;
-  <a href="https://fiscal-rs-docs.vercel.app/docs/benchmarks">Benchmarks</a>
+  <a href="https://fiscalbr-docs.vercel.app/docs/benchmarks">Benchmarks</a>
 </p>
 
 ---
@@ -66,14 +66,14 @@ println!("XML: {}", invoice.xml());
 ### Node.js
 
 O mesmo núcleo Rust roda no Node.js via addon nativo ([napi-rs](https://napi.rs)),
-publicado como [`@fiscal-rs/node`](https://www.npmjs.com/package/@fiscal-rs/node).
+publicado como [`@immensa3g/fiscalbr`](https://www.npmjs.com/package/@immensa3g/fiscalbr).
 
 ```bash
-npm install @fiscal-rs/node
+npm install @immensa3g/fiscalbr
 ```
 
 ```javascript
-import { buildInvoice } from '@fiscal-rs/node';
+import { buildInvoice } from '@immensa3g/fiscalbr';
 
 const { xml, accessKey } = buildInvoice({
   model: 'nfe',
@@ -119,7 +119,17 @@ Binários pré-compilados são publicados para Linux (x64, arm64), macOS
 Linux arm64 são cross-compilados; os binários nativos são gerados no CI mas
 ainda não têm smoke test de runtime automatizado por plataforma.
 
-## Por que fiscal-rs?
+## Migração para fiscalbr
+
+Os pacotes Rust agora usam o prefixo `fiscalbr-` e mantêm os nomes de biblioteca
+e imports Rust (`fiscal_core`, `fiscal_crypto`, `fiscal_sefaz`, entre outros).
+Atualize dependências Cargo para `fiscalbr`, `fiscalbr-core`,
+`fiscalbr-crypto`, `fiscalbr-sefaz`, `fiscalbr-xsd`, `fiscalbr-cte`,
+`fiscalbr-mdfe`, `fiscalbr-nfse` e `fiscalbr-nfse-mun`. No Node, use
+`@immensa3g/fiscalbr` na versão `0.8.1`; os binários de plataforma são
+instalados como dependências opcionais.
+
+## Por que fiscalbr?
 
 O ecossistema Rust para documentos fiscais brasileiros é fragmentado e incompleto:
 
@@ -142,7 +152,7 @@ O ecossistema Rust para documentos fiscais brasileiros é fragmentado e incomple
 
 ## Benchmarks
 
-Containers Docker idênticos: **1 CPU, 512 MB RAM**. [Metodologia completa →](https://fiscal-rs-docs.vercel.app/docs/benchmarks)
+Containers Docker idênticos: **1 CPU, 512 MB RAM**. [Metodologia completa →](https://fiscalbr-docs.vercel.app/docs/benchmarks)
 
 | Operação | Rust | Bun/TS | PHP | Rust vs Bun | Rust vs PHP |
 |----------|-----:|-------:|----:|:-----------:|:-----------:|
@@ -198,12 +208,12 @@ Reproduza você mesmo:
 ## Contribuindo
 
 ```bash
-git clone --recurse-submodules https://github.com/JoaoHenriqueBarbosa/fiscal-rs
+git clone --recurse-submodules https://github.com/gladson/fiscal-rs
 ./scripts/install-hooks.sh   # instala pre-push hook
 cargo test                   # 1834 testes
 ```
 
-Usamos [conventional commits](https://www.conventionalcommits.org/) e [release-plz](https://release-plz.ieni.dev/) para releases automáticos. Veja o [guia completo de contribuição](https://fiscal-rs-docs.vercel.app/docs/contributing).
+Usamos [conventional commits](https://www.conventionalcommits.org/) e [release-plz](https://release-plz.ieni.dev/) para releases automáticos. Veja o [guia completo de contribuição](https://fiscalbr-docs.vercel.app/docs/contributing).
 
 ## Agradecimentos
 

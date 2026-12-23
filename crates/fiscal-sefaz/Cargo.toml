@@ -1,11 +1,12 @@
 [package]
-name = "fiscal-sefaz"
+name = "fiscalbr-sefaz"
 version = "0.7.1"
 edition = "2024"
 rust-version = "1.85"
 description = "SEFAZ URLs, request builders, response parsers, and async client for Brazilian fiscal documents"
 license = "MIT"
-repository = "https://github.com/JoaoHenriqueBarbosa/fiscal-rs"
+repository = "https://github.com/gladson/fiscal-rs"
+include = ["Cargo.toml", "CHANGELOG.md", "src/**"]
 keywords = ["nfe", "sefaz", "soap", "brazil", "fiscal"]
 categories = ["web-programming"]
 
@@ -14,15 +15,21 @@ default = ["client"]
 client = ["dep:reqwest", "dep:rustls"]
 
 [dependencies]
-fiscal-core = { path = "../fiscal-core", version = "0.7.3" }
-fiscal-crypto = { path = "../fiscal-crypto", version = "0.5.0" }
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.3" }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.0" }
 quick-xml = "0.41"
 # rustls-no-provider + rustls/ring: o provider default do rustls (aws-lc-rs)
 # compila C e quebra o cross-compile aarch64-gnu do napi (falta stdatomic.h
 # no toolchain). O ring cross-compila limpo; com um único provider nas
 # features o rustls o adota como default sem código extra.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"], optional = true }
+reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
+url = "=2.5.9"
+idna = "=1.1.0"
+idna_adapter = "=1.2.0"
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
 flate2 = "1"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
+
+[lib]
+name = "fiscal_sefaz"
