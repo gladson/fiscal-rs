@@ -14,7 +14,10 @@ use crate::tax_icms::{self, IcmsTotals};
 use crate::tax_is;
 use crate::tax_issqn;
 use crate::tax_pis_cofins_ipi::{self, CofinsData, IiData, IpiData, PisData};
-use crate::types::{InvoiceBuildData, InvoiceItemData, InvoiceModel, SefazEnvironment, TaxRegime};
+use crate::types::{
+    CalculationMethod, InvoiceBuildData, InvoiceItemData, InvoiceModel, SefazEnvironment, TaxRegime,
+};
+use crate::xml_builder::total;
 use crate::xml_utils::{TagContent, tag};
 
 use icms_variant::build_icms_variant;
@@ -63,6 +66,9 @@ pub struct DetResult {
     pub ind_deduz_deson: bool,
     /// Whether this item uses ISSQN instead of ICMS.
     pub has_issqn: bool,
+    /// Quanto o `vItem` passa da parcela do item no `vNF`. Só é preenchido com
+    /// [`CalculationMethod::RtcByDate`]; o `vNFTot` soma este valor ao `vNF`.
+    pub v_item_extra: i64,
 }
 
 /// Build a `<det nItem="N">` element for one invoice item.
@@ -406,43 +412,39 @@ pub(crate) fn build_det(
     };
 
     // Compute vItem for PL_010 — matching PHP calculateTtensValues2
+    let v_item_base = {
+        let v_icms_deson = if item_ind_deduz_deson {
+            item.icms_v_icms_deson.map(|c| c.0).unwrap_or(0)
+        } else {
+            0
+        };
+        item.total_price.0 - item.v_desc.map(|c| c.0).unwrap_or(0) - v_icms_deson
+            + icms_totals.v_st.0
+            + icms_totals.v_icms_mono_reten.0
+            + icms_totals.v_fcp_st.0
+            + item.v_frete.map(|c| c.0).unwrap_or(0)
+            + item.v_seg.map(|c| c.0).unwrap_or(0)
+            + item.v_outro.map(|c| c.0).unwrap_or(0)
+            + v_ii
+            + v_ipi
+            + v_ipi_devol
+            + v_pis_st
+            + v_cofins_st
+    };
+    let rtc_by_date =
+        data.schema_version.is_pl010() && data.calculation_method == CalculationMethod::RtcByDate;
+    let v_rtc = if rtc_by_date && total::rtc_is_collected(data.issued_at) {
+        rtc_taxes(item)?
+    } else {
+        0
+    };
+    // User-supplied vItem takes precedence (matches PHP: $this->aVItem[$item]['vItem'])
+    let v_item = item.v_item.map(|c| c.0).unwrap_or(v_item_base + v_rtc);
+    let v_item_extra = if rtc_by_date { v_item - v_item_base } else { 0 };
     // Emitted inside <det> when schema >= PL_010 and at least one item has IBS/CBS data.
     let v_item_xml =
         if data.schema_version.is_pl010() && data.items.iter().any(|i| i.ibs_cbs.is_some()) {
-            let v_item_cents = if let Some(ref explicit) = item.v_item {
-                // User-supplied vItem takes precedence (matches PHP: $this->aVItem[$item]['vItem'])
-                explicit.0
-            } else {
-                // Auto-calculate (matches PHP calculateTtensValues2)
-                let v_prod = item.total_price.0;
-                let v_desc = item.v_desc.map(|c| c.0).unwrap_or(0);
-                let v_icms_deson = if item_ind_deduz_deson {
-                    item.icms_v_icms_deson.map(|c| c.0).unwrap_or(0)
-                } else {
-                    0
-                };
-                let v_icms_st = icms_totals.v_st.0;
-                let v_icms_mono_reten = icms_totals.v_icms_mono_reten.0;
-                let v_fcp_st = icms_totals.v_fcp_st.0;
-                let v_frete = item.v_frete.map(|c| c.0).unwrap_or(0);
-                let v_seg = item.v_seg.map(|c| c.0).unwrap_or(0);
-                let v_outro = item.v_outro.map(|c| c.0).unwrap_or(0);
-
-                v_prod - v_desc - v_icms_deson
-                    + v_icms_st
-                    + v_icms_mono_reten
-                    + v_fcp_st
-                    + v_frete
-                    + v_seg
-                    + v_outro
-                    + v_ii
-                    + v_ipi
-                    + v_ipi_devol
-                    + v_pis_st
-                    + v_cofins_st
-            };
-            let v_item_str = format_cents(v_item_cents, 2);
-            tag("vItem", &[], TagContent::Text(&v_item_str))
+            tag("vItem", &[], TagContent::Text(&Cents(v_item).to_string()))
         } else {
             String::new()
         };
@@ -485,5 +487,24 @@ pub(crate) fn build_det(
         v_cofins_st,
         ind_deduz_deson: item_ind_deduz_deson,
         has_issqn,
+        v_item_extra,
     })
+}
+
+/// IBS, CBS e IS do item, com os totais monofásicos, como a regra VB01-10 da
+/// NT 2025.002 v1.62 os soma ao `vItem`.
+fn rtc_taxes(item: &InvoiceItemData) -> Result<i64, FiscalError> {
+    let ibs_cbs = item.ibs_cbs.as_ref();
+    let ad_valorem = ibs_cbs.and_then(|d| d.g_ibs_cbs.as_ref());
+    let mono = ibs_cbs.and_then(|d| d.g_ibs_cbs_mono.as_ref());
+    [
+        ("vIBS", ad_valorem.and_then(|g| g.v_ibs.as_ref())),
+        ("vCBS", ad_valorem.map(|g| &g.g_cbs.v_cbs)),
+        ("vTotIBSMonoItem", mono.map(|g| &g.v_tot_ibs_mono_item)),
+        ("vTotCBSMonoItem", mono.map(|g| &g.v_tot_cbs_mono_item)),
+        ("vIS", item.is_data.as_ref().map(|d| &d.v_is)),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| value.map(|v| total::layout_cents(name, v)))
+    .sum()
 }
