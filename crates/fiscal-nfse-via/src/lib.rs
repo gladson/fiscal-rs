@@ -28,7 +28,6 @@
 pub mod calculo;
 /// Chave de acesso e identificadores da nota e dos eventos.
 pub mod chave;
-/// Envio ao Ambiente Nacional.
 #[cfg(feature = "client")]
 pub mod cliente;
 /// CNPJ, numérico e alfanumérico, e CPF.
