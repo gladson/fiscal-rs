@@ -8,7 +8,7 @@
   "files": [
     "fiscal.win32-x64-msvc.node"
   ],
-  "description": "Node.js native binding for fiscal-rs — Brazilian fiscal document library (NF-e/NFC-e)",
+  "description": "Node.js native binding for fiscalbr — Brazilian fiscal document library (NF-e/NFC-e)",
   "keywords": [
     "nfe",
     "nfce",

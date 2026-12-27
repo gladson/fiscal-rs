@@ -127,8 +127,8 @@ e imports Rust (`fiscal_core`, `fiscal_crypto`, `fiscal_sefaz`, entre outros).
 Atualize dependências Cargo para `fiscalbr`, `fiscalbr-core`,
 `fiscalbr-crypto`, `fiscalbr-sefaz`, `fiscalbr-xsd`, `fiscalbr-cte`,
 `fiscalbr-mdfe`, `fiscalbr-nfse` e `fiscalbr-nfse-mun`. No Node, use
-`@immensa3g/fiscalbr` na versão `0.8.1`; os binários de plataforma são
-instalados como dependências opcionais.
+`npm install @immensa3g/fiscalbr`; os binários de plataforma são instalados
+como dependências opcionais.
 
 ## Por que fiscalbr?
 
