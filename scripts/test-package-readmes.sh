@@ -15,11 +15,9 @@ cat > "$work/license" <<'TEXT'
 ## License
 
 MIT License — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
-
-Copyright (c) 2026 Gladson Brito
 TEXT
 check_readme() {
-  tail -n 5 "$1" | cmp -s - "$work/license" || fail "README must end with the license section: $1"
+  tail -n 3 "$1" | cmp -s - "$work/license" || fail "README must end with the license section: $1"
   grep -q 'https://github.com/gladson/fiscal-rs>' "$1" || fail "README must link to the repository: $1"
 }
 

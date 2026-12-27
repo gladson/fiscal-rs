@@ -12,5 +12,3 @@ Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 ## License
 
 MIT License — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
-
-Copyright (c) 2026 Gladson Brito
