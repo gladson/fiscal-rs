@@ -1,0 +1,27 @@
+//! Cálculo do IBS e da CBS para documentos fiscais eletrônicos.
+//!
+//! **Experimental:** a API pode mudar entre versões 0.x.
+//!
+//! O crate só faz contas: não acessa a rede, não gera XML e não usa ponto
+//! flutuante. Dinheiro vai em centavos ([`Cents`](fiscal_core::newtypes::Cents))
+//! e percentual com quatro casas ([`Rate4`](fiscal_core::newtypes::Rate4)):
+//! `Rate4(104_000)` é 10,4%.
+//!
+//! - [`vigencia`]: que alíquota vale em cada data, com a fonte oficial.
+//! - [`calculo`]: alíquota efetiva, diferimento, valor do tributo e totais.
+//!
+//! A base de cálculo é informada por quem chama. Cada documento tem a sua
+//! fórmula, e ela ainda não está aqui.
+
+pub mod calculo;
+/// Erros do crate.
+pub mod erro;
+pub mod vigencia;
+
+pub use calculo::{Item, ItemCalculado, Parametros, Totais, TributoCalculado, totalizar};
+pub use erro::{Erro, Result, Tributo};
+pub use vigencia::{Aliquotas, Vigencia, vigencia_em};
+
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+struct ReadmeDoctests;

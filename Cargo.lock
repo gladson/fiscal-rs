@@ -698,6 +698,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fiscalbr-ibscbs"
+version = "0.1.0"
+dependencies = [
+ "fiscalbr-core",
+ "thiserror",
+]
+
+[[package]]
 name = "fiscalbr-mdfe"
 version = "0.1.2"
 dependencies = [
