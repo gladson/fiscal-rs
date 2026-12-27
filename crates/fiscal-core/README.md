@@ -1,0 +1,15 @@
+# fiscalbr-core
+
+Base da biblioteca fiscalbr: tipos de dados, cálculo de impostos e geração do XML
+da NF-e e da NFC-e, além de contingência, QR Code e junção de protocolos.
+
+Para usar no seu projeto, comece pelo crate
+[`fiscalbr`](https://crates.io/crates/fiscalbr), que já inclui este.
+
+Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
+
+## License
+
+MIT License — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
+
+Copyright (c) 2026 Gladson Brito

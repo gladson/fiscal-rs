@@ -1,28 +1,42 @@
-# fiscal-nfse-mun
+# fiscalbr-nfse-mun
 
-NFS-e municipal para o ecossistema fiscal-rs. Implementa [`MunicipalProvider`] para sistemas que não aderem ao Ambiente Nacional (DPS/SEFIN), roteando por código IBGE do município.
+NFS-e de municípios com sistema próprio, com uma interface única para todos os
+provedores e roteamento pelo código IBGE. Para NF-e e NFC-e, o ponto de entrada é o
+crate [`fiscalbr`](https://crates.io/crates/fiscalbr).
 
 ## Provedores
 
-| Provedor | Municípios | Padrão | Status |
+| Provedor | Município | Padrão | Status |
 |----------|-----------|--------|--------|
-| SAOPAULO | São Paulo (3550308) | PMSP próprio | Implementado |
+| SAOPAULO | São Paulo (3550308) | Próprio | Implementado |
 | DSF | Sorocaba (3552205) | ABRASF 2.03 | Implementado |
 | SigISS | Caraguatatuba (3513801) | ABRASF 2.04 | Implementado |
-| Simpliss | Santana de Parnaíba (3547304) | Nacional DPS via endpoint municipal | Stub |
+| Simpliss | Santana de Parnaíba (3547304) | DPS nacional em endpoint municipal | Ainda não implementado |
+
+Para municípios que aderiram ao Ambiente Nacional, use
+[`fiscalbr-nfse`](https://crates.io/crates/fiscalbr-nfse).
+`registry::is_municipal(ibge)` informa se há provedor próprio para o município.
 
 ## Uso
 
-```rust
+O nome usado no código é `fiscal_nfse_mun`. O envio exige a feature `client`:
+
+```bash
+cargo add fiscalbr-nfse-mun --features client
+```
+
+```rust,ignore
 use fiscal_nfse_mun::registry;
 
-if let Some(provider) = registry::resolve("3550308") {
-    let output = provider.emitir(&input, &ctx).await?;
+if let Some(provedor) = registry::resolve("3550308") {
+    let saida = provedor.emitir(&input, &ctx).await?;
 }
 ```
 
-Municípios sem provedor municipal listado devem emitir pelo Ambiente Nacional (DPS/SEFIN). Use `registry::is_municipal(ibge)` para verificar.
+Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 
-## Feature flags
+## License
 
-- `client` — habilita transporte HTTP (reqwest + mTLS). Necessário para chamar `emitir`.
+MIT License — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
+
+Copyright (c) 2026 Gladson Brito
