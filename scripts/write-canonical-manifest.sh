@@ -15,7 +15,7 @@ for file in "$npm_dir"/*.tgz; do
   test -s "$file"; pkg=$(tar -xOf "$file" package/package.json | jq -r '.name'); vers=$(tar -xOf "$file" package/package.json | jq -r '.version'); digest=$(sha256sum "$file" | cut -d' ' -f1)
   entries=$(printf '%s' "$entries" | jq --arg n "$pkg" --arg v "$vers" --arg f "$(basename "$file")" --arg d "$digest" '. + [{name:$n,version:$v,type:"npm",file:$f,sha256:$d}]')
 done
-crate_count=$(find "$crate_dir" -maxdepth 1 -type f -name '*.crate' | wc -l | tr -d ' '); test "$crate_count" = 10 || exit 1
+crate_count=$(find "$crate_dir" -maxdepth 1 -type f -name '*.crate' | wc -l | tr -d ' '); test "$crate_count" = 11 || exit 1
 for file in "$crate_dir"/*.crate; do
   test -s "$file"; base=$(basename "$file" .crate); vers=${base##*-}; pkg=${base%-"$vers"}; digest=$(sha256sum "$file" | cut -d' ' -f1)
   entries=$(printf '%s' "$entries" | jq --arg n "$pkg" --arg v "$vers" --arg f "$(basename "$file")" --arg d "$digest" '. + [{name:$n,version:$v,type:"crate",file:$f,sha256:$d}]')

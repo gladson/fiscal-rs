@@ -1,5 +1,6 @@
 use fiscal_core::FiscalDateTime;
-use fiscal_core::newtypes::{Cents, Rate};
+use fiscal_core::newtypes::{Cents, Rate, Rate4};
+use fiscal_ibscbs::{Aliquotas, Tributo};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Result, ViaError};
@@ -27,7 +28,8 @@ pub struct EntradaCalculo {
     pub aliquotas_ibscbs: Option<AliquotasIbsCbs>,
 }
 
-/// Alíquotas do IBS e da CBS, do cadastro do trecho.
+/// Alíquotas do IBS e da CBS: as do cadastro do trecho ou as
+/// [padrão da data](Self::vigentes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AliquotasIbsCbs {
     /// IBS estadual.
@@ -36,6 +38,57 @@ pub struct AliquotasIbsCbs {
     pub p_aliq_efet_mun: Rate,
     /// CBS.
     pub p_aliq_cbs: Rate,
+}
+
+impl AliquotasIbsCbs {
+    /// Alíquotas padrão da data de competência, sem redução.
+    ///
+    /// Em janeiro e fevereiro de 2027, são as de 2027. Se a alíquota da data
+    /// ainda não foi publicada, devolve um erro.
+    ///
+    /// ```
+    /// use fiscal_core::newtypes::Rate;
+    /// use fiscal_nfse_via::calculo::AliquotasIbsCbs;
+    ///
+    /// let a = AliquotasIbsCbs::vigentes("2027-03-01T08:00:00-03:00".parse().unwrap())?;
+    /// assert_eq!(a.p_aliq_cbs, Rate(1040)); // 10,4%
+    /// # Ok::<(), fiscal_nfse_via::ViaError>(())
+    /// ```
+    pub fn vigentes(dh_compet: FiscalDateTime) -> Result<Self> {
+        let a = Aliquotas::vigentes(dh_compet.date()).map_err(sem_aliquota)?;
+        Ok(Self {
+            p_aliq_efet_uf: duas_casas("pAliqEfetUF", a.ibs_uf)?,
+            p_aliq_efet_mun: duas_casas("pAliqEfetMun", a.ibs_mun)?,
+            p_aliq_cbs: duas_casas("gCBS/pAliq", a.cbs)?,
+        })
+    }
+}
+
+/// Se a alíquota da nota é a padrão da data de competência.
+pub(crate) fn aliquota_aceita(
+    dh_compet: FiscalDateTime,
+    tributo: Tributo,
+    aliquota: Rate,
+) -> Result<bool> {
+    // Com saturação, um valor absurdo continua diferente de qualquer alíquota.
+    let aliquota = Rate4(aliquota.0.saturating_mul(100));
+    fiscal_ibscbs::vigencia::aliquota_aceita(dh_compet.date(), tributo, aliquota)
+        .map_err(sem_aliquota)
+}
+
+fn sem_aliquota(erro: fiscal_ibscbs::Erro) -> ViaError {
+    ViaError::entrada("dhCompet", erro.to_string())
+}
+
+/// O leiaute da Via só tem duas casas: recusa em vez de arredondar a alíquota.
+fn duas_casas(campo: &'static str, aliquota: Rate4) -> Result<Rate> {
+    if aliquota.0 % 100 != 0 {
+        return Err(ViaError::entrada(
+            campo,
+            "a alíquota da data não cabe em duas casas decimais",
+        ));
+    }
+    Ok(Rate(aliquota.0 / 100))
 }
 
 impl EntradaCalculo {

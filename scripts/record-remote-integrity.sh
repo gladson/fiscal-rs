@@ -9,7 +9,7 @@ remote_npm=${REMOTE_NPM_JSON-}
 remote_crates=${REMOTE_CRATES_JSON-}
 command -v jq >/dev/null 2>&1 || { echo 'jq required' >&2; exit 1; }
 . "$(dirname "$0")/registry.sh"
-# Prazo único para os quatorze pacotes: o npm já levou cerca de 10 minutos.
+# Prazo único para os quinze pacotes: o npm já levou cerca de 10 minutos.
 deadline=$(($(date +%s) + ${REGISTRY_WAIT_TIMEOUT-1200}))
 npm='[]'
 for name in $npm_packages; do

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Reúne os dez crates da release. Um crate já publicado e inalterado entra com o
+# Reúne os onze crates da release. Um crate já publicado e inalterado entra com o
 # arquivo do próprio crates.io: reempacotá-lo mudaria o digest, pois o SHA do git
 # faz parte do arquivo. Os demais são empacotados e verificados em uma única
 # invocação do cargo (>= 1.90), que resolve por um registro local temporário as
@@ -41,5 +41,5 @@ if [ "$#" -gt 0 ]; then
   for archive in $pending; do cp "$target/package/$archive.crate" "$out/"; done
 fi
 count=$(find "$out" -maxdepth 1 -type f -name '*.crate' | wc -l | tr -d ' ')
-test "$count" = 10 || { echo "expected ten crate archives, found $count" >&2; exit 1; }
-echo "packaged ten crates into $out"
+test "$count" = 11 || { echo "expected eleven crate archives, found $count" >&2; exit 1; }
+echo "packaged eleven crates into $out"

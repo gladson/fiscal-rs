@@ -4,6 +4,7 @@
 //! | Onde | Códigos |
 //! |------|---------|
 //! | [`conferir_nota`] | 1105, 1106, 1112, 1122, 1123, 1125, 1126, 1128, 1129, 1130, 1132, 1147, 1148, 1163 e 1172 |
+//! | [`conferir_aliquotas`] | Nenhum: conferência opcional, fora do Anexo IV |
 //! | [`conferir_evento`] | 1193 |
 //! | [`conferir_substituicao`] | 1142, 1143 e 1170 |
 //! | Tipos e geração do XML | 1100, 1107, 1108, 1138, 1168, 1186, 1187 a 1191 |
@@ -15,9 +16,13 @@ use std::fmt;
 
 use fiscal_core::FiscalDateTime;
 use fiscal_core::newtypes::Cents;
+use fiscal_ibscbs::Tributo;
 
-use crate::calculo::{aplicar_aliquota, base_ibscbs, base_issqn, ibs_total, liquido, total_nota};
+use crate::calculo::{
+    aliquota_aceita, aplicar_aliquota, base_ibscbs, base_issqn, ibs_total, liquido, total_nota,
+};
 use crate::chave::ChaveAcesso;
+use crate::error::Result;
 use crate::evento::{DetalheEvento, EventoVia};
 use crate::nota::{CategoriaVeiculo, MotivoSubstituicao, NfseVia, Situacao};
 
@@ -189,6 +194,37 @@ fn valores(c: &mut Conferencia, nota: &NfseVia) {
             mensagem,
         );
     }
+}
+
+/// Confere se as alíquotas do IBS e da CBS são as padrão da data de competência.
+///
+/// É opcional, e [`conferir_nota`] não a chama: uma alíquota efetiva com redução
+/// também aparece aqui como violação. Até 28/02/2027 valem as alíquotas de 2026 e as
+/// de 2027; a partir de 01/03/2027, só as de 2027. Uma nota sem o grupo do IBS e da
+/// CBS não tem violação.
+///
+/// # Errors
+///
+/// [`ViaError::EntradaInvalida`](crate::ViaError::EntradaInvalida) em `dhCompet` se
+/// não há alíquota publicada para a data.
+pub fn conferir_aliquotas(nota: &NfseVia) -> Result<Vec<Violacao>> {
+    let mut c = Conferencia::default();
+    let Some(i) = &nota.valores.ibscbs else {
+        return Ok(c.0);
+    };
+    for (tributo, aliquota, campo) in [
+        (Tributo::IbsUf, i.p_aliq_efet_uf, "pAliqEfetUF"),
+        (Tributo::IbsMun, i.p_aliq_efet_mun, "pAliqEfetMun"),
+        (Tributo::Cbs, i.p_aliq_cbs, "gCBS/pAliq"),
+    ] {
+        c.exigir(
+            aliquota_aceita(nota.dh_compet, tributo, aliquota)?,
+            None,
+            campo,
+            "não é a alíquota padrão da data de competência",
+        );
+    }
+    Ok(c.0)
 }
 
 /// Confere a data da manifestação do adquirente.

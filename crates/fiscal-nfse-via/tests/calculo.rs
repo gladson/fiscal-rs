@@ -140,3 +140,30 @@ fn nota_calculada_passa_nas_regras_e_no_xsd() {
         assert_eq!(XSD_NOTA.validate(&xml), Ok(()));
     }
 }
+
+/// Fontes na tabela do `fiscalbr-ibscbs`.
+#[test]
+fn aliquotas_padrao_seguem_a_data_de_competencia() {
+    let vigentes = |s: &str| {
+        let a = AliquotasIbsCbs::vigentes(data(s)).unwrap();
+        [a.p_aliq_efet_uf, a.p_aliq_efet_mun, a.p_aliq_cbs].map(|r| r.0)
+    };
+    assert_eq!(vigentes("2026-12-31T23:59:59-03:00"), [10, 0, 90]);
+    for dia in ["2027-01-01", "2027-02-28", "2027-03-01", "2027-12-31"] {
+        let inicio = format!("{dia}T00:00:00-03:00");
+        assert_eq!(vigentes(&inicio), [5, 5, 1040], "{dia}");
+    }
+    // Já é 2027 em UTC, mas a data local da competência é 2026.
+    assert_eq!(vigentes("2026-12-31T22:00:00-03:00"), [10, 0, 90]);
+}
+
+#[test]
+fn aliquota_nao_publicada_vira_erro() {
+    for dia in ["2025-12-31", "2028-01-01", "2029-01-01"] {
+        let compet = data(&format!("{dia}T12:00:00-03:00"));
+        match AliquotasIbsCbs::vigentes(compet) {
+            Err(ViaError::EntradaInvalida { campo, .. }) => assert_eq!(campo, "dhCompet"),
+            outro => panic!("esperada recusa em {dia}, veio {outro:?}"),
+        }
+    }
+}

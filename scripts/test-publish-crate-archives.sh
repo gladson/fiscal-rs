@@ -5,7 +5,7 @@ server=''
 trap 'test -z "$server" || kill "$server" 2>/dev/null || :; rm -rf "$root"' EXIT HUP INT TERM
 # Dependências reais do workspace: o servidor recusa um crate enviado antes delas.
 cargo metadata --no-deps --format-version 1 > "$root/workspace.json"
-for p in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr; do
+for p in fiscalbr-core fiscalbr-ibscbs fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr; do
   printf 'crate-%s\n' "$p" > "$root/src/$p-0.1.0.crate"
   jq --arg p "$p" '.packages[] | select(.name == $p) | {name,vers:"0.1.0",deps:(.dependencies | map({name}))}' "$root/workspace.json" > "$root/meta/$p.json"
 done
@@ -30,8 +30,8 @@ export INDEX_LAG=1 LIMIT_AFTER=5; start_server ok; unset INDEX_LAG LIMIT_AFTER
 publish
 sort "$digest_file" | diff -u "$root/expected" -
 # Reexecução com os mesmos artefatos não reenvia nada.
-publish | grep -c '^already published' | grep -qx 10
-test "$(wc -l < "$digest_file" | tr -d ' ')" = 10
+publish | grep -c '^already published' | grep -qx 11
+test "$(wc -l < "$digest_file" | tr -d ' ')" = 11
 
 # Versão já publicada com outro conteúdo impede qualquer upload.
 printf '{"fiscalbr":[{"vers":"0.1.0","cksum":"different"}]}' > "$root/seed.json"

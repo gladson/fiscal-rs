@@ -3,8 +3,8 @@
 Cálculo do IBS e da CBS para documentos fiscais eletrônicos. O crate só faz contas: não
 acessa a rede, não gera XML e não usa ponto flutuante.
 
-> **Experimental.** O crate ainda não está no crates.io e nenhum documento do projeto o usa.
-> A API pode mudar entre versões 0.x.
+> **Experimental.** A API pode mudar entre versões 0.x. No projeto, só o `fiscalbr-nfse-via`
+> usa o crate, para as alíquotas por data.
 
 ## O que existe hoje
 
