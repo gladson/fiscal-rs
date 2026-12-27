@@ -26,18 +26,21 @@
 
 /// Chave de acesso e identificadores da nota e dos eventos.
 pub mod chave;
-/// CNPJ numérico e alfanumérico.
+/// CNPJ, numérico e alfanumérico, e CPF.
 pub mod documento;
 /// Erros do crate.
 pub mod error;
+/// Eventos da nota: cancelamento, substituição e manifestação do adquirente.
+pub mod evento;
 mod modulo11;
 /// Dados da nota.
 pub mod nota;
 mod xml;
 
 pub use chave::{AnoMes, ChaveAcesso, ComponentesChave, TipoEvento};
-pub use documento::Cnpj;
+pub use documento::{Cnpj, Cpf};
 pub use error::{Result, ViaError};
+pub use evento::{EventoVia, build_evento_via_xml};
 pub use nota::NfseVia;
 pub use xml::build_nfse_via_xml;
 

@@ -24,6 +24,7 @@ pub const PACOTE: &[(&str, &[u8])] = pacote![
 ];
 
 pub static XSD_NOTA: XsdSchema = XsdSchema::new("via-nota", PACOTE, "NFSeVia_v1.01.xsd");
+pub static XSD_EVENTO: XsdSchema = XsdSchema::new("via-evento", PACOTE, "EventoVia_v1.01.xsd");
 
 /// Nota fictícia: nenhum dado é de uma concessionária ou de uma passagem real.
 pub fn nota() -> NfseVia {
