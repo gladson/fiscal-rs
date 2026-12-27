@@ -404,8 +404,13 @@ fn valid_xsd_datetime(value: &str) -> bool {
         && digits(14..16)
         && digits(17..19)
         && digits(20..22)
-        && bytes[20] <= b'1'
-        && (bytes[20] != b'1' || bytes[21] <= b'2')
+        && (bytes[11] < b'2' || (bytes[11] == b'2' && bytes[12] <= b'3'))
+        && bytes[14] <= b'5'
+        && bytes[17] <= b'5'
+        && ((bytes[19] == b'+' && bytes[20] == b'0' && bytes[21] <= b'9')
+            || (bytes[19] == b'+' && bytes[20] == b'1' && bytes[21] <= b'2')
+            || (bytes[19] == b'-' && bytes[20] == b'0' && bytes[21] <= b'9')
+            || (bytes[19] == b'-' && bytes[20] == b'1' && bytes[21] <= b'1'))
 }
 
 fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> {

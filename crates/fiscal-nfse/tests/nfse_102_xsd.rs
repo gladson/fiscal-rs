@@ -266,3 +266,58 @@ fn id_accepts_uppercase_alphanumeric_cnpj_lexically() {
     assert!(xml.contains("Id=\"DPS35503082AB12CD34EF56GH"));
     assert!(fiscal_xsd::schemas::dps_102().validate(&xml).is_ok());
 }
+
+#[test]
+fn datetime_offset_frontiers_follow_tsdatetimeutc_branches() {
+    for offset in ["+11:00", "-11:00", "+12:00"] {
+        let mut data = sample();
+        data.ide.dh_emi = format!("2026-12-20T10:00:00{offset}").parse().unwrap();
+        let xml = build_dps_xml(&data).unwrap();
+        assert!(
+            fiscal_xsd::schemas::dps_102().validate(&xml).is_ok(),
+            "offset {offset}"
+        );
+    }
+    let fixed = build_dps_xml(&sample()).unwrap();
+    for zero in ["+00:00", "-00:00"] {
+        let xml = fixed.replace(
+            "2026-12-20T10:00:00-03:00",
+            &format!("2026-12-20T10:00:00{zero}"),
+        );
+        assert!(
+            fiscal_xsd::schemas::dps_102().validate(&xml).is_ok(),
+            "zero offset {zero}"
+        );
+    }
+
+    for invalid in ["-12:00", "+13:00", "+12:30", "-11:30", "+00:01"] {
+        let mut xml = build_dps_xml(&sample()).unwrap();
+        xml = xml.replace(
+            "2026-12-20T10:00:00-03:00",
+            &format!("2026-12-20T10:00:00{invalid}"),
+        );
+        assert!(
+            fiscal_xsd::schemas::dps_102().validate(&xml).is_err(),
+            "offset {invalid}"
+        );
+    }
+    let mut data = sample();
+    data.ide.dh_emi = "2026-12-20T10:00:00-12:00".parse().unwrap();
+    assert_eq!(build_dps_xml(&data).unwrap_err().field, "dh_emi");
+}
+
+#[test]
+fn datetime_clock_frontiers_are_checked_by_xsd_and_preflight() {
+    let valid = build_dps_xml(&sample()).unwrap();
+    for invalid in [
+        "2026-12-20T10:00:60-03:00",
+        "2026-12-20T10:60:00-03:00",
+        "2026-12-20T24:00:00-03:00",
+    ] {
+        let xml = valid.replace("2026-12-20T10:00:00-03:00", invalid);
+        assert!(
+            fiscal_xsd::schemas::dps_102().validate(&xml).is_err(),
+            "datetime {invalid}"
+        );
+    }
+}

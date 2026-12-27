@@ -78,6 +78,10 @@ Inventário dos tipos simples usados diretamente pelo builder 1.02:
 Os testes exercitam os limites positivos e negativos dessa matriz também através
 do validador XSD, não apenas por regex local.
 
+Para `TSDateTimeUTC`, o sufixo oficial é exatamente `-00:00` até `-11:00` ou
+`+00:00` até `+12:00`, sempre com minutos `00`; `Z`, `-12:00`, `+13:00`,
+minutos diferentes de zero e segundos `60` não pertencem ao padrão.
+
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 
 ## License
