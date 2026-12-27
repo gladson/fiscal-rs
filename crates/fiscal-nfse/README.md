@@ -81,6 +81,8 @@ do validador XSD, não apenas por regex local.
 Para `TSDateTimeUTC`, o sufixo oficial é exatamente `-00:00` até `-11:00` ou
 `+00:00` até `+12:00`, sempre com minutos `00`; `Z`, `-12:00`, `+13:00`,
 minutos diferentes de zero e segundos `60` não pertencem ao padrão.
+Como `FiscalDateTime` não retém o sinal lexical do offset zero, entradas `-00:00`
+e `+00:00` são emitidas canonicamente como `+00:00`, sem alegar preservar esse sinal.
 
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 

@@ -323,12 +323,11 @@ fn datetime_offset_frontiers_follow_tsdatetimeutc_branches() {
             "offset {offset}"
         );
     }
-    let fixed = build_dps_xml(&sample()).unwrap();
     for zero in ["+00:00", "-00:00"] {
-        let xml = fixed.replace(
-            "2026-12-20T10:00:00-03:00",
-            &format!("2026-12-20T10:00:00{zero}"),
-        );
+        let mut data = sample();
+        data.ide.dh_emi = format!("2026-12-20T10:00:00{zero}").parse().unwrap();
+        let xml = build_dps_xml(&data).unwrap();
+        assert!(xml.contains("2026-12-20T10:00:00+00:00"));
         assert!(
             fiscal_xsd::schemas::dps_102().validate(&xml).is_ok(),
             "zero offset {zero}"

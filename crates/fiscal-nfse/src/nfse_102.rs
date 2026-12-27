@@ -191,7 +191,7 @@ pub fn build_dps_xml(data: &DpsBuildData) -> Result<String, BuildError> {
     validate(data)?;
     let mut c = vec![
         text("tpAmb", &data.ide.tp_amb),
-        text("dhEmi", &data.ide.dh_emi.format_seconds()),
+        text("dhEmi", &format_xsd_datetime(data.ide.dh_emi)),
         text("verAplic", &data.ide.ver_aplic),
         text("serie", &data.ide.serie),
         text("nDPS", &data.ide.n_dps.to_string()),
@@ -246,7 +246,7 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
     enum_check("tp_emit", &data.ide.tp_emit, &["1", "2", "3"])?;
     enum_check("fin_nfse", &data.ide.fin_nfse, &["0"])?;
     enum_check("ind_dest", &data.ind_dest, &["0", "1"])?;
-    let dh_emi = data.ide.dh_emi.format_seconds();
+    let dh_emi = format_xsd_datetime(data.ide.dh_emi);
     if !valid_xsd_datetime(&dh_emi) {
         return Err(BuildError {
             field: "dh_emi",
@@ -411,6 +411,26 @@ fn valid_xsd_datetime(value: &str) -> bool {
             || (bytes[19] == b'+' && bytes[20] == b'1' && bytes[21] <= b'2')
             || (bytes[19] == b'-' && bytes[20] == b'0' && bytes[21] <= b'9')
             || (bytes[19] == b'-' && bytes[20] == b'1' && bytes[21] <= b'1'))
+}
+
+fn format_xsd_datetime(value: fiscal_core::FiscalDateTime) -> String {
+    let seconds = value.offset().seconds();
+    let (sign, absolute) = if seconds < 0 {
+        ('-', seconds.unsigned_abs())
+    } else {
+        ('+', seconds as u32)
+    };
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{sign}{:02}:{:02}",
+        value.year(),
+        value.month(),
+        value.day(),
+        value.hour(),
+        value.minute(),
+        value.second(),
+        absolute / 3600,
+        (absolute / 60) % 60,
+    )
 }
 
 fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> {
