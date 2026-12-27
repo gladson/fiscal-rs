@@ -2,7 +2,8 @@
 #   FAIL_CODE     responde esse status a todo upload
 #   LIMIT_AFTER   responde 429 + Retry-After uma vez, após N uploads aceitos
 #   INDEX_LAG     consultas ao índice que ainda não veem um crate recém-publicado
-#   SEED_INDEX    arquivo JSON {"nome": {"vers": ..., "cksum": ...}} já publicado
+#   SEED_INDEX    arquivo JSON {"nome": [{"vers": ..., "cksum": ..., "lag": 0}]}
+#   DOWNLOAD_DIR  diretório com os .crate publicados, servidos em /crates/
 require 'socket'
 require 'digest'
 require 'json'
@@ -11,8 +12,8 @@ port_file, digest_file = ARGV
 fail_code = ENV['FAIL_CODE']
 limit_after = ENV['LIMIT_AFTER']&.to_i
 lag = ENV.fetch('INDEX_LAG', '0').to_i
-published = ENV['SEED_INDEX'] ? JSON.parse(File.read(ENV['SEED_INDEX'])) : {}
-published.each_value { |v| v['lag'] = 0 }
+published = Hash.new { |h, k| h[k] = [] }
+published.merge!(JSON.parse(File.read(ENV['SEED_INDEX']))) if ENV['SEED_INDEX']
 accepted = 0
 server = TCPServer.new('127.0.0.1', 0)
 File.write(port_file, server.addr[1])
@@ -32,12 +33,17 @@ loop do
     socket.read(headers['content-length'].to_i)
     next reply.call(socket, 403, 'user agent refused')
   end
+  if request.start_with?('GET /crates/')
+    file = File.join(ENV.fetch('DOWNLOAD_DIR'), File.basename(request.split[1]))
+    next File.exist?(file) ? reply.call(socket, 200, File.binread(file)) : reply.call(socket, 404, '')
+  end
   if request.start_with?('GET /')
     name = request.split[1].split('/').last
-    crate = published[name]
-    visible = crate && crate['lag'] <= 0
-    crate['lag'] -= 1 if crate
-    next visible ? reply.call(socket, 200, JSON.generate(name: name, vers: crate['vers'], cksum: crate['cksum']) + "\n") : reply.call(socket, 404, '')
+    crates = published.fetch(name, [])
+    visible = crates.select { |c| c['lag'].to_i <= 0 }
+    crates.each { |c| c['lag'] = c['lag'].to_i - 1 }
+    lines = visible.map { |c| JSON.generate(name: name, vers: c['vers'], cksum: c['cksum']) + "\n" }.join
+    next lines.empty? ? reply.call(socket, 404, '') : reply.call(socket, 200, lines)
   end
   body = socket.read(headers.fetch('content-length').to_i)
   raise 'wrong method' unless request.start_with?('PUT /api/v1/crates/new ')
@@ -56,11 +62,11 @@ loop do
     limit_after = nil
     next reply.call(socket, 429, '{}', "Retry-After: #{(Time.now + 2).httpdate}\r\n")
   end
-  missing = metadata.fetch('deps', []).map { |d| d['name'] }.find { |n| n.start_with?('fiscalbr') && !published.key?(n) }
+  missing = metadata.fetch('deps', []).map { |d| d['name'] }.find { |n| n.start_with?('fiscalbr') && published.fetch(n, []).empty? }
   next reply.call(socket, 400, "no known crate named `#{missing}`") if missing
-  next reply.call(socket, 400, 'already uploaded') if published.dig(metadata['name'], 'vers') == metadata['vers']
+  next reply.call(socket, 400, 'already uploaded') if published[metadata['name']].any? { |c| c['vers'] == metadata['vers'] }
   digest = Digest::SHA256.hexdigest(payload)
-  published[metadata['name']] = { 'vers' => metadata['vers'], 'cksum' => digest, 'lag' => lag }
+  published[metadata['name']] << { 'vers' => metadata['vers'], 'cksum' => digest, 'lag' => lag }
   accepted += 1
   File.open(digest_file, 'a') { |f| f.puts digest }
   reply.call(socket, 200, '{}')
