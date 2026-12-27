@@ -1,9 +1,13 @@
 //! NFS-e Via — nota fiscal de serviço de exploração de via (pedágio),
 //! leiaute nacional **1.01**.
 //!
-//! **Experimental:** nada aqui foi validado contra o Ambiente Nacional da
-//! NFS-e Via. As regras vêm do Anexo IV (leiautes e regras de negócio),
-//! versão 1.00.05.
+//! **Experimental:** nada aqui foi validado no Ambiente Nacional da NFS-e
+//! Via, nem em produção nem em produção restrita. As rotas e os nomes de
+//! campos da API REST (feature `client`) ainda precisam ser confirmados no
+//! Swagger. Não use em produção; a API pode mudar entre versões 0.x.
+//!
+//! O crate cobre só a NFS-e Via; ele não trata da NFS-e Nacional. As regras
+//! vêm do Anexo IV (leiautes e regras de negócio), versão 1.00.05.
 //!
 //! # Exemplo
 //!

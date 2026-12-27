@@ -8,7 +8,7 @@ registry_user_agent='crate-release-publisher/1.0'
 
 # Ordem topológica, incluindo dev-dependencies: o crates.io recusa um crate cuja
 # dependência ainda não exista, e fiscalbr-core tem fiscalbr-xsd como dev-dependency.
-crate_order='fiscalbr-xsd fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr'
+crate_order='fiscalbr-xsd fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr'
 npm_packages='@immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-win32-x64-msvc'
 
 # Imprime o corpo de $1, ou nada se o recurso não existe. Falha se o registro

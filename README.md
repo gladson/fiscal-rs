@@ -235,7 +235,11 @@ Reproduza você mesmo:
 | [`fiscalbr-mdfe`](crates/fiscal-mdfe) | MDF-e | [![](https://img.shields.io/crates/v/fiscalbr-mdfe.svg)](https://crates.io/crates/fiscalbr-mdfe) |
 | [`fiscalbr-nfse`](crates/fiscal-nfse) | NFS-e Nacional | [![](https://img.shields.io/crates/v/fiscalbr-nfse.svg)](https://crates.io/crates/fiscalbr-nfse) |
 | [`fiscalbr-nfse-mun`](crates/fiscal-nfse-mun) | NFS-e de sistemas municipais | [![](https://img.shields.io/crates/v/fiscalbr-nfse-mun.svg)](https://crates.io/crates/fiscalbr-nfse-mun) |
+| [`fiscalbr-nfse-via`](crates/fiscal-nfse-via) | **Experimental.** NFS-e Via (pedágio), leiaute 1.01 | [![](https://img.shields.io/crates/v/fiscalbr-nfse-via.svg)](https://crates.io/crates/fiscalbr-nfse-via) |
 | [`@immensa3g/fiscalbr`](crates/fiscal-napi) | Binding para Node.js | [![](https://img.shields.io/npm/v/@immensa3g/fiscalbr.svg)](https://www.npmjs.com/package/@immensa3g/fiscalbr) |
+
+O `fiscalbr-nfse-via` é experimental: não foi validado no Ambiente Nacional, e as rotas e
+os campos da API REST ainda precisam ser confirmados no Swagger. Não use em produção.
 
 ## Convenções de valores
 

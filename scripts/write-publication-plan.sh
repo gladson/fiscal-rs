@@ -17,7 +17,7 @@ for f in $files; do
 done
 crate_items='[]'
 crate_files=$(find "$crate_dir" -maxdepth 1 -type f -name '*.crate' -print | sort)
-test "$(printf '%s\n' "$crate_files" | sed '/^$/d' | wc -l | tr -d ' ')" = 9 || { echo 'publication plan requires nine crate archives' >&2; exit 1; }
+test "$(printf '%s\n' "$crate_files" | sed '/^$/d' | wc -l | tr -d ' ')" = 10 || { echo 'publication plan requires ten crate archives' >&2; exit 1; }
 for f in $crate_files; do
   test -s "$f" || exit 1
   digest=$(sha256sum "$f" | cut -d' ' -f1)
