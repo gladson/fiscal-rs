@@ -246,6 +246,14 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
     enum_check("tp_emit", &data.ide.tp_emit, &["1", "2", "3"])?;
     enum_check("fin_nfse", &data.ide.fin_nfse, &["0"])?;
     enum_check("ind_dest", &data.ind_dest, &["0", "1"])?;
+    let dh_emi = data.ide.dh_emi.format_seconds();
+    if !valid_xsd_datetime(&dh_emi) {
+        return Err(BuildError {
+            field: "dh_emi",
+            rule: "TSDateTimeUTC",
+            value: dh_emi,
+        });
+    }
     if data.ide.d_compet.len() != 10
         || !data.ide.d_compet.starts_with("20")
         || data.ide.d_compet.as_bytes().get(4) != Some(&b'-')
@@ -276,6 +284,14 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
             value: data.ide.ver_aplic.clone(),
         });
     }
+    let n_dps = data.ide.n_dps.to_string();
+    if n_dps.is_empty() || n_dps.len() > 15 || n_dps.starts_with('0') {
+        return Err(BuildError {
+            field: "n_dps",
+            rule: "padrão TSNumDPS [1-9][0-9]{0,14}",
+            value: n_dps,
+        });
+    }
     let serie_ok = (1..=4).contains(&data.ide.serie.len())
         || (data.ide.serie.len() == 5 && data.ide.serie.as_bytes()[0] <= b'8');
     if !data.ide.serie.chars().all(|c| c.is_ascii_digit()) || !serie_ok {
@@ -293,7 +309,7 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
         });
     }
     let id = build_id(&data.ide, &data.prest.doc);
-    if id.len() != 45 || !id[3..].chars().all(|c| c.is_ascii_digit()) {
+    if !valid_id_dps(&id) {
         return Err(BuildError {
             field: "infDPS@Id",
             rule: "DPS + 42 dígitos",
@@ -312,6 +328,25 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
     if let Some(t) = &data.valores.trib {
         if let Some(p) = &t.trib_mun.p_aliq {
             validate_decimal("valores.trib.trib_mun.p_aliq", p, 3)?;
+        }
+    }
+    if data.serv.c_loc_prestacao.is_some() == data.serv.c_pais_prestacao.is_some() {
+        return Err(BuildError {
+            field: "serv.loc_prest",
+            rule: "choice exclusiva cLocPrestacao/cPaisPrestacao",
+            value: "escolha ausente ou duplicada".into(),
+        });
+    }
+    if let Some(v) = &data.serv.c_loc_prestacao {
+        validate_fixed_digits("serv.c_loc_prestacao", v, 7)?;
+    }
+    if let Some(v) = &data.serv.c_pais_prestacao {
+        if v.len() != 2 || !v.chars().all(|c| c.is_ascii_uppercase()) {
+            return Err(BuildError {
+                field: "serv.c_pais_prestacao",
+                rule: "TSCodPaisISO [A-Z]{2}",
+                value: v.clone(),
+            });
         }
     }
     for (field, end) in [
@@ -333,9 +368,53 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
     Ok(())
 }
 
+fn validate_fixed_digits(field: &'static str, value: &str, width: usize) -> Result<(), BuildError> {
+    if value.len() == width && value.chars().all(|c| c.is_ascii_digit()) {
+        Ok(())
+    } else {
+        Err(BuildError {
+            field,
+            rule: "largura/padrão numérico XSD",
+            value: value.into(),
+        })
+    }
+}
+
+fn valid_xsd_datetime(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 25
+        || !value.starts_with("20")
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+        || !matches!(bytes[19], b'+' | b'-')
+        || bytes[22] != b':'
+        || bytes[23] != b'0'
+        || bytes[24] != b'0'
+    {
+        return false;
+    }
+    let digits = |range: std::ops::Range<usize>| bytes[range].iter().all(u8::is_ascii_digit);
+    digits(0..4)
+        && digits(5..7)
+        && digits(8..10)
+        && digits(11..13)
+        && digits(14..16)
+        && digits(17..19)
+        && digits(20..22)
+        && bytes[20] <= b'1'
+        && (bytes[20] != b'1' || bytes[21] <= b'2')
+}
+
 fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> {
     let valid = match doc {
-        Documento::Cnpj(v) => v.len() == 14 && v.chars().all(|c| c.is_ascii_digit()),
+        Documento::Cnpj(v) => {
+            v.len() == 14
+                && v.chars()
+                    .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
+        }
         Documento::Cpf(v) => v.len() == 11 && v.chars().all(|c| c.is_ascii_digit()),
         Documento::Nif(v) => (1..=40).contains(&v.len()),
         Documento::NaoInformado(v) => matches!(v.as_str(), "0" | "1" | "2"),
@@ -349,6 +428,23 @@ fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> 
         });
     }
     Ok(())
+}
+fn valid_id_dps(id: &str) -> bool {
+    if id.len() != 45 || !id.starts_with("DPS") {
+        return false;
+    }
+    let bytes = id.as_bytes();
+    let mun = &bytes[3..10];
+    let kind = bytes[10];
+    let inscription = &bytes[11..25];
+    let tail = &bytes[25..];
+    mun.iter().all(u8::is_ascii_digit)
+        && ((kind == b'1' && inscription.iter().all(u8::is_ascii_digit))
+            || (kind == b'2'
+                && inscription
+                    .iter()
+                    .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())))
+        && tail.iter().all(u8::is_ascii_digit)
 }
 fn validate_end(field: &'static str, end: &Endereco) -> Result<(), BuildError> {
     match (&end.nacional, &end.exterior) {
@@ -384,7 +480,7 @@ fn validate_end(field: &'static str, end: &Endereco) -> Result<(), BuildError> {
 }
 
 fn validate_decimal(field: &'static str, value: &str, integer: usize) -> Result<(), BuildError> {
-    let valid = if value == "0" {
+    let valid = if value == "0" || value == "0.00" {
         true
     } else if let Some((whole, fraction)) = value.split_once('.') {
         !whole.is_empty()

@@ -63,6 +63,21 @@ enumerações e padrões de códigos IBS/CBS, datas de calendário, gramática d
 o XSD oficial continua sendo necessária; a API não calcula tributos, não apura
 valores e não cobre endpoints ou regras de negócio além das estruturas explícitas.
 
+Inventário dos tipos simples usados diretamente pelo builder 1.02:
+
+| Campo | Tipo XSD | Restrições relevantes e fronteiras testadas |
+|---|---|---|
+| `tpAmb`, `tpEmit`, `finNFSe`, `indDest`, `indFinal` | `TSTipoAmbiente`, `TSEmitenteDPS`, `TSRTCFinNFSe`, `TSRTCIndDest`, `TSRTCIndFinal` | enums oficiais; `finNFSe=0`, `indDest=0/1`, `indFinal=0/1` |
+| `dhEmi`, `dCompet` | `TSDateTimeUTC`, `TSData` | calendário real via `FiscalDate`; ano 20xx, offset horário e segundos conforme XSD |
+| `serie`, `nDPS`, `cLocEmi` | `TSSerieDPS`, `TSNumDPS`, `TSCodMunIBGE` | série 1–4 dígitos ou 5 iniciando 0–8; nDPS 1–15 dígitos e primeiro 1–9; município 7 dígitos |
+| `Id`, documento do prestador | `TSIdDPS`, `TSCNPJ`/`TSCPF` | Id `DPS...` com CNPJ lexical `[0-9A-Z]{14}`; não aplica algoritmo cadastral |
+| `vServ`, `pAliq`, `pDifUF/Mun/CBS` | `TSDec15V2`, `TSDec3V2` | zero (`0`/`0.00`), inteiros (`100`) e duas casas sem arredondamento |
+| `cst`, `CSTReg`, `cClassTrib`, `cClassTribReg`, `cCredPres`, `cIndOp` | `TSRTCCodSitTrib`, `TSRTCCodClassTrib`, `TSRTCCodCredPres`, `TSRTCCodIndOp` | respectivamente 3, 6, 2 e 6 dígitos; zeros à esquerda preservados |
+| `endNac`/`endExt`, `locPrest` | choices `TCEndereco`/`TCLocPrest` | exatamente uma escolha; nacional exige `cMun`/`CEP`, exterior exige país/cidade |
+
+Os testes exercitam os limites positivos e negativos dessa matriz também através
+do validador XSD, não apenas por regex local.
+
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 
 ## License

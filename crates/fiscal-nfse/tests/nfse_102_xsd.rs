@@ -227,3 +227,42 @@ fn invalid_calendar_date_is_rejected_before_xml_generation() {
     assert_eq!(error.field, "d_compet");
     assert!(error.rule.contains("calendário"));
 }
+
+#[test]
+fn zero_decimals_and_numeric_boundaries_match_xsd() {
+    let mut data = sample();
+    data.valores.v_serv = "0.00".into();
+    assert!(
+        fiscal_xsd::schemas::dps_102()
+            .validate(&build_dps_xml(&data).unwrap())
+            .is_ok()
+    );
+
+    let ibs = data.ibscbs.as_mut().unwrap();
+    ibs.g_ibscbs = Some(IbscbsSituacao {
+        c_cred_pres: None,
+        cst_reg: None,
+        c_class_trib_reg: None,
+        p_dif_uf: Some("0.00".into()),
+        p_dif_mun: Some("0.00".into()),
+        p_dif_cbs: Some("0.00".into()),
+    });
+    assert!(
+        fiscal_xsd::schemas::dps_102()
+            .validate(&build_dps_xml(&data).unwrap())
+            .is_ok()
+    );
+
+    data.ide.n_dps = 0;
+    let error = build_dps_xml(&data).unwrap_err();
+    assert_eq!(error.field, "n_dps");
+}
+
+#[test]
+fn id_accepts_uppercase_alphanumeric_cnpj_lexically() {
+    let mut data = sample();
+    data.prest.doc = Documento::Cnpj("AB12CD34EF56GH".into());
+    let xml = build_dps_xml(&data).unwrap();
+    assert!(xml.contains("Id=\"DPS35503082AB12CD34EF56GH"));
+    assert!(fiscal_xsd::schemas::dps_102().validate(&xml).is_ok());
+}
