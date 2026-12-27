@@ -340,7 +340,7 @@ jobs:
         with:
           name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
           path: crate-artifacts
-      - name: Require six real bindings and prepare packages
+      - name: Require three real bindings and prepare packages
         working-directory: crates/fiscal-napi
         run: |
           ./../../scripts/verify-npm-tarballs.sh artifacts 4

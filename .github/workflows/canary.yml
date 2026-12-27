@@ -60,7 +60,7 @@ jobs:
             crates/fiscal-napi/fiscal.*.node
 
   packages:
-    name: Assemble seven complete tarballs
+    name: Assemble four complete tarballs
     needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 20
