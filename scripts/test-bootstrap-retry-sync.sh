@@ -23,7 +23,8 @@ git -C "$root/work" checkout -qb deploy origin/deploy
 git -C "$root/work" merge --no-ff -qm 'merge master into deploy' origin/master
 merge_sha=$(git -C "$root/work" rev-parse HEAD)
 event=$(printf '{"merged":true,"base":{"ref":"deploy"},"head":{"ref":"master","repo":{"full_name":"gladson/fiscal-rs"}},"merge_commit_sha":"%s"}' "$merge_sha")
-GITHUB_REPOSITORY=gladson/fiscal-rs RETRY_PR_JSON="$event" ./scripts/validate-retry.sh "$merge_sha" 42 >/dev/null
+run='{"id":42,"path":".github/workflows/publish.yml","event":"pull_request","head_branch":"master","head_repository":{"full_name":"gladson/fiscal-rs"}}'
+GITHUB_REPOSITORY=gladson/fiscal-rs RETRY_RUN_JSON="$run" RETRY_PR_JSON="$event" ./scripts/validate-retry.sh "$merge_sha" 42 >/dev/null
 
 plan_root="$root/plan"; mkdir -p "$plan_root/npm" "$plan_root/crate"
 for i in 1 2 3 4; do printf 'npm-%s\n' "$i" > "$plan_root/npm/$i.tgz"; done

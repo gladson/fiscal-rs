@@ -8,11 +8,12 @@ npm_dir=${5-}
 remote_npm=${REMOTE_NPM_JSON-}
 remote_crates=${REMOTE_CRATES_JSON-}
 command -v jq >/dev/null 2>&1 || { echo 'jq required' >&2; exit 1; }
-npm_packages='@immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-win32-x64-msvc'
-crate_packages='fiscalbr fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun'
+. "$(dirname "$0")/registry.sh"
+# Prazo único para os treze pacotes: o npm já levou cerca de 10 minutos.
+deadline=$(($(date +%s) + ${REGISTRY_WAIT_TIMEOUT-1200}))
 npm='[]'
 for name in $npm_packages; do
-  if [ -n "$remote_npm" ]; then value=$(printf '%s' "$remote_npm" | jq -r --arg k "$name@$version" '.[$k] // empty'); else value=$(npm view "$name@$version" dist.integrity --json | tr -d '\r\n"'); fi
+  if [ -n "$remote_npm" ]; then value=$(printf '%s' "$remote_npm" | jq -r --arg k "$name@$version" '.[$k] // empty'); else value=$(wait_published "$deadline" npm_integrity "$name" "$version"); fi
   test -n "$value" || { echo "package absent: $name@$version" >&2; exit 1; }
   if [ -n "$npm_dir" ]; then
     archive=''
@@ -24,13 +25,13 @@ for name in $npm_packages; do
       archive="$candidate"; break
     done
     test -n "$archive" || { echo "npm tarball missing: $name@$version" >&2; exit 1; }
-    local_sri="sha512-$(sha512sum "$archive" | cut -d' ' -f1 | xxd -r -p | base64 | tr -d '\r\n')"
+    local_sri=$(tarball_integrity "$archive")
     test "$value" = "$local_sri" || { echo "npm dist.integrity mismatch: $name@$version" >&2; exit 1; }
   fi
   npm=$(printf '%s' "$npm" | jq --arg n "$name" --arg v "$version" --arg i "$value" '. + [{name:$n,version:$v,integrity:$i}]')
 done
 crates='[]'
-for name in $crate_packages; do
+for name in $crate_order; do
   # Cada crate tem versão própria; só a fachada acompanha a versão da release.
   crate_version=$version
   if [ -n "$crate_dir" ]; then
@@ -38,7 +39,7 @@ for name in $crate_packages; do
     test -n "$archive" && test -s "$archive" || { echo "crate archive missing or ambiguous: $name" >&2; exit 1; }
     crate_version=$(basename "$archive" .crate); crate_version=${crate_version#"$name-"}
   fi
-  if [ -n "$remote_crates" ]; then value=$(printf '%s' "$remote_crates" | jq -r --arg k "$name@$crate_version" '.[$k] // empty'); else value=$(curl --fail --silent --show-error -A 'crate-release-verifier/1.0' "https://crates.io/api/v1/crates/$name/$crate_version" | jq -r '.version.checksum // empty'); fi
+  if [ -n "$remote_crates" ]; then value=$(printf '%s' "$remote_crates" | jq -r --arg k "$name@$crate_version" '.[$k] // empty'); else value=$(wait_published "$deadline" crate_checksum "$name" "$crate_version"); fi
   test -n "$value" || { echo "crate absent or checksum missing: $name@$crate_version" >&2; exit 1; }
   if [ -n "$crate_dir" ]; then
     expected=$(sha256sum "$archive" | cut -d' ' -f1)
