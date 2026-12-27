@@ -24,6 +24,8 @@
 //! # Ok::<(), fiscal_nfse_via::ViaError>(())
 //! ```
 
+/// Cálculo dos valores da nota.
+pub mod calculo;
 /// Chave de acesso e identificadores da nota e dos eventos.
 pub mod chave;
 /// CNPJ, numérico e alfanumérico, e CPF.
@@ -35,6 +37,7 @@ pub mod evento;
 mod modulo11;
 /// Dados da nota.
 pub mod nota;
+pub mod regras;
 mod xml;
 
 pub use chave::{AnoMes, ChaveAcesso, ComponentesChave, TipoEvento};
