@@ -57,7 +57,6 @@ fn sample() -> DpsBuildData {
             c_ind_op: Some("100101".into()),
             cst: "000".into(),
             c_class_trib: "000001".into(),
-            c_cred_pres: None,
             g_ibscbs: None,
         }),
     }
@@ -65,7 +64,7 @@ fn sample() -> DpsBuildData {
 
 #[test]
 fn dps_102_serializes_order_and_validates() {
-    let xml = build_dps_xml(&sample());
+    let xml = build_dps_xml(&sample()).unwrap();
     assert!(xml.contains("<indDest>0</indDest>"));
     assert!(xml.find("<indDest>").unwrap() < xml.find("<serv>").unwrap());
     fiscal_xsd::schemas::dps_102()
@@ -77,9 +76,95 @@ fn dps_102_serializes_order_and_validates() {
 fn dps_102_rejects_invalid_enum() {
     let mut data = sample();
     data.ind_dest = "9".into();
-    assert!(
-        fiscal_xsd::schemas::dps_102()
-            .validate(&build_dps_xml(&data))
-            .is_err()
+    let error = build_dps_xml(&data).unwrap_err();
+    assert_eq!(error.field, "ind_dest");
+}
+
+#[test]
+fn ibscbs_regime_and_diferimento_are_siblings_in_gibscbs() {
+    let mut data = sample();
+    data.ibscbs.as_mut().unwrap().g_ibscbs = Some(IbscbsSituacao {
+        c_cred_pres: Some("01".into()),
+        cst_reg: Some("000".into()),
+        c_class_trib_reg: Some("000001".into()),
+        p_dif_uf: Some("2.00".into()),
+        p_dif_mun: Some("2.00".into()),
+        p_dif_cbs: Some("2.00".into()),
+    });
+    let xml = build_dps_xml(&data).unwrap();
+    assert_eq!(xml.matches("<gIBSCBS>").count(), 1);
+    assert!(xml.contains(
+        "<gTribRegular><CSTReg>000</CSTReg><cClassTribReg>000001</cClassTribReg></gTribRegular>"
+    ));
+    assert!(xml.contains(
+        "<gDif><pDifUF>2.00</pDifUF><pDifMun>2.00</pDifMun><pDifCBS>2.00</pDifCBS></gDif>"
+    ));
+    fiscal_xsd::schemas::dps_102().validate(&xml).unwrap();
+}
+
+#[test]
+fn prior_nested_gibscbs_fixture_fails_and_fixed_fixture_passes() {
+    let mut data = sample();
+    data.ibscbs.as_mut().unwrap().g_ibscbs = Some(IbscbsSituacao {
+        c_cred_pres: None,
+        cst_reg: Some("000".into()),
+        c_class_trib_reg: Some("000001".into()),
+        p_dif_uf: Some("2.00".into()),
+        p_dif_mun: Some("2.00".into()),
+        p_dif_cbs: Some("2.00".into()),
+    });
+    let fixed = build_dps_xml(&data).unwrap();
+    let broken = fixed
+        .replace("<gIBSCBS><gTribRegular", "<gIBSCBS><gIBSCBS><gTribRegular")
+        .replace("</gDif></gIBSCBS>", "</gDif></gIBSCBS></gIBSCBS>");
+    assert!(fiscal_xsd::schemas::dps_102().validate(&broken).is_err());
+    assert!(fiscal_xsd::schemas::dps_102().validate(&fixed).is_ok());
+}
+
+#[test]
+fn incomplete_address_is_rejected_before_xml_generation() {
+    let mut data = sample();
+    data.prest.end = Some(Endereco {
+        nacional: None,
+        exterior: None,
+        x_lgr: "RUA A".into(),
+        nro: "1".into(),
+        x_cpl: None,
+        x_bairro: "CENTRO".into(),
+    });
+    let error = build_dps_xml(&data).unwrap_err();
+    assert_eq!(error.field, "prest.end");
+    assert!(error.rule.contains("choice"));
+}
+
+#[test]
+fn prior_empty_endnac_fixture_fails_and_fixed_fixture_passes() {
+    let mut data = sample();
+    data.prest.end = Some(Endereco {
+        nacional: Some(EnderecoNacional {
+            c_mun: "3550308".into(),
+            cep: "01001000".into(),
+        }),
+        exterior: None,
+        x_lgr: "RUA A".into(),
+        nro: "1".into(),
+        x_cpl: None,
+        x_bairro: "CENTRO".into(),
+    });
+    let fixed = build_dps_xml(&data).unwrap();
+    let broken = fixed.replace(
+        "<endNac><cMun>3550308</cMun><CEP>01001000</CEP></endNac>",
+        "<endNac/>",
     );
+    assert!(fiscal_xsd::schemas::dps_102().validate(&broken).is_err());
+    assert!(fiscal_xsd::schemas::dps_102().validate(&fixed).is_ok());
+}
+
+#[test]
+fn escaping_stays_xml_safe_and_invalid_decimal_is_rejected() {
+    let mut data = sample();
+    data.serv.x_desc_serv = "A & B < C".into();
+    assert!(build_dps_xml(&data).unwrap().contains("A &amp; B &lt; C"));
+    data.valores.v_serv = "1.000".into();
+    assert_eq!(build_dps_xml(&data).unwrap_err().field, "valores.v_serv");
 }

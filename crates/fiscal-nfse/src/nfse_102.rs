@@ -159,18 +159,36 @@ pub struct Ibscbs {
     pub c_ind_op: Option<String>,
     pub cst: String,
     pub c_class_trib: String,
-    pub c_cred_pres: Option<String>,
     pub g_ibscbs: Option<IbscbsSituacao>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IbscbsSituacao {
+    /// Crédito presumido (`gIBSCBS/cCredPres`).
+    pub c_cred_pres: Option<String>,
     pub cst_reg: Option<String>,
     pub c_class_trib_reg: Option<String>,
-    pub p_red_aliq: Option<String>,
-    pub p_dif: Option<String>,
+    /// Percentuais de diferimento, in the XSD order UF/Mun/CBS.
+    pub p_dif_uf: Option<String>,
+    pub p_dif_mun: Option<String>,
+    pub p_dif_cbs: Option<String>,
 }
 
-pub fn build_dps_xml(data: &DpsBuildData) -> String {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildError {
+    pub field: &'static str,
+    pub rule: &'static str,
+    pub value: String,
+}
+
+impl std::fmt::Display for BuildError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {} ({})", self.field, self.rule, self.value)
+    }
+}
+impl std::error::Error for BuildError {}
+
+pub fn build_dps_xml(data: &DpsBuildData) -> Result<String, BuildError> {
+    validate(data)?;
     let mut c = vec![
         text("tpAmb", &data.ide.tp_amb),
         text("dhEmi", &data.ide.dh_emi.format_seconds()),
@@ -203,11 +221,228 @@ pub fn build_dps_xml(data: &DpsBuildData) -> String {
     }
     let id = build_id(&data.ide, &data.prest.doc);
     let inf = tag("infDPS", &[("Id", &id)], TagContent::Children(c));
-    tag(
+    Ok(tag(
         "DPS",
         &[("xmlns", NAMESPACE), ("versao", VERSION)],
         TagContent::Children(vec![inf]),
-    )
+    ))
+}
+
+/// Validate the structural constraints that can be checked before XML
+/// generation. XSD validation remains the authority for the complete layout.
+pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
+    let enum_check = |field: &'static str, value: &str, allowed: &[&str]| {
+        if allowed.contains(&value) {
+            Ok(())
+        } else {
+            Err(BuildError {
+                field,
+                rule: "enum XSD",
+                value: value.into(),
+            })
+        }
+    };
+    enum_check("tp_amb", &data.ide.tp_amb, &["1", "2"])?;
+    enum_check("tp_emit", &data.ide.tp_emit, &["1", "2", "3"])?;
+    enum_check("fin_nfse", &data.ide.fin_nfse, &["0", "1", "2"])?;
+    enum_check("ind_dest", &data.ind_dest, &["0", "1", "2"])?;
+    if data.ide.d_compet.len() != 10
+        || data.ide.d_compet.as_bytes().get(4) != Some(&b'-')
+        || data.ide.d_compet.as_bytes().get(7) != Some(&b'-')
+    {
+        return Err(BuildError {
+            field: "d_compet",
+            rule: "data AAAA-MM-DD",
+            value: data.ide.d_compet.clone(),
+        });
+    }
+    if data.ide.c_loc_emi.len() != 7 || !data.ide.c_loc_emi.chars().all(|c| c.is_ascii_digit()) {
+        return Err(BuildError {
+            field: "c_loc_emi",
+            rule: "código IBGE de 7 dígitos",
+            value: data.ide.c_loc_emi.clone(),
+        });
+    }
+    let id = build_id(&data.ide, &data.prest.doc);
+    if id.len() != 45 || !id[3..].chars().all(|c| c.is_ascii_digit()) {
+        return Err(BuildError {
+            field: "infDPS@Id",
+            rule: "DPS + 42 dígitos",
+            value: id,
+        });
+    }
+    validate_doc("prest.doc", &data.prest.doc)?;
+    if data.prest.x_nome.as_deref().is_some_and(str::is_empty) || data.serv.x_desc_serv.is_empty() {
+        return Err(BuildError {
+            field: "descricao",
+            rule: "não vazio",
+            value: "".into(),
+        });
+    }
+    validate_decimal("valores.v_serv", &data.valores.v_serv, 15, 2)?;
+    if let Some(t) = &data.valores.trib {
+        if let Some(p) = &t.trib_mun.p_aliq {
+            validate_decimal("valores.trib.trib_mun.p_aliq", p, 3, 2)?;
+        }
+    }
+    for (field, end) in [
+        ("prest.end", data.prest.end.as_ref()),
+        ("toma.end", data.toma.as_ref().and_then(|p| p.end.as_ref())),
+        ("dest.end", data.dest.as_ref().and_then(|p| p.end.as_ref())),
+        (
+            "interm.end",
+            data.interm.as_ref().and_then(|p| p.end.as_ref()),
+        ),
+    ] {
+        if let Some(e) = end {
+            validate_end(field, e)?;
+        }
+    }
+    if let Some(i) = &data.ibscbs {
+        validate_ibscbs(i)?;
+    }
+    Ok(())
+}
+
+fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> {
+    let (expected, value) = match doc {
+        Documento::Cnpj(v) => (14, v),
+        Documento::Cpf(v) => (11, v),
+        Documento::Nif(v) => (1, v),
+        Documento::NaoInformado(v) => (1, v),
+    };
+    if value.is_empty()
+        || (expected > 1 && (value.len() != expected || !value.chars().all(|c| c.is_ascii_digit())))
+    {
+        return Err(BuildError {
+            field,
+            rule: "documento conforme choice/pattern XSD",
+            value: value.clone(),
+        });
+    }
+    Ok(())
+}
+fn validate_end(field: &'static str, end: &Endereco) -> Result<(), BuildError> {
+    match (&end.nacional, &end.exterior) {
+        (Some(_), Some(_)) => Err(BuildError {
+            field,
+            rule: "choice exclusiva endNac/endExt",
+            value: "duas escolhas".into(),
+        }),
+        (None, None) => Err(BuildError {
+            field,
+            rule: "choice endNac/endExt required",
+            value: "nenhum endereço escolhido".into(),
+        }),
+        (Some(n), None)
+            if n.c_mun.len() != 7
+                || !n.c_mun.chars().all(|c| c.is_ascii_digit())
+                || n.cep.len() != 8
+                || !n.cep.chars().all(|c| c.is_ascii_digit()) =>
+        {
+            Err(BuildError {
+                field,
+                rule: "endNac exige cMun/CEP",
+                value: "endereço nacional incompleto".into(),
+            })
+        }
+        (None, Some(x)) if x.c_pais.is_empty() || x.x_cidade.is_empty() => Err(BuildError {
+            field,
+            rule: "endExt exige cPais/xCidade",
+            value: "endereço exterior incompleto".into(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+fn validate_decimal(
+    field: &'static str,
+    value: &str,
+    integer: usize,
+    fraction: usize,
+) -> Result<(), BuildError> {
+    let valid = value.split_once('.').is_some_and(|(a, b)| {
+        !a.is_empty()
+            && a.len() <= integer
+            && b.len() == fraction
+            && a.chars().all(|c| c.is_ascii_digit())
+            && b.chars().all(|c| c.is_ascii_digit())
+    });
+    if valid {
+        Ok(())
+    } else {
+        Err(BuildError {
+            field,
+            rule: "decimal do XSD",
+            value: value.into(),
+        })
+    }
+}
+
+fn validate_ibscbs(i: &Ibscbs) -> Result<(), BuildError> {
+    if i.cst.len() != 3 || !i.cst.chars().all(|c| c.is_ascii_digit()) {
+        return Err(BuildError {
+            field: "ibscbs.cst",
+            rule: "3 dígitos",
+            value: i.cst.clone(),
+        });
+    }
+    if i.c_class_trib.len() != 6 || !i.c_class_trib.chars().all(|c| c.is_ascii_digit()) {
+        return Err(BuildError {
+            field: "ibscbs.c_class_trib",
+            rule: "6 dígitos",
+            value: i.c_class_trib.clone(),
+        });
+    }
+    if let Some(v) = &i.ind_final {
+        if !["0", "1"].contains(&v.as_str()) {
+            return Err(BuildError {
+                field: "ibscbs.ind_final",
+                rule: "enum XSD",
+                value: v.clone(),
+            });
+        }
+    }
+    if let Some(v) = &i.c_ind_op {
+        if v.len() != 6 || !v.chars().all(|c| c.is_ascii_digit()) {
+            return Err(BuildError {
+                field: "ibscbs.c_ind_op",
+                rule: "6 dígitos",
+                value: v.clone(),
+            });
+        }
+    }
+    if let Some(g) = &i.g_ibscbs {
+        if g.cst_reg.is_some() != g.c_class_trib_reg.is_some() {
+            return Err(BuildError {
+                field: "ibscbs.g_ibscbs",
+                rule: "CSTReg e cClassTribReg juntos",
+                value: "grupo incompleto".into(),
+            });
+        }
+        let dif = [
+            g.p_dif_uf.as_ref(),
+            g.p_dif_mun.as_ref(),
+            g.p_dif_cbs.as_ref(),
+        ];
+        if dif.iter().any(Option::is_some) && dif.iter().any(Option::is_none) {
+            return Err(BuildError {
+                field: "ibscbs.g_ibscbs",
+                rule: "pDifUF/pDifMun/pDifCBS juntos",
+                value: "grupo incompleto".into(),
+            });
+        }
+        for (field, value) in [
+            ("p_dif_uf", &g.p_dif_uf),
+            ("p_dif_mun", &g.p_dif_mun),
+            ("p_dif_cbs", &g.p_dif_cbs),
+        ] {
+            if let Some(v) = value {
+                validate_decimal(field, v, 3, 2)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn text(name: &str, value: &str) -> String {
@@ -415,24 +650,28 @@ fn build_trib_fed(f: &TribFed) -> String {
 }
 fn build_ibscbs(v: &Ibscbs) -> String {
     let mut g = Vec::new();
-    if let Some(x) = &v.c_cred_pres {
+    if let Some(x) = &v.g_ibscbs.as_ref().and_then(|x| x.c_cred_pres.as_ref()) {
         g.push(text("cCredPres", x));
     }
     if let Some(x) = &v.g_ibscbs {
-        let mut c = Vec::new();
-        if let Some(y) = &x.cst_reg {
-            c.push(text("CSTReg", y));
+        if let (Some(cst), Some(class)) = (&x.cst_reg, &x.c_class_trib_reg) {
+            g.push(tag(
+                "gTribRegular",
+                &[],
+                TagContent::Children(vec![text("CSTReg", cst), text("cClassTribReg", class)]),
+            ));
         }
-        if let Some(y) = &x.c_class_trib_reg {
-            c.push(text("cClassTribReg", y));
+        if let (Some(uf), Some(mun), Some(cbs)) = (&x.p_dif_uf, &x.p_dif_mun, &x.p_dif_cbs) {
+            g.push(tag(
+                "gDif",
+                &[],
+                TagContent::Children(vec![
+                    text("pDifUF", uf),
+                    text("pDifMun", mun),
+                    text("pDifCBS", cbs),
+                ]),
+            ));
         }
-        if let Some(y) = &x.p_red_aliq {
-            c.push(text("pRedAliq", y));
-        }
-        if let Some(y) = &x.p_dif {
-            c.push(text("pDif", y));
-        }
-        g.push(tag("gIBSCBS", &[], TagContent::Children(c)));
     }
     let mut ib = Vec::new();
     if let Some(x) = &v.ind_final {

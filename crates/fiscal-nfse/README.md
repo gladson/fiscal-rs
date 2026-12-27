@@ -17,7 +17,7 @@ preenchido:
 use fiscal_crypto::certificate::sign_dps_xml;
 use fiscal_nfse::build_dps_xml;
 
-let xml = build_dps_xml(&data);
+let xml = build_dps_xml(&data)?;
 let assinado = sign_dps_xml(&xml, &private_key, &certificate)?;
 ```
 
@@ -26,7 +26,9 @@ aplicação.
 
 ### Leiaute 1.02 / NT009
 
-O módulo `fiscal_nfse::nfse_102` gera explicitamente `versao="1.02"`. A ordem do
+O módulo `fiscal_nfse::nfse_102` gera explicitamente `versao="1.02"` e retorna
+`Result<String, BuildError>`; assim, enumerações, datas, decimais, escolhas de
+endereço e grupos IBS/CBS incompletos são rejeitados antes de gerar XML. A ordem do
 `infDPS` segue o XSD oficial: `toma`, `indDest`, `dest`, `interm`, `serv`,
 `valores`, `IBSCBS`. `IBSCBS` representa somente os campos declarados pelo
 emitente; não há cálculo ou apuração fiscal. A validação offline está disponível
@@ -52,6 +54,12 @@ Hashes individuais (SHA-256; caminho relativo a `crates/fiscal-xsd/schemas/nfse_
 | `xmldsig-core-schema.xsd` | `8c9792a056aedcadfc95bf16f2d7448a35da40df71533e20aea37d0329980c48` |
 
 O bundle materializa todos os imports offline e não consulta a rede.
+
+Os testes sintéticos cobrem falha anterior e correção dos grupos `gTribRegular`/
+`gDif` dentro de um único `gIBSCBS`, endereço sem `endNac`/`endExt`, requireds,
+enumeração `indDest`, precisão decimal e escape XML. A validação completa contra
+o XSD oficial continua sendo necessária; a API não calcula tributos, não apura
+valores e não cobre endpoints ou regras de negócio além das estruturas explícitas.
 
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 
