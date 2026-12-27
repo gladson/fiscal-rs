@@ -2,7 +2,7 @@
 set -eu
 root=$(mktemp -d /tmp/fiscalbr-integrity-record.XXXXXX)
 json='{}'; crate_dir="$root/crates"; npm_dir="$root/npm"; mkdir -p "$crate_dir" "$npm_dir"
-for n in fiscalbr fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun; do
+for n in fiscalbr fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via; do
   case "$n" in fiscalbr) v=0.8.1;; fiscalbr-core) v=0.7.3;; *) v=0.1.0;; esac
   printf '%s' "$n" > "$crate_dir/$n-$v.crate"; digest=$(sha256sum "$crate_dir/$n-$v.crate" | cut -d' ' -f1); json=$(printf '%s' "$json" | jq --arg k "$n@$v" --arg d "$digest" '. + {($k):$d}')
 done

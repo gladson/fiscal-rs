@@ -3,8 +3,12 @@
 NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, serviço
 220101), leiaute nacional **1.01**.
 
-> **Experimental.** O crate ainda não foi publicado nem testado contra o Ambiente
-> Nacional da NFS-e Via, em produção ou em produção restrita.
+> **Experimental.** O crate não foi validado no Ambiente Nacional da NFS-e Via, nem em
+> produção nem em produção restrita. As rotas e os nomes de campos da API REST ainda
+> precisam ser confirmados no Swagger. Não use em produção; a API pode mudar entre versões
+> 0.x.
+>
+> O crate cobre só a NFS-e Via, leiaute 1.01. Ele não trata da NFS-e Nacional.
 
 ## O que existe hoje
 
@@ -23,6 +27,11 @@ NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, 
 | Consultas por NSU, download de documentos e alíquota do trecho | Não implementado |
 
 ## Uso
+
+```bash
+cargo add fiscalbr-nfse-via                    # gerar e conferir documentos
+cargo add fiscalbr-nfse-via --features client  # também enviar e consultar
+```
 
 O nome usado no código é `fiscal_nfse_via`:
 

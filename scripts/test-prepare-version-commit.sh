@@ -27,7 +27,7 @@ for name in $crate_order; do
   digest=$(sha256sum "$root/published/$name-$version.crate" | cut -d' ' -f1)
   jq --arg n "$name" --arg v "$version" --arg c "$digest" '.[$n] = [{vers:$v,cksum:$c}]' "$root/seed.json" > "$root/seed.tmp"; mv "$root/seed.tmp" "$root/seed.json"
 done
-facade=$(version_of fiscalbr); core=$(version_of fiscalbr-core); xsd=$(version_of fiscalbr-xsd); mun=$(version_of fiscalbr-nfse-mun)
+facade=$(version_of fiscalbr); core=$(version_of fiscalbr-core); xsd=$(version_of fiscalbr-xsd); mun=$(version_of fiscalbr-nfse-mun); via=$(version_of fiscalbr-nfse-via)
 bump() { echo "${1%.*}.$((${1##*.} + 1))"; }
 echo '{}' > "$root/npm.json"
 for name in $npm_packages; do jq --arg n "$name" --arg v "$facade" '.[$n] = {($v):"sha512-x"}' "$root/npm.json" > "$root/npm.tmp"; mv "$root/npm.tmp" "$root/npm.json"; done
@@ -74,7 +74,17 @@ test "$(version_of fiscalbr-core)" = "$(bump "$(bump "$core")")"
 test "$(version_of fiscalbr)" = "$(bump "$(bump "$facade")")"
 git checkout -q .
 
-# 4. Uma tag também reserva a versão; registro fora do ar interrompe sem adivinhar.
+# 4. Um crate ainda não publicado estreia com a versão do manifesto, mesmo que uma
+# dependência avance; só o requisito dela muda.
+cp "$root/seed.json" "$root/seed.full"
+jq 'del(."fiscalbr-nfse-via")' "$root/seed.full" > "$root/seed.json"
+start; prepare
+test "$(version_of fiscalbr-nfse-via)" = "$via"
+grep -q "package = \"fiscalbr-core\", path = \"../fiscal-core\", version = \"$(bump "$(bump "$core")")\"" crates/fiscal-nfse-via/Cargo.toml
+git checkout -q .
+mv "$root/seed.full" "$root/seed.json"; start
+
+# 5. Uma tag também reserva a versão; registro fora do ar interrompe sem adivinhar.
 git tag "v$(bump "$(bump "$facade")")"; prepare
 test "$(version_of fiscalbr)" = "$(bump "$(bump "$(bump "$facade")")")"
 git checkout -q .
