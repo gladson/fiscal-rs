@@ -210,7 +210,9 @@ pub fn sign_inutilizacao_xml_with_algorithm(
     .map_err(|e| napi::Error::from_reason(e.to_string()))
 }
 
-fn parse_signature_algorithm(s: &str) -> napi::Result<fiscal_crypto::SignatureAlgorithm> {
+pub(crate) fn parse_signature_algorithm(
+    s: &str,
+) -> napi::Result<fiscal_crypto::SignatureAlgorithm> {
     match s.to_lowercase().as_str() {
         "sha1" => Ok(fiscal_crypto::SignatureAlgorithm::Sha1),
         "sha256" => Ok(fiscal_crypto::SignatureAlgorithm::Sha256),
