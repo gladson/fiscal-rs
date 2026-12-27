@@ -1,0 +1,458 @@
+//! NFS-e Nacional leiaute 1.02 (NT009).
+//!
+//! This module is additive: the 1.01 API remains in [`crate::types`] and its
+//! builder keeps emitting `versao="1.01"`.  The types here follow the order
+//! of `TCInfDPS` in the official `DPS_v1.02.xsd`, including `indDest` and
+//! `dest` between `toma` and `interm`.
+
+use fiscal_core::xml_utils::{TagContent, tag};
+use serde::{Deserialize, Serialize};
+
+pub const VERSION: &str = "1.02";
+pub const NAMESPACE: &str = "http://www.sped.fazenda.gov.br/nfse";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Documento {
+    Cnpj(String),
+    Cpf(String),
+    Nif(String),
+    NaoInformado(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DpsBuildData {
+    pub ide: IdeDps,
+    pub prest: Prestador,
+    pub toma: Option<Pessoa>,
+    /// `indDest` is always present in 1.02, even when `dest` is omitted.
+    pub ind_dest: String,
+    pub dest: Option<Destinatario>,
+    pub interm: Option<Pessoa>,
+    pub serv: Servico,
+    pub valores: Valores,
+    pub ibscbs: Option<Ibscbs>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IdeDps {
+    pub tp_amb: String,
+    pub dh_emi: fiscal_core::FiscalDateTime,
+    #[serde(default = "default_ver_aplic")]
+    pub ver_aplic: String,
+    pub serie: String,
+    pub n_dps: u64,
+    pub d_compet: String,
+    pub tp_emit: String,
+    pub fin_nfse: String,
+    pub c_loc_emi: String,
+    pub c_motivo_emis_ti: Option<String>,
+}
+fn default_ver_aplic() -> String {
+    "fiscalbr-1.02".into()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Prestador {
+    pub doc: Documento,
+    pub im: Option<String>,
+    pub x_nome: Option<String>,
+    pub end: Option<Endereco>,
+    pub fone: Option<String>,
+    pub email: Option<String>,
+    pub reg_trib: RegTrib,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegTrib {
+    pub op_simp_nac: String,
+    pub reg_ap_trib_sn: Option<String>,
+    pub reg_esp_trib: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Pessoa {
+    pub doc: Documento,
+    pub x_nome: Option<String>,
+    pub end: Option<Endereco>,
+    pub fone: Option<String>,
+    pub email: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Destinatario {
+    pub doc: Documento,
+    pub x_nome: String,
+    pub end: Option<Endereco>,
+    pub fone: Option<String>,
+    pub email: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Endereco {
+    pub nacional: Option<EnderecoNacional>,
+    pub exterior: Option<EnderecoExterior>,
+    pub x_lgr: String,
+    pub nro: String,
+    pub x_cpl: Option<String>,
+    pub x_bairro: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnderecoNacional {
+    pub c_mun: String,
+    pub cep: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnderecoExterior {
+    pub c_pais: String,
+    pub c_end: Option<String>,
+    pub x_cidade: String,
+    pub x_est: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Servico {
+    pub c_loc_prestacao: Option<String>,
+    pub c_pais_prestacao: Option<String>,
+    pub c_trib_nac: String,
+    pub c_trib_mun: Option<String>,
+    pub c_nbs: Option<String>,
+    pub c_int_contrib: Option<String>,
+    pub x_desc_serv: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Valores {
+    pub v_serv: String,
+    pub trib: Option<Tributacao>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Tributacao {
+    pub trib_mun: TribMun,
+    pub trib_fed: Option<TribFed>,
+    pub ind_tot_trib: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TribMun {
+    pub trib_issqn: String,
+    pub tp_ret_issqn: String,
+    pub p_aliq: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TribFed {
+    pub piscofins: Option<PisCofins>,
+    pub v_ret_cp: Option<String>,
+    pub v_ret_irrf: Option<String>,
+    pub v_ret_csll: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PisCofins {
+    pub cst: String,
+    pub v_bc: Option<String>,
+    pub p_aliq_pis: Option<String>,
+    pub p_aliq_cofins: Option<String>,
+    pub v_pis: Option<String>,
+    pub v_cofins: Option<String>,
+    pub tp_ret: Option<String>,
+}
+
+/// Declared IBS/CBS group.  Calculated values are intentionally not modeled:
+/// this crate only serializes values supplied by the caller.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Ibscbs {
+    pub ind_final: Option<String>,
+    pub c_ind_op: Option<String>,
+    pub cst: String,
+    pub c_class_trib: String,
+    pub c_cred_pres: Option<String>,
+    pub g_ibscbs: Option<IbscbsSituacao>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IbscbsSituacao {
+    pub cst_reg: Option<String>,
+    pub c_class_trib_reg: Option<String>,
+    pub p_red_aliq: Option<String>,
+    pub p_dif: Option<String>,
+}
+
+pub fn build_dps_xml(data: &DpsBuildData) -> String {
+    let mut c = vec![
+        text("tpAmb", &data.ide.tp_amb),
+        text("dhEmi", &data.ide.dh_emi.format_seconds()),
+        text("verAplic", &data.ide.ver_aplic),
+        text("serie", &data.ide.serie),
+        text("nDPS", &data.ide.n_dps.to_string()),
+        text("dCompet", &data.ide.d_compet),
+        text("tpEmit", &data.ide.tp_emit),
+    ];
+    if let Some(v) = &data.ide.c_motivo_emis_ti {
+        c.push(text("cMotivoEmisTI", v));
+    }
+    c.push(text("finNFSe", &data.ide.fin_nfse));
+    c.push(text("cLocEmi", &data.ide.c_loc_emi));
+    c.push(build_prest(&data.prest));
+    if let Some(v) = &data.toma {
+        c.push(build_pessoa("toma", v));
+    }
+    c.push(text("indDest", &data.ind_dest));
+    if let Some(v) = &data.dest {
+        c.push(build_dest(v));
+    }
+    if let Some(v) = &data.interm {
+        c.push(build_pessoa("interm", v));
+    }
+    c.push(build_serv(&data.serv));
+    c.push(build_valores(&data.valores));
+    if let Some(v) = &data.ibscbs {
+        c.push(build_ibscbs(v));
+    }
+    let id = build_id(&data.ide, &data.prest.doc);
+    let inf = tag("infDPS", &[("Id", &id)], TagContent::Children(c));
+    tag(
+        "DPS",
+        &[("xmlns", NAMESPACE), ("versao", VERSION)],
+        TagContent::Children(vec![inf]),
+    )
+}
+
+fn text(name: &str, value: &str) -> String {
+    tag(name, &[], TagContent::Text(value))
+}
+fn build_id(ide: &IdeDps, doc: &Documento) -> String {
+    let (t, n) = match doc {
+        Documento::Cpf(v) => ("1", v.as_str()),
+        _ => ("2", doc_value(doc)),
+    };
+    format!(
+        "DPS{:0>7}{t}{:0>14}{:0>5}{:0>15}",
+        ide.c_loc_emi, n, ide.serie, ide.n_dps
+    )
+}
+fn doc_value(d: &Documento) -> &str {
+    match d {
+        Documento::Cnpj(v) | Documento::Cpf(v) | Documento::Nif(v) | Documento::NaoInformado(v) => {
+            v
+        }
+    }
+}
+fn build_doc(d: &Documento) -> String {
+    let n = match d {
+        Documento::Cnpj(_) => "CNPJ",
+        Documento::Cpf(_) => "CPF",
+        Documento::Nif(_) => "NIF",
+        Documento::NaoInformado(_) => "cNaoNIF",
+    };
+    text(n, doc_value(d))
+}
+fn build_end(e: &Endereco) -> String {
+    let country = if let Some(n) = &e.nacional {
+        tag(
+            "endNac",
+            &[],
+            TagContent::Children(vec![text("cMun", &n.c_mun), text("CEP", &n.cep)]),
+        )
+    } else if let Some(x) = &e.exterior {
+        let mut c = vec![text("cPais", &x.c_pais)];
+        if let Some(v) = &x.c_end {
+            c.push(text("cEnd", v));
+        }
+        c.push(text("xCidade", &x.x_cidade));
+        if let Some(v) = &x.x_est {
+            c.push(text("xEst", v));
+        }
+        tag("endExt", &[], TagContent::Children(c))
+    } else {
+        tag("endNac", &[], TagContent::Children(vec![]))
+    };
+    let mut c = vec![country, text("xLgr", &e.x_lgr), text("nro", &e.nro)];
+    if let Some(v) = &e.x_cpl {
+        c.push(text("xCpl", v));
+    }
+    c.push(text("xBairro", &e.x_bairro));
+    tag("end", &[], TagContent::Children(c))
+}
+fn build_prest(p: &Prestador) -> String {
+    let mut c = vec![build_doc(&p.doc)];
+    if let Some(v) = &p.im {
+        c.push(text("IM", v));
+    }
+    if let Some(v) = &p.x_nome {
+        c.push(text("xNome", v));
+    }
+    if let Some(v) = &p.end {
+        c.push(build_end(v));
+    }
+    if let Some(v) = &p.fone {
+        c.push(text("fone", v));
+    }
+    if let Some(v) = &p.email {
+        c.push(text("email", v));
+    }
+    let mut r = vec![text("opSimpNac", &p.reg_trib.op_simp_nac)];
+    if let Some(v) = &p.reg_trib.reg_ap_trib_sn {
+        r.push(text("regApTribSN", v));
+    }
+    r.push(text("regEspTrib", &p.reg_trib.reg_esp_trib));
+    c.push(tag("regTrib", &[], TagContent::Children(r)));
+    tag("prest", &[], TagContent::Children(c))
+}
+fn build_pessoa(name: &str, p: &Pessoa) -> String {
+    let mut c = vec![build_doc(&p.doc)];
+    if let Some(v) = &p.x_nome {
+        c.push(text("xNome", v));
+    }
+    if let Some(v) = &p.end {
+        c.push(build_end(v));
+    }
+    if let Some(v) = &p.fone {
+        c.push(text("fone", v));
+    }
+    if let Some(v) = &p.email {
+        c.push(text("email", v));
+    }
+    tag(name, &[], TagContent::Children(c))
+}
+fn build_dest(p: &Destinatario) -> String {
+    let mut c = vec![build_doc(&p.doc), text("xNome", &p.x_nome)];
+    if let Some(v) = &p.end {
+        c.push(build_end(v));
+    }
+    if let Some(v) = &p.fone {
+        c.push(text("fone", v));
+    }
+    if let Some(v) = &p.email {
+        c.push(text("email", v));
+    }
+    tag("dest", &[], TagContent::Children(c))
+}
+fn build_serv(s: &Servico) -> String {
+    let loc = if let Some(v) = &s.c_loc_prestacao {
+        text("cLocPrestacao", v)
+    } else {
+        text(
+            "cPaisPrestacao",
+            s.c_pais_prestacao.as_deref().unwrap_or("1058"),
+        )
+    };
+    let mut cs = vec![text("cTribNac", &s.c_trib_nac)];
+    if let Some(v) = &s.c_trib_mun {
+        cs.push(text("cTribMun", v));
+    }
+    if let Some(v) = &s.c_nbs {
+        cs.push(text("cNBS", v));
+    }
+    if let Some(v) = &s.c_int_contrib {
+        cs.push(text("cIntContrib", v));
+    }
+    cs.push(text("xDescServ", &s.x_desc_serv));
+    tag(
+        "serv",
+        &[],
+        TagContent::Children(vec![
+            tag("locPrest", &[], TagContent::Children(vec![loc])),
+            tag("cServ", &[], TagContent::Children(cs)),
+        ]),
+    )
+}
+fn build_valores(v: &Valores) -> String {
+    let vp = tag(
+        "vServPrest",
+        &[],
+        TagContent::Children(vec![text("vServ", &v.v_serv)]),
+    );
+    let mut c = vec![vp];
+    if let Some(t) = &v.trib {
+        let mut tm = vec![
+            text("tribISSQN", &t.trib_mun.trib_issqn),
+            text("tpRetISSQN", &t.trib_mun.tp_ret_issqn),
+        ];
+        if let Some(a) = &t.trib_mun.p_aliq {
+            tm.push(text("pAliq", a));
+        }
+        let mut tr = vec![tag("tribMun", &[], TagContent::Children(tm))];
+        if let Some(f) = &t.trib_fed {
+            tr.push(build_trib_fed(f));
+        }
+        tr.push(tag(
+            "totTrib",
+            &[],
+            TagContent::Children(vec![text("indTotTrib", &t.ind_tot_trib)]),
+        ));
+        c.push(tag("trib", &[], TagContent::Children(tr)));
+    }
+    tag("valores", &[], TagContent::Children(c))
+}
+
+fn build_trib_fed(f: &TribFed) -> String {
+    let mut c = Vec::new();
+    if let Some(p) = &f.piscofins {
+        let mut pc = vec![text("CST", &p.cst)];
+        if let Some(v) = &p.v_bc {
+            pc.push(text("vBCPisCofins", v));
+        }
+        if let Some(v) = &p.p_aliq_pis {
+            pc.push(text("pAliqPis", v));
+        }
+        if let Some(v) = &p.p_aliq_cofins {
+            pc.push(text("pAliqCofins", v));
+        }
+        if let Some(v) = &p.v_pis {
+            pc.push(text("vPis", v));
+        }
+        if let Some(v) = &p.v_cofins {
+            pc.push(text("vCofins", v));
+        }
+        if let Some(v) = &p.tp_ret {
+            pc.push(text("tpRetPisCofins", v));
+        }
+        c.push(tag("piscofins", &[], TagContent::Children(pc)));
+    }
+    if let Some(v) = &f.v_ret_cp {
+        c.push(text("vRetCP", v));
+    }
+    if let Some(v) = &f.v_ret_irrf {
+        c.push(text("vRetIRRF", v));
+    }
+    if let Some(v) = &f.v_ret_csll {
+        c.push(text("vRetCSLL", v));
+    }
+    tag("tribFed", &[], TagContent::Children(c))
+}
+fn build_ibscbs(v: &Ibscbs) -> String {
+    let mut g = Vec::new();
+    if let Some(x) = &v.c_cred_pres {
+        g.push(text("cCredPres", x));
+    }
+    if let Some(x) = &v.g_ibscbs {
+        let mut c = Vec::new();
+        if let Some(y) = &x.cst_reg {
+            c.push(text("CSTReg", y));
+        }
+        if let Some(y) = &x.c_class_trib_reg {
+            c.push(text("cClassTribReg", y));
+        }
+        if let Some(y) = &x.p_red_aliq {
+            c.push(text("pRedAliq", y));
+        }
+        if let Some(y) = &x.p_dif {
+            c.push(text("pDif", y));
+        }
+        g.push(tag("gIBSCBS", &[], TagContent::Children(c)));
+    }
+    let mut ib = Vec::new();
+    if let Some(x) = &v.ind_final {
+        ib.push(text("indFinal", x));
+    }
+    if let Some(x) = &v.c_ind_op {
+        ib.push(text("cIndOp", x));
+    }
+    ib.push(tag(
+        "valores",
+        &[],
+        TagContent::Children(vec![tag(
+            "trib",
+            &[],
+            TagContent::Children(vec![
+                text("CST", &v.cst),
+                text("cClassTrib", &v.c_class_trib),
+                tag("gIBSCBS", &[], TagContent::Children(g)),
+            ]),
+        )]),
+    ));
+    tag("IBSCBS", &[], TagContent::Children(ib))
+}

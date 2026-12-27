@@ -17,7 +17,7 @@ serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.1" }
-fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1", features = ["nfse"] }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1", features = ["nfse", "nfse_102"] }
 
 [lib]
 name = "fiscal_nfse"
