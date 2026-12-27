@@ -82,10 +82,9 @@ jobs:
         run: |
           ./../../scripts/verify-artifacts.sh artifacts 3
           cp artifacts/index.js artifacts/index.d.ts .
-          for f in artifacts/*.node; do cp "$f" .; done
           npx --yes --package=@napi-rs/cli@${{ env.NAPI_CLI_VERSION }} napi artifacts --output-dir . --npm-dir npm
           mkdir -p artifacts/tarballs
-          for d in npm/*; do npm pack --ignore-scripts --pack-destination artifacts/tarballs "$d"; done
+          for d in ./npm/*; do npm pack --ignore-scripts --pack-destination artifacts/tarballs "$d"; done
           npm pack --ignore-scripts --pack-destination artifacts/tarballs .
           ./../../scripts/verify-npm-tarballs.sh artifacts/tarballs 4
           root_tgz=$(find artifacts/tarballs -name '*fiscalbr-0.8.1.tgz' | head -n 1)
