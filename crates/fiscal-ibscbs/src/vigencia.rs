@@ -125,11 +125,16 @@ pub const TABELA: &[Vigencia] = &[
 ///
 /// Use a data local do documento, sem converter para UTC.
 pub fn vigencia_em(data: FiscalDate) -> Result<&'static Vigencia> {
-    let dia = (data.year(), data.month(), data.day());
+    let dia = dia(data);
     TABELA
         .iter()
         .find(|v| v.inicio <= dia && dia <= v.fim)
         .ok_or(Erro::DataSemVigencia(data))
+}
+
+/// A data como as tabelas a escrevem: (ano, mês, dia).
+pub(crate) fn dia(data: FiscalDate) -> (i16, i8, i8) {
+    (data.year(), data.month(), data.day())
 }
 
 impl Aliquotas {

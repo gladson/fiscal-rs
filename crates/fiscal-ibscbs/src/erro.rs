@@ -46,6 +46,36 @@ pub enum Erro {
     #[error("não há redutor da CBS publicado para {0}")]
     RedutorNaoPublicado(FiscalDate),
 
+    /// O CST não está na tabela oficial.
+    #[error("o CST {0:?} não existe na tabela do IBS e da CBS")]
+    CstInexistente(String),
+
+    /// O cClassTrib não está na tabela oficial.
+    #[error("o cClassTrib {0:?} não existe na tabela do IBS e da CBS")]
+    ClassificacaoInexistente(String),
+
+    /// O cClassTrib pertence a outro CST.
+    #[error("o cClassTrib {c_class_trib} não pertence ao CST {cst}")]
+    ClassificacaoIncompativel {
+        /// CST informado.
+        cst: String,
+        /// cClassTrib informado.
+        c_class_trib: &'static str,
+    },
+
+    /// O cCredPres não está na tabela oficial.
+    #[error("o cCredPres {0:?} não existe na tabela do IBS e da CBS")]
+    CreditoPresumidoInexistente(String),
+
+    /// O código existe, mas não vale na data.
+    #[error("o código {codigo} não está vigente em {data}")]
+    ForaDeVigencia {
+        /// Código informado.
+        codigo: &'static str,
+        /// Data pedida.
+        data: FiscalDate,
+    },
+
     /// O percentual não está entre 0% e 100%.
     #[error("{campo} de {tributo} deve ficar entre 0% e 100%, veio {valor}%")]
     PercentualInvalido {
