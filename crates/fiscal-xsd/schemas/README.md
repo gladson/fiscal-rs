@@ -1,6 +1,6 @@
 # Schema Bundles — Proveniência
 
-Todos os XSDs incorporados neste diretório são artefatos públicos oficiais, distribuídos gratuitamente pelos órgãos governamentais responsáveis. A licença da crate (MIT) cobre apenas o código Rust; os schemas permanecem sob os termos originais de cada emissor.
+Todos os XSDs incorporados neste diretório são artefatos públicos oficiais, distribuídos gratuitamente pelos órgãos governamentais responsáveis. A licença da crate (MIT-0) cobre apenas o código Rust; os schemas permanecem sob os termos originais de cada emissor.
 
 ## Bundles
 

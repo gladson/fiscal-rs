@@ -8,19 +8,19 @@
 </p>
 
 <p align="center">
-  <a href="https://crates.io/crates/fiscal"><img src="https://img.shields.io/crates/v/fiscal.svg" alt="crates.io" /></a>
-  <a href="https://docs.rs/fiscal"><img src="https://docs.rs/fiscal/badge.svg" alt="docs.rs" /></a>
+  <a href="https://crates.io/crates/fiscalbr"><img src="https://img.shields.io/crates/v/fiscalbr.svg" alt="crates.io" /></a>
+  <a href="https://docs.rs/fiscalbr"><img src="https://docs.rs/fiscalbr/badge.svg" alt="docs.rs" /></a>
   <a href="https://github.com/gladson/fiscal-rs/actions/workflows/ci.yml"><img src="https://github.com/gladson/fiscal-rs/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://codecov.io/gh/gladson/fiscal-rs"><img src="https://codecov.io/gh/gladson/fiscal-rs/branch/master/graph/badge.svg" alt="coverage" /></a>
   <a href="https://www.npmjs.com/package/@immensa3g/fiscalbr"><img src="https://img.shields.io/npm/v/@immensa3g/fiscalbr.svg?label=npm" alt="npm" /></a>
-  <a href="https://fiscalbr-docs.vercel.app/"><img src="https://img.shields.io/badge/docs-passing-brightgreen" alt="docs" /></a>
-  <a href="https://github.com/gladson/fiscal-rs/blob/master/LICENSE"><img src="https://img.shields.io/crates/l/fiscal.svg" alt="license" /></a>
+  <a href="https://fiscal-rs-docs.vercel.app/"><img src="https://img.shields.io/badge/docs-passing-brightgreen" alt="docs" /></a>
+  <a href="https://github.com/gladson/fiscal-rs/blob/master/LICENSE"><img src="https://img.shields.io/crates/l/fiscalbr.svg" alt="license" /></a>
 </p>
 
 <p align="center">
-  <a href="https://fiscalbr-docs.vercel.app/">Documentação</a> &middot;
-  <a href="https://docs.rs/fiscal">API Reference</a> &middot;
-  <a href="https://fiscalbr-docs.vercel.app/docs/benchmarks">Benchmarks</a>
+  <a href="https://fiscal-rs-docs.vercel.app/">Documentação</a> &middot;
+  <a href="https://docs.rs/fiscalbr">API Reference</a> &middot;
+  <a href="https://fiscal-rs-docs.vercel.app/docs/benchmarks">Benchmarks</a>
 </p>
 
 ---
@@ -31,36 +31,76 @@ Durante o desenvolvimento, [contribuímos 370 testes de volta ao sped-nfe](https
 
 ## Quick Start
 
-```toml
-[dependencies]
-fiscal = "0.1"
+```bash
+cargo add fiscalbr
 ```
 
+O pacote se chama `fiscalbr`, mas o nome usado no código é `fiscal`. Valores em
+dinheiro são inteiros em centavos: `Cents(10000)` é R$ 100,00.
+
 ```rust
-use fiscal::types::*;
+use fiscal::FiscalError;
+use fiscal::newtypes::{Cents, IbgeCode, Rate};
+use fiscal::types::{
+    InvoiceItemData, InvoiceModel, IssuerData, PaymentData, RecipientData, SefazEnvironment,
+    TaxRegime,
+};
 use fiscal::xml_builder::InvoiceBuilder;
 
-let issuer = IssuerData::new(
-    "25028332000105", "140950881119", "Minha Empresa",
-    TaxRegime::Normal, "35", "3550308",
-    "Rua Principal", "100", "Centro", "SAO PAULO", "01000000",
-);
+fn main() -> Result<(), FiscalError> {
+    let emitente = IssuerData::new(
+        "12345678000195",
+        "123456789012",
+        "Minha Empresa Ltda",
+        TaxRegime::SimplesNacional,
+        "SP",
+        IbgeCode("3550308".to_string()),
+        "Sao Paulo",
+        "Rua Principal",
+        "100",
+        "Centro",
+        "01001000",
+    );
 
-let item = InvoiceItemData::new(
-    "001", "Produto Teste", "18069000", "5102", "UN",
-    1000, 10000, 10000, "00", 1800, 10000, "01", "01",
-);
+    let destinatario = RecipientData::new("12345678909", "Maria da Silva")
+        .street("Rua das Flores")
+        .street_number("200")
+        .district("Centro")
+        .city_code(IbgeCode("3550308".to_string()))
+        .city_name("Sao Paulo")
+        .state_code("SP")
+        .zip_code("01002000");
 
-let invoice = InvoiceBuilder::new(issuer, SefazEnvironment::Homologation, InvoiceModel::NFe)
-    .series(1)
-    .invoice_number(1)
-    .operation_nature("VENDA")
-    .add_item(item)
-    .payments(vec![PaymentData::new("01", 10000)])
-    .build()?;
+    let item = InvoiceItemData::new(
+        1,                 // número do item
+        "001",             // código do produto
+        "Produto de teste",
+        "18069000",        // NCM
+        "5102",            // CFOP
+        "UN",
+        1.0,               // quantidade
+        Cents(10000),      // preço unitário
+        Cents(10000),      // total do item
+        "102",             // CSOSN (Simples Nacional)
+        Rate(0),           // alíquota de ICMS
+        Cents(0),          // valor de ICMS
+        "99",              // CST do PIS
+        "99",              // CST da COFINS
+    );
 
-println!("Chave: {}", invoice.access_key());
-println!("XML: {}", invoice.xml());
+    let nota = InvoiceBuilder::new(emitente, SefazEnvironment::Homologation, InvoiceModel::Nfe)
+        .series(1)
+        .invoice_number(1)
+        .operation_nature("VENDA")
+        .recipient(destinatario)
+        .add_item(item)
+        .payments(vec![PaymentData::new("01", Cents(10000))]) // 01 = dinheiro
+        .build()?;
+
+    println!("Chave de acesso: {}", nota.access_key());
+    println!("{}", nota.xml());
+    Ok(())
+}
 ```
 
 ### Node.js
@@ -127,8 +167,8 @@ e imports Rust (`fiscal_core`, `fiscal_crypto`, `fiscal_sefaz`, entre outros).
 Atualize dependências Cargo para `fiscalbr`, `fiscalbr-core`,
 `fiscalbr-crypto`, `fiscalbr-sefaz`, `fiscalbr-xsd`, `fiscalbr-cte`,
 `fiscalbr-mdfe`, `fiscalbr-nfse` e `fiscalbr-nfse-mun`. No Node, use
-`@immensa3g/fiscalbr` na versão `0.8.1`; os binários de plataforma são
-instalados como dependências opcionais.
+`npm install @immensa3g/fiscalbr`; os binários de plataforma são instalados
+como dependências opcionais.
 
 ## Por que fiscalbr?
 
@@ -149,11 +189,11 @@ O ecossistema Rust para documentos fiscais brasileiros é fragmentado e incomple
 | Eventos (cancel/CCe/manifest) | - | - | - | **Yes** |
 | TXT → XML (SPED) | - | - | - | **Yes** |
 | Testes | Few | Some | Some | **1834** |
-| crates.io | Yes | No | Yes | [**Yes**](https://crates.io/crates/fiscal) |
+| crates.io | Yes | No | Yes | [**Yes**](https://crates.io/crates/fiscalbr) |
 
 ## Benchmarks
 
-Containers Docker idênticos: **1 CPU, 512 MB RAM**. [Metodologia completa →](https://fiscalbr-docs.vercel.app/docs/benchmarks)
+Containers Docker idênticos: **1 CPU, 512 MB RAM**. [Metodologia completa →](https://fiscal-rs-docs.vercel.app/docs/benchmarks)
 
 | Operação | Rust | Bun/TS | PHP | Rust vs Bun | Rust vs PHP |
 |----------|-----:|-------:|----:|:-----------:|:-----------:|
@@ -184,12 +224,18 @@ Reproduza você mesmo:
 
 ## Workspace
 
-| Crate | Descrição | crates.io |
-|-------|-----------|-----------|
-| [`fiscal-core`](crates/fiscal-core) | Tipos, cálculos, builder XML | [![](https://img.shields.io/crates/v/fiscal-core.svg)](https://crates.io/crates/fiscal-core) |
-| [`fiscal-crypto`](crates/fiscal-crypto) | Certificados e assinatura XML | [![](https://img.shields.io/crates/v/fiscal-crypto.svg)](https://crates.io/crates/fiscal-crypto) |
-| [`fiscal-sefaz`](crates/fiscal-sefaz) | URLs SEFAZ, SOAP, client HTTP | [![](https://img.shields.io/crates/v/fiscal-sefaz.svg)](https://crates.io/crates/fiscal-sefaz) |
-| [`fiscal`](.) | Facade que re-exporta tudo | [![](https://img.shields.io/crates/v/fiscal.svg)](https://crates.io/crates/fiscal) |
+| Pacote | Descrição | Versão |
+|--------|-----------|--------|
+| [`fiscalbr`](.) | Fachada que reexporta core, crypto e sefaz | [![](https://img.shields.io/crates/v/fiscalbr.svg)](https://crates.io/crates/fiscalbr) |
+| [`fiscalbr-core`](crates/fiscal-core) | Tipos, cálculos, builder XML | [![](https://img.shields.io/crates/v/fiscalbr-core.svg)](https://crates.io/crates/fiscalbr-core) |
+| [`fiscalbr-crypto`](crates/fiscal-crypto) | Certificados e assinatura XML | [![](https://img.shields.io/crates/v/fiscalbr-crypto.svg)](https://crates.io/crates/fiscalbr-crypto) |
+| [`fiscalbr-sefaz`](crates/fiscal-sefaz) | URLs SEFAZ, SOAP, client HTTP | [![](https://img.shields.io/crates/v/fiscalbr-sefaz.svg)](https://crates.io/crates/fiscalbr-sefaz) |
+| [`fiscalbr-xsd`](crates/fiscal-xsd) | Validação contra os schemas XSD oficiais | [![](https://img.shields.io/crates/v/fiscalbr-xsd.svg)](https://crates.io/crates/fiscalbr-xsd) |
+| [`fiscalbr-cte`](crates/fiscal-cte) | CT-e, CT-e OS, GTV-e e BP-e | [![](https://img.shields.io/crates/v/fiscalbr-cte.svg)](https://crates.io/crates/fiscalbr-cte) |
+| [`fiscalbr-mdfe`](crates/fiscal-mdfe) | MDF-e | [![](https://img.shields.io/crates/v/fiscalbr-mdfe.svg)](https://crates.io/crates/fiscalbr-mdfe) |
+| [`fiscalbr-nfse`](crates/fiscal-nfse) | NFS-e Nacional | [![](https://img.shields.io/crates/v/fiscalbr-nfse.svg)](https://crates.io/crates/fiscalbr-nfse) |
+| [`fiscalbr-nfse-mun`](crates/fiscal-nfse-mun) | NFS-e de sistemas municipais | [![](https://img.shields.io/crates/v/fiscalbr-nfse-mun.svg)](https://crates.io/crates/fiscalbr-nfse-mun) |
+| [`@immensa3g/fiscalbr`](crates/fiscal-napi) | Binding para Node.js | [![](https://img.shields.io/npm/v/@immensa3g/fiscalbr.svg)](https://www.npmjs.com/package/@immensa3g/fiscalbr) |
 
 ## Convenções de valores
 
@@ -214,7 +260,7 @@ git clone --recurse-submodules https://github.com/gladson/fiscal-rs
 cargo test                   # 1834 testes
 ```
 
-Usamos [conventional commits](https://www.conventionalcommits.org/) e [release-plz](https://release-plz.ieni.dev/) para releases automáticos. Veja o [guia completo de contribuição](https://fiscalbr-docs.vercel.app/docs/contributing).
+Usamos [conventional commits](https://www.conventionalcommits.org/) e [release-plz](https://release-plz.ieni.dev/) para releases automáticos. Veja o [guia completo de contribuição](https://fiscal-rs-docs.vercel.app/docs/contributing).
 
 ## Agradecimentos
 
@@ -228,6 +274,6 @@ Um agradecimento enorme a [**@robmachado**](https://github.com/robmachado) — c
 - [Rust-Nfe-API](https://github.com/leonardo-matheus/Rust-Nfe-API) — Parser/serializer NF-e em Rust
 - [Fiscalidade](https://github.com/risoflora/fiscalidade) — Transmissão SEFAZ em Rust
 
-## Licença
+## License
 
-MIT
+MIT No Attribution (MIT-0) — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).

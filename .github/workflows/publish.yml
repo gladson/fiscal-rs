@@ -24,7 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-${{ github.ref }}
+  # Uma release por vez: a versão seguinte depende do que a anterior publicou.
+  group: publish-${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true) && 'release' || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -66,10 +67,12 @@ jobs:
         with:
           fetch-depth: 0
           ref: '${{ github.event.pull_request.merge_commit_sha }}'
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: '1.96.0' }
       - name: Reserve version and update only release metadata
         id: prepare
         run: |
-          ./scripts/prepare-version-commit.sh . '${{ github.event.pull_request.merge_commit_sha }}' /tmp/fiscalbr-version-state.json
+          ./scripts/prepare-version-commit.sh . '${{ github.event.pull_request.merge_commit_sha }}'
           version=$(jq -r .version release-versions.json)
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Commit versioned release metadata without overwriting deploy
@@ -81,7 +84,7 @@ jobs:
           test "$remote_sha" = "$MERGE_SHA"
           git config user.name 'Gladson Brito'
           git config user.email 'gbrito@paytech.com.br'
-          git add Cargo.toml Cargo.lock crates/*/Cargo.toml crates/fiscal-napi/package.json release-versions.json
+          git add Cargo.toml Cargo.lock crates/*/Cargo.toml crates/fiscal-napi/package.json crates/fiscal-napi/npm/*/package.json release-versions.json
           git diff --cached --exit-code && { echo 'no version change'; exit 1; } || :
           git commit -m "chore: version release ${{ steps.prepare.outputs.version }}"
           git push origin "HEAD:deploy"
@@ -93,27 +96,36 @@ jobs:
     needs: version-commit
     if: ${{ needs.version-commit.result == 'success' }}
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.version-commit.outputs.release_sha }}
 
   retry-guard:
     needs: preflight
     if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
-    permissions: { contents: read, pull-requests: read }
+    permissions: { contents: read, pull-requests: read, actions: read }
+    outputs:
+      release_sha: ${{ steps.identity.outputs.release_sha }}
+      release_version: ${{ steps.identity.outputs.release_version }}
+    env:
+      APPROVED_SHA: '${{ inputs.approved_sha }}'
+      RUN_ID: '${{ inputs.manifest_run_id }}'
     steps:
+      # Scripts do próprio workflow disparado; a identidade da release vem do manifesto.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: '${{ inputs.approved_sha }}'
-      - name: Validate original merged PR and immutable retry identity
+        with: { fetch-depth: 0 }
+      - name: Validate original merged PR and publication run
         env:
           GH_TOKEN: '${{ github.token }}'
-          APPROVED_SHA: '${{ inputs.approved_sha }}'
-          RUN_ID: '${{ inputs.manifest_run_id }}'
-          GITHUB_REPOSITORY: '${{ github.repository }}'
         run: |
-          payload=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/pulls" -f state=closed -f base=deploy -f head="${GITHUB_REPOSITORY%%/*}:master")
-          RETRY_PR_JSON=$(printf '%s' "$payload" | jq -c --arg sha "$APPROVED_SHA" 'map(select(.merge_commit_sha == $sha))[0]')
-          test "$RETRY_PR_JSON" != null
-          RETRY_PR_JSON="$RETRY_PR_JSON" ./scripts/validate-retry.sh "$APPROVED_SHA" "$RUN_ID"
+          # A listagem não traz o campo merged; só o detalhe do PR.
+          number=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/pulls" -f state=closed -f base=deploy -f head="${GITHUB_REPOSITORY%%/*}:master" -f per_page=100 \
+            | jq -r --arg sha "$APPROVED_SHA" 'map(select(.merge_commit_sha == $sha))[0].number // empty')
+          test -n "$number" || { echo 'no master-to-deploy PR has this merge SHA' >&2; exit 1; }
+          RETRY_PR_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/$number")
+          RETRY_RUN_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$RUN_ID")
+          export RETRY_PR_JSON RETRY_RUN_JSON
+          ./scripts/validate-retry.sh "$APPROVED_SHA" "$RUN_ID"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-manifest-${{ inputs.approved_sha }}
@@ -127,10 +139,13 @@ jobs:
           github-token: ${{ github.token }}
           path: retry-artifacts
       - name: Verify original canonical identity without rebuilding
+        id: identity
         run: |
-          test "$(jq -r .approvedMergeSHA retry-artifacts/release-manifest.json)" = '${{ inputs.approved_sha }}'
-          test "$(jq -r .releaseSHA retry-artifacts/release-manifest.json)" != null
-          test "$(jq -r .release_sha retry-artifacts/publication-plan.json)" != null
+          release_sha=$(./scripts/verify-retry-identity.sh retry-artifacts/release-manifest.json retry-artifacts/publication-plan.json "$APPROVED_SHA")
+          test "$(git rev-parse "$release_sha^")" = "$APPROVED_SHA"
+          git merge-base --is-ancestor "$release_sha" origin/deploy
+          printf 'release_sha=%s\n' "$release_sha" >> "$GITHUB_OUTPUT"
+          printf 'release_version=%s\n' "$(jq -r .version retry-artifacts/release-manifest.json)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: [preflight, reusable-ci, version-commit, release-ci]
@@ -156,7 +171,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          package-manager-cache: false
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - run: npm cache clean --force
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -192,7 +206,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          package-manager-cache: false
       - run: npm cache clean --force
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -212,7 +225,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
-          retention-days: 1
+          retention-days: 14
           if-no-files-found: error
           path: crates/fiscal-napi/artifacts/tarballs/*.tgz
 
@@ -230,7 +243,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
-          retention-days: 1
+          retention-days: 14
           if-no-files-found: error
           path: crate-artifacts
 
@@ -261,13 +274,13 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
-          retention-days: 1
+          retention-days: 14
           if-no-files-found: error
           path: artifacts/release-manifest.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: publication-plan-${{ github.event.pull_request.merge_commit_sha }}
-          retention-days: 1
+          retention-days: 14
           if-no-files-found: error
           path: artifacts/publication-plan.json
 
@@ -316,7 +329,8 @@ jobs:
         with:
           node-version: '${{ env.NODE_VERSION }}'
           registry-url: https://registry.npmjs.org
-          package-manager-cache: false
+      # O setup-node v4 grava always-auth, que o npm 11 não reconhece mais.
+      - run: sed -i '/^always-auth=/d' "$NPM_CONFIG_USERCONFIG"
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -336,14 +350,9 @@ jobs:
           ./../../scripts/verify-npm-tarballs.sh artifacts 4
           ./../../scripts/verify-release-inputs.sh ../../release-manifest/release-manifest.json artifacts ../../crate-artifacts '${{ github.event.pull_request.merge_commit_sha }}' '${{ needs.version-commit.outputs.release_sha }}'
       - name: Publish three platform tarballs serially
-        working-directory: crates/fiscal-napi
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
-        run: |
-          for tarball in ./artifacts/*.tgz; do
-            test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr' && continue
-            npm publish "$tarball" --access public --provenance
-          done
+        run: ./scripts/publish-npm-tarballs.sh crates/fiscal-napi/artifacts platforms
 
   publish-root:
     needs: [publish-platforms, version-commit]
@@ -358,7 +367,8 @@ jobs:
         with:
           node-version: '${{ env.NODE_VERSION }}'
           registry-url: https://registry.npmjs.org
-          package-manager-cache: false
+      # O setup-node v4 grava always-auth, que o npm 11 não reconhece mais.
+      - run: sed -i '/^always-auth=/d' "$NPM_CONFIG_USERCONFIG"
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -373,156 +383,144 @@ jobs:
           name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
           path: crate-artifacts
       - name: Restore and publish root package last
-        working-directory: crates/fiscal-napi
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
-        run: |
-          for tarball in ./artifacts/*.tgz; do
-            if test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr'; then
-              npm publish "$tarball" --access public --provenance
-            fi
-          done
-
-  record-integrity:
-    needs: [publish-root, publish-crates, version-commit]
-    if: ${{ needs.publish-root.result == 'success' && needs.publish-crates.result == 'success' }}
-    runs-on: ubuntu-24.04
-    permissions: { contents: read }
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with: { ref: '${{ needs.version-commit.outputs.release_sha }}' }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
-          path: crate-artifacts
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha }}
-          path: npm-artifacts
-      - name: Record actual registry responses for this release SHA
-        env:
-          APPROVED_MERGE_SHA: '${{ github.event.pull_request.merge_commit_sha }}'
-          ARTIFACT_RUN_ID: '${{ github.run_id }}'
-        run: |
-          version=$(jq -r .version release-versions.json)
-          ./scripts/record-remote-integrity.sh "$version" '${{ needs.version-commit.outputs.release_sha }}' remote-integrity.json crate-artifacts npm-artifacts
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: remote-integrity-${{ github.event.pull_request.merge_commit_sha }}
-          retention-days: 1
-          path: remote-integrity.json
+        run: ./scripts/publish-npm-tarballs.sh crates/fiscal-napi/artifacts root
 
   retry-publish:
     needs: retry-guard
     if: ${{ github.event_name == 'workflow_dispatch' && needs.retry-guard.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions: { contents: read, actions: read, id-token: write }
+    env:
+      APPROVED_SHA: '${{ inputs.approved_sha }}'
+      RELEASE_SHA: '${{ needs.retry-guard.outputs.release_sha }}'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with: { ref: '${{ inputs.approved_sha }}' }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          registry-url: https://registry.npmjs.org
+      # O setup-node v4 grava always-auth, que o npm 11 não reconhece mais.
+      - run: sed -i '/^always-auth=/d' "$NPM_CONFIG_USERCONFIG"
+      - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-tarballs-${{ inputs.approved_sha }}
           run-id: ${{ inputs.manifest_run_id }}
           github-token: ${{ github.token }}
-          path: retry-tarballs
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: remote-integrity-${{ inputs.approved_sha }}
-          run-id: ${{ inputs.manifest_run_id }}
-          github-token: ${{ github.token }}
-          path: retry-integrity
+          path: npm-artifacts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-crates-${{ inputs.approved_sha }}
           run-id: ${{ inputs.manifest_run_id }}
           github-token: ${{ github.token }}
-          path: retry-crates
+          path: crate-artifacts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-manifest-${{ inputs.approved_sha }}
           run-id: ${{ inputs.manifest_run_id }}
           github-token: ${{ github.token }}
-          path: retry-artifacts
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+          path: release-manifest
+      - name: Verify original artifacts against the canonical manifest
+        run: ./scripts/verify-release-inputs.sh release-manifest/release-manifest.json npm-artifacts crate-artifacts "$APPROVED_SHA" "$RELEASE_SHA"
+      # Reexpostos neste run para record-integrity, que é o mesmo nos dois caminhos.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: publication-plan-${{ inputs.approved_sha }}
-          run-id: ${{ inputs.manifest_run_id }}
-          github-token: ${{ github.token }}
-          path: retry-artifacts
-      - name: Require original remote integrity record before retry
+          name: release-tarballs-${{ inputs.approved_sha }}
+          retention-days: 14
+          if-no-files-found: error
+          path: npm-artifacts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-crates-${{ inputs.approved_sha }}
+          retention-days: 14
+          if-no-files-found: error
+          path: crate-artifacts
+      - name: Publish the original crate archives still missing
+        env:
+          CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}'
+          CRATE_PUBLISH_ENDPOINT: "${{ vars.CRATE_PUBLISH_ENDPOINT || 'https://crates.io' }}"
+          CRATE_INDEX_ENDPOINT: "${{ vars.CRATE_INDEX_ENDPOINT || 'https://index.crates.io' }}"
+        run: ./scripts/publish-crate-archives.sh crate-artifacts crate-artifacts/metadata
+      - name: Publish the original npm tarballs still missing
+        env:
+          NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
         run: |
-          test -s retry-integrity/remote-integrity.json || { echo 'original remote integrity record missing; refusing retry' >&2; exit 1; }
-          test -s retry-artifacts/publication-plan.json || { echo 'original publication plan missing; refusing retry' >&2; exit 1; }
-          ./scripts/verify-retry-identity.sh retry-artifacts/release-manifest.json retry-artifacts/publication-plan.json retry-integrity/remote-integrity.json '${{ inputs.approved_sha }}' '${{ inputs.manifest_run_id }}'
-          ./scripts/check-publication-plan.sh retry-artifacts/publication-plan.json
-          test "$(find retry-crates -name '*.crate' | wc -l | tr -d ' ')" = 9
-          ./scripts/verify-npm-tarballs.sh retry-tarballs 4
-          mkdir -p verify-files/npm verify-files/crate
-          cp retry-tarballs/*.tgz verify-files/npm/
-          cp retry-crates/*.crate verify-files/crate/
-          release_sha=$(jq -r .releaseSHA retry-artifacts/release-manifest.json)
-          ./scripts/verify-canonical-manifest.sh retry-artifacts/release-manifest.json verify-files '${{ inputs.approved_sha }}' "$release_sha"
-          jq -r '.npm[] | [.name,.version,.integrity] | @tsv' retry-integrity/remote-integrity.json > /tmp/npm-integrity.tsv
-          jq -r '.crates[] | [.name,.version,.integrity] | @tsv' retry-integrity/remote-integrity.json > /tmp/crate-integrity.tsv
-          REMOTE_NPM_JSON=$(jq -c 'reduce .npm[] as $p ({}; .[($p.name+"@"+$p.version)]=$p.integrity)' retry-integrity/remote-integrity.json) \
-          REMOTE_CRATES_JSON=$(jq -c 'reduce .crates[] as $p ({}; .[($p.name+"@"+$p.version)]=$p.integrity)' retry-integrity/remote-integrity.json) \
-          ./scripts/verify-remote-publications.sh /tmp/npm-integrity.tsv /tmp/crate-integrity.tsv
-      - name: Publish only original tarballs
-        env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' }
-        run: for tarball in retry-tarballs/*.tgz; do npm publish "$tarball" --access public --provenance; done
-      - name: Publish only original crate archives
-        env: { CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}' }
-        run: for crate in retry-crates/*.crate; do cargo publish --token "$CARGO_REGISTRY_TOKEN" "$crate"; done
+          ./scripts/publish-npm-tarballs.sh npm-artifacts platforms
+          ./scripts/publish-npm-tarballs.sh npm-artifacts root
 
-  verify-release:
-    needs: [publish-root, retry-publish, record-integrity, version-commit]
-    if: ${{ always() && ((needs.record-integrity.result == 'success' && needs.publish-root.result == 'success' && github.event_name == 'pull_request') || (needs.retry-publish.result == 'success' && github.event_name == 'workflow_dispatch')) }}
+  # Os jobs abaixo têm um ancestral pulado em cada caminho (retry-publish no PR,
+  # version-commit no retry). Sem uma função de status no if, o success()
+  # implícito considera toda a cadeia de needs e os pularia também.
+  record-integrity:
+    needs: [version-commit, publish-crates, publish-root, retry-guard, retry-publish]
+    if: ${{ !cancelled() && ((needs.publish-root.result == 'success' && needs.publish-crates.result == 'success') || needs.retry-publish.result == 'success') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: '${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}'
+        with: { ref: '${{ needs.version-commit.outputs.release_sha || github.sha }}' }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        if: ${{ github.event_name == 'pull_request' }}
         with:
-          name: remote-integrity-${{ github.event.pull_request.merge_commit_sha }}
-          path: remote-integrity
+          name: release-crates-${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}
+          path: crate-artifacts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        if: ${{ github.event_name == 'workflow_dispatch' }}
         with:
-          name: remote-integrity-${{ inputs.approved_sha }}
-          run-id: ${{ inputs.manifest_run_id }}
-          github-token: ${{ github.token }}
+          name: release-tarballs-${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}
+          path: npm-artifacts
+      - name: Wait for the registries and record their responses for this release SHA
+        env:
+          APPROVED_MERGE_SHA: '${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}'
+          ARTIFACT_RUN_ID: '${{ github.run_id }}'
+          RELEASE_SHA: '${{ needs.version-commit.outputs.release_sha || needs.retry-guard.outputs.release_sha }}'
+          RELEASE_VERSION: '${{ needs.version-commit.outputs.release_version || needs.retry-guard.outputs.release_version }}'
+          REGISTRY_WAIT_TIMEOUT: '1200'
+        run: ./scripts/record-remote-integrity.sh "$RELEASE_VERSION" "$RELEASE_SHA" remote-integrity.json crate-artifacts npm-artifacts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: remote-integrity-${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}
+          retention-days: 14
+          path: remote-integrity.json
+
+  verify-release:
+    needs: [record-integrity, version-commit]
+    if: ${{ !cancelled() && needs.record-integrity.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { ref: '${{ needs.version-commit.outputs.release_sha || github.sha }}' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: remote-integrity-${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}
           path: remote-integrity
       - name: Verify nine crates and four npm packages before tagging
         run: |
-          test -s release-versions.json
           test -s remote-integrity/remote-integrity.json || { echo 'remote integrity record missing; refusing tag/release' >&2; exit 1; }
           jq -r '.npm[] | [.name,.version,.integrity] | @tsv' remote-integrity/remote-integrity.json > /tmp/npm.tsv
           jq -r '.crates[] | [.name,.version,.integrity] | @tsv' remote-integrity/remote-integrity.json > /tmp/crates.tsv
           ./scripts/verify-remote-publications.sh /tmp/npm.tsv /tmp/crates.tsv
 
   tag-release:
-    needs: [verify-release, version-commit]
-    if: ${{ needs.verify-release.result == 'success' }}
+    needs: [verify-release, version-commit, retry-guard]
+    if: ${{ !cancelled() && needs.verify-release.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with: { fetch-depth: 0, ref: '${{ needs.version-commit.outputs.release_sha || inputs.approved_sha }}' }
+        with: { fetch-depth: 0, ref: '${{ needs.version-commit.outputs.release_sha || github.sha }}' }
       - name: Tag and create release only after remote verification
         env:
           GH_TOKEN: '${{ github.token }}'
+          RELEASE_SHA: '${{ needs.version-commit.outputs.release_sha || needs.retry-guard.outputs.release_sha }}'
+          RELEASE_VERSION: '${{ needs.version-commit.outputs.release_version || needs.retry-guard.outputs.release_version }}'
         run: |
-          version=$(jq -r '.version' release-versions.json)
-          tag="v$version"
           git config user.name 'Gladson Brito'
           git config user.email 'gbrito@paytech.com.br'
-          git tag -a "$tag" -m "Release $tag"
-          git push origin "$tag"
-          gh release create "$tag" --verify-tag --generate-notes
+          ./scripts/tag-release.sh "$RELEASE_VERSION" "$RELEASE_SHA"
 
   sync-version-master:
     needs: version-commit
@@ -536,10 +534,9 @@ jobs:
         env: { RELEASE_SHA: '${{ needs.version-commit.outputs.release_sha }}' }
         run: |
           git fetch origin deploy
-          git diff --name-only "origin/master...origin/deploy" | grep -Ev '^(Cargo.toml|Cargo.lock|crates/[^/]+/Cargo.toml|crates/fiscal-napi/package.json|release-versions.json)$' && { echo 'product diff cannot be synced automatically' >&2; exit 1; } || :
-          git diff --quiet origin/master -- Cargo.toml Cargo.lock crates/*/Cargo.toml crates/fiscal-napi/package.json release-versions.json || true
+          git diff --name-only "origin/master...origin/deploy" | xargs ./scripts/check-sync-diff.sh
           git config user.name 'Gladson Brito'
           git config user.email 'gbrito@paytech.com.br'
           git cherry-pick "$RELEASE_SHA"
-          git diff --name-only HEAD^ HEAD | grep -Ev '^(Cargo.toml|Cargo.lock|crates/[^/]+/Cargo.toml|crates/fiscal-napi/package.json|release-versions.json)$' && exit 1 || :
+          git diff --name-only HEAD^ HEAD | xargs ./scripts/check-sync-diff.sh
           git push origin HEAD:master

@@ -1,4 +1,4 @@
-#![doc = "Node.js native binding for fiscal-rs via napi-rs."]
+#![doc = "Node.js native binding for fiscalbr via napi-rs."]
 
 pub mod builder;
 pub mod certificate;

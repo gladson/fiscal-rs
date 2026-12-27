@@ -1,32 +1,34 @@
-# fiscal-mdfe
+# fiscalbr-mdfe
 
-Types and XML builder for the Brazilian **MDF-e** (Manifesto Eletrônico de Documentos Fiscais, model 58), layout 3.00.
+Tipos e geração de XML para o **MDF-e** (Manifesto Eletrônico de Documentos Fiscais,
+modelo 58), leiaute 3.00. Para NF-e e NFC-e, o ponto de entrada é o crate
+[`fiscalbr`](https://crates.io/crates/fiscalbr).
 
-Part of the [fiscal-rs](https://github.com/gladson/fiscal-rs) workspace.
+## Recursos
 
-## Features
+- Tipos para os blocos do MDF-e (`ide`, `emit`, `infModal`, `infDoc`, `tot`, `infAdic`)
+- Quatro modais: rodoviário (`rodo`), aéreo (`aereo`), aquaviário (`aquav`) e ferroviário (`ferrov`)
+- Chave de acesso de 44 dígitos com dígito verificador
+- Assinatura digital do XML
+- Fuso horário correto por UF
 
-- Strongly-typed structs for all MDF-e blocks (`ide`, `emit`, `infModal`, `infDoc`, `tot`, `infAdic`)
-- Four transport modals: road (`rodo`), air (`aéreo`), waterway (`aquav`), rail (`ferrov`)
-- 44-digit access key generation (cUF+AAMM+CNPJ+58+serie+nMDF+tpEmis+cMDF+cDV) with mod-11 check digit, reusing `fiscal-core`
-- XML signing via `fiscal-crypto`
-- Correct UTC-offset conversion per UF (AC -05:00 / AM,RO,RR,MT,MS -04:00 / others -03:00)
-- `serde` + optional `ts-rs` TypeScript bindings
+## Uso
 
-## Usage
+O nome usado no código é `fiscal_mdfe`. Com um `MdfeBuildData` preenchido:
 
-```rust
-use fiscal_mdfe::{MdfeBuildData, build_mdfe_xml, sign_mdfe_xml};
+```rust,ignore
+use fiscal_mdfe::{build_mdfe_xml, sign_mdfe_xml};
 
-let data: MdfeBuildData = /* ... */;
-let unsigned_xml = build_mdfe_xml(&data)?;
-let signed_xml   = sign_mdfe_xml(&unsigned_xml, &private_key, &certificate)?;
+let xml = build_mdfe_xml(&data)?;
+let assinado = sign_mdfe_xml(&xml, &private_key, &certificate)?;
 ```
 
-## Limitations
+## Limitações
 
-- **v0.1:** emitter (`emit`) accepts CNPJ only; CPF issuer (individual transporter) is planned for a future release.
+- O emitente (`emit`) aceita apenas CNPJ; emitente com CPF ainda não é suportado.
+
+Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 
 ## License
 
-MIT - see [LICENSE](../../LICENSE).
+MIT No Attribution (MIT-0) — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).

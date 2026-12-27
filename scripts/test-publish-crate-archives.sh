@@ -34,7 +34,7 @@ publish | grep -c '^already published' | grep -qx 9
 test "$(wc -l < "$digest_file" | tr -d ' ')" = 9
 
 # Versão já publicada com outro conteúdo impede qualquer upload.
-printf '{"fiscalbr":{"vers":"0.1.0","cksum":"different"}}' > "$root/seed.json"
+printf '{"fiscalbr":[{"vers":"0.1.0","cksum":"different"}]}' > "$root/seed.json"
 export SEED_INDEX="$root/seed.json"; start_server divergent; unset SEED_INDEX
 if publish; then exit 1; fi
 test ! -s "$digest_file"

@@ -4,9 +4,10 @@ version = "0.7.1"
 edition = "2024"
 rust-version = "1.85"
 description = "SEFAZ URLs, request builders, response parsers, and async client for Brazilian fiscal documents"
-license = "MIT"
+license = "MIT-0"
+readme = "README.md"
 repository = "https://github.com/gladson/fiscal-rs"
-include = ["Cargo.toml", "CHANGELOG.md", "src/**"]
+include = ["Cargo.toml", "CHANGELOG.md", "README.md", "LICENSE", "LICENSE-ORIGINAL", "src/**"]
 keywords = ["nfe", "sefaz", "soap", "brazil", "fiscal"]
 categories = ["web-programming"]
 

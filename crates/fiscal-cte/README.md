@@ -1,6 +1,7 @@
-# fiscal-cte
+# fiscalbr-cte
 
-Tipos e builder XML para documentos de transporte do ecossistema fiscal-rs:
+Tipos e geração de XML para os documentos fiscais de transporte. Para NF-e e NFC-e,
+o ponto de entrada é o crate [`fiscalbr`](https://crates.io/crates/fiscalbr).
 
 | Documento | Modelo | Status |
 |-----------|--------|--------|
@@ -9,13 +10,19 @@ Tipos e builder XML para documentos de transporte do ecossistema fiscal-rs:
 | GTV-e | 64 | Implementado |
 | BP-e | 63 | Implementado |
 
-Para a **NFS-e Nacional (DPS 1.01)** use o crate [`fiscal-nfse`](../fiscal-nfse).
-
 ## Uso
 
-```rust
-use fiscal_cte::{build_cte_xml, types::*};
+O nome usado no código é `fiscal_cte`. Com um `CteBuildData` preenchido:
+
+```rust,ignore
+use fiscal_cte::{build_cte_xml, sign_cte_xml};
 
 let xml = build_cte_xml(&data)?;
-// assinar com fiscal_crypto::sign_cte_xml e transmitir via fiscal_sefaz
+let assinado = sign_cte_xml(&xml, &private_key, &certificate)?;
 ```
+
+Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
+
+## License
+
+MIT No Attribution (MIT-0) — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
