@@ -114,10 +114,11 @@ console.log(`Chave: ${accessKey}`); // 44 dígitos
 console.log(xml);
 ```
 
-Binários pré-compilados são publicados para Linux (x64, arm64), macOS
-(x64, arm64) e Windows (x64, arm64). Os alvos Windows arm64, macOS x64 e
-Linux arm64 são cross-compilados; os binários nativos são gerados no CI mas
-ainda não têm smoke test de runtime automatizado por plataforma.
+Os pacotes npm iniciais incluem binários pré-compilados para Linux x64 GNU,
+Linux arm64 GNU e Windows x64 MSVC. O CI executa smoke tests de runtime do
+binding Node e monta quatro tarballs completos (a fachada e os três pacotes
+opcionais); isso cobre os artefatos npm, enquanto o suporte Rust permanece
+mais amplo e não é reduzido por essa matriz inicial.
 
 ## Migração para fiscalbr
 

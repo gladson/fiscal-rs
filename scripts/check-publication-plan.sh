@@ -6,7 +6,7 @@ command -v jq >/dev/null 2>&1 || exit 1
 test -s "$plan" || { echo 'publication plan expired' >&2; exit 1; }
 test -z "${REMOTE_NETWORK_ERROR-}" || { echo 'registry network error; retry later' >&2; exit 75; }
 test "$(jq -r .status "$plan")" = prepublish || { echo 'invalid publication plan state' >&2; exit 1; }
-test "$(jq '.tarballs|length' "$plan")" = 7 || { echo 'incomplete publication plan' >&2; exit 1; }
+test "$(jq '.tarballs|length' "$plan")" = 4 || { echo 'incomplete publication plan' >&2; exit 1; }
 test "$(jq '.crates|length' "$plan")" = 9 || { echo 'incomplete crate plan' >&2; exit 1; }
 absent=0; equal=0
 for row in $(jq -c '.tarballs[]' "$plan"); do

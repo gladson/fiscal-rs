@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 dir=${1:?tarball directory required}
-expected=${2:-7}
+expected=${2:-4}
 count=$(find "$dir" -maxdepth 1 -type f -name '*.tgz' | wc -l | tr -d ' ')
 [ "$count" = "$expected" ] || { echo "expected $expected npm tarballs, found $count" >&2; exit 1; }
 for tarball in "$dir"/*.tgz; do
