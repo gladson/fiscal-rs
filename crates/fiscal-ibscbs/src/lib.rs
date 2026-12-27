@@ -9,16 +9,19 @@
 //!
 //! - [`vigencia`]: que alíquota vale em cada data, com a fonte oficial.
 //! - [`calculo`]: alíquota efetiva, diferimento, valor do tributo e totais.
+//! - [`classificacao`]: tabelas oficiais de CST, cClassTrib e cCredPres.
 //!
 //! A base de cálculo é informada por quem chama. Cada documento tem a sua
 //! fórmula, e ela ainda não está aqui.
 
 pub mod calculo;
+pub mod classificacao;
 /// Erros do crate.
 pub mod erro;
 pub mod vigencia;
 
 pub use calculo::{Item, ItemCalculado, Parametros, Totais, TributoCalculado, totalizar};
+pub use classificacao::{classificar, credito_presumido};
 pub use erro::{Erro, Result, Tributo};
 pub use vigencia::{Aliquotas, Vigencia, vigencia_em};
 

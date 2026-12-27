@@ -13,7 +13,7 @@ acessa a rede, não gera XML e não usa ponto flutuante.
 | Alíquotas por data, de 2026 a 2028 | Implementado; a CBS de 2028 ainda não foi publicada |
 | Alíquota efetiva, com redução e redutor de compras governamentais | Implementado |
 | Diferimento, valor do tributo e totais | Implementado |
-| Tabelas de CST, cClassTrib e cCredPres | Não implementado |
+| Tabelas de CST, cClassTrib e cCredPres | Implementado; as exceções por finalidade, regime e compra governamental, não |
 | Base de cálculo de cada documento | Não implementado; quem chama informa a base |
 | Redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
 
@@ -48,6 +48,40 @@ assert_eq!(totais.v_cbs, Cents(20_800));
 - Até 28/02/2027, `aliquota_aceita` também aceita as alíquotas de 2026.
 - Quando falta a alíquota de uma data, o cálculo é recusado com um erro.
 - Os combustíveis dos arts. 172 a 180 da LC 214/2025 ficam fora da tabela.
+
+## Tabelas oficiais
+
+`classificar` procura o cClassTrib e confere o CST e a vigência. O resultado traz as reduções,
+os documentos que aceitam o código e os grupos exigidos ou vedados:
+
+```rust
+use fiscal_core::{FiscalDate, newtypes::Rate4};
+use fiscal_ibscbs::classificacao::{Documento, Grupo, Regra, classificar};
+
+let data = FiscalDate::new(2027, 3, 1).unwrap();
+let classe = classificar("200", "200025", data)?;
+assert!(classe.aceita(Documento::Nfse) && !classe.aceita(Documento::Nfce));
+assert_eq!(classe.reducao_cbs, Rate4(1_000_000)); // 100%
+assert_eq!(classe.regra(Grupo::Reducao), Regra::Exige);
+assert_eq!(classe.conferir_grupos(&[Grupo::IbsCbs]), [(Grupo::Reducao, Regra::Exige)]);
+# Ok::<(), fiscal_ibscbs::Erro>(())
+```
+
+| Tabela | Versão | Publicação | Códigos |
+|---|---|---|---|
+| [CST e cClassTrib](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=twJ9haV4jgE=) | IT 2025.002 v1.80 | 23/12/2026 | 18 e 182 |
+| [cCredPres](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=2fJ9V18v0U8=) | IT 2025.002 v1.70 | 01/10/2026 | 13 |
+
+A de cCredPres não mudou nas versões seguintes do informe. As planilhas originais ficam em
+`dados/`, e o SHA-256 de cada uma é conferido na geração.
+
+Para atualizar, troque a planilha, ajuste a entrada em `FONTES` e rode:
+
+```bash
+python3 crates/fiscal-ibscbs/dados/gerar.py
+```
+
+Uma coluna nova, ausente ou com valor desconhecido interrompe a geração.
 
 ## Pontos sem confirmação oficial
 
