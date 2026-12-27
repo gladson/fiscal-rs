@@ -1,9 +1,9 @@
 {
-  "merge_sha": "9034c70d7f75027b941837c3fb2964ac6a3b1f52",
-  "version": "0.8.1",
+  "merge_sha": "41647e58627a49a53318b5242f3d7e4d52001c00",
+  "version": "0.8.2",
   "record": {
-    "version": "0.8.1",
-    "merge_sha": "9034c70d7f75027b941837c3fb2964ac6a3b1f52",
+    "version": "0.8.2",
+    "merge_sha": "41647e58627a49a53318b5242f3d7e4d52001c00",
     "status": "reserved"
   }
 }
