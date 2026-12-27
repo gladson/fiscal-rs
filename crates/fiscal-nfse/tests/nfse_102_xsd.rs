@@ -73,6 +73,51 @@ fn dps_102_serializes_order_and_validates() {
 }
 
 #[test]
+fn ibscbs_without_detail_omits_gibscbs_and_keeps_required_outer_group() {
+    let xml = build_dps_xml(&sample()).unwrap();
+    fiscal_xsd::schemas::dps_102()
+        .validate(&xml)
+        .unwrap_or_else(|e| panic!("{}\n{}", xml, e.join("\n")));
+    assert!(xml.contains("<IBSCBS>"));
+    assert_eq!(xml.matches("<gIBSCBS>").count(), 0);
+    assert!(xml.contains("<CST>000</CST><cClassTrib>000001</cClassTrib>"));
+}
+
+#[test]
+fn ibscbs_detail_emits_one_gibscbs_and_validates_complete_document() {
+    let mut data = sample();
+    data.ibscbs.as_mut().unwrap().g_ibscbs = Some(IbscbsSituacao {
+        c_cred_pres: Some("01".into()),
+        cst_reg: Some("000".into()),
+        c_class_trib_reg: Some("000001".into()),
+        p_dif_uf: None,
+        p_dif_mun: None,
+        p_dif_cbs: None,
+    });
+    let xml = build_dps_xml(&data).unwrap();
+    fiscal_xsd::schemas::dps_102()
+        .validate(&xml)
+        .unwrap_or_else(|e| panic!("{}\n{}", xml, e.join("\n")));
+    assert_eq!(xml.matches("<gIBSCBS>").count(), 1);
+}
+
+#[test]
+fn ibscbs_sem_tributacao_mantem_apenas_cst_e_classificacao() {
+    for cst in ["400", "410", "820"] {
+        let mut data = sample();
+        let ibscbs = data.ibscbs.as_mut().unwrap();
+        ibscbs.cst = cst.into();
+        ibscbs.g_ibscbs = None;
+        let xml = build_dps_xml(&data).unwrap();
+        fiscal_xsd::schemas::dps_102()
+            .validate(&xml)
+            .unwrap_or_else(|e| panic!("CST {cst}: {}\n{}", xml, e.join("\n")));
+        assert_eq!(xml.matches("<gIBSCBS>").count(), 0, "CST {cst}");
+        assert!(xml.contains(&format!("<CST>{cst}</CST>")));
+    }
+}
+
+#[test]
 fn dps_102_rejects_invalid_enum() {
     let mut data = sample();
     data.ind_dest = "9".into();

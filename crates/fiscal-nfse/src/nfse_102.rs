@@ -838,18 +838,14 @@ fn build_ibscbs(v: &Ibscbs) -> String {
     if let Some(x) = &v.c_ind_op {
         ib.push(text("cIndOp", x));
     }
+    let mut trib = vec![text("CST", &v.cst), text("cClassTrib", &v.c_class_trib)];
+    if v.g_ibscbs.is_some() {
+        trib.push(tag("gIBSCBS", &[], TagContent::Children(g)));
+    }
     ib.push(tag(
         "valores",
         &[],
-        TagContent::Children(vec![tag(
-            "trib",
-            &[],
-            TagContent::Children(vec![
-                text("CST", &v.cst),
-                text("cClassTrib", &v.c_class_trib),
-                tag("gIBSCBS", &[], TagContent::Children(g)),
-            ]),
-        )]),
+        TagContent::Children(vec![tag("trib", &[], TagContent::Children(trib))]),
     ));
     tag("IBSCBS", &[], TagContent::Children(ib))
 }
