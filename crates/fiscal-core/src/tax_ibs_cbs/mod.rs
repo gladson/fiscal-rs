@@ -219,7 +219,7 @@ fn validate_code(path: &str, value: &str, len: usize) -> Result<(), crate::Fisca
     Ok(())
 }
 
-fn validate_decimal(
+pub(crate) fn validate_decimal(
     path: &str,
     value: &str,
     max_integer: usize,

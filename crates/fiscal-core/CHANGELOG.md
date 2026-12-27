@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `CalculationMethod::RtcByDate`: opção em que `vItem` e `vNFTot` só somam IBS, CBS e IS a
+  partir de 01/03/2027, e os dois sempre batem entre si. O padrão não mudou.
+- `try_build_total`, que recusa valores fora do leiaute.
+
+### Fixed
+
+- Os totais da nota não passam mais por ponto flutuante.
+- `vIBS`, `vCBS` ou `vIS` do total fora do leiaute agora é um erro. Antes contava como zero,
+  sem aviso, no `vNFTot`.
+
 ## [0.7.2](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.7.1...fiscal-core-v0.7.2) - 2026-07-04
 
 ### Fixed
