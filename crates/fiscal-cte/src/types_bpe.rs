@@ -44,7 +44,7 @@ pub struct IdeBpe {
     pub n_bp: u32,
     /// `modal` — `1` Rodoviário, `2` Aquaviário, `3` Ferroviário.
     pub modal: String,
-    pub dh_emi: chrono::DateTime<chrono::FixedOffset>,
+    pub dh_emi: fiscal_core::FiscalDateTime,
     pub tp_emis: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ver_proc: Option<String>,

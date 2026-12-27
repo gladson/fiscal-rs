@@ -1,12 +1,36 @@
 #!/bin/sh
 set -eu
 
-target='specs/rtc-nfe-nfce/'
+targets='specs/rtc-nfe-nfce/ .claude/'
+
+is_target_path() {
+  path=$1
+  for target in $targets; do
+    case "$path" in
+      "$target"*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+changed_internal_path() {
+  status=$1
+  old_path=$2
+  new_path=${3-}
+  case "$status" in
+    A|M|T|C*) is_target_path "$old_path" || is_target_path "$new_path" ;;
+    R*) is_target_path "$old_path" || is_target_path "$new_path" ;;
+    *) return 1 ;;
+  esac
+}
 
 if [ "${1-}" = "--staged" ]; then
-  if git diff --cached --name-status | awk -F '\t' -v p="$target" '$1 ~ /^(A|M|C|R)/ && ($2 == p || $3 == p || index($2,p)==1 || index($3,p)==1) {found=1} END{exit found ? 0 : 1}'; then
-    exit 1
-  fi
+  while read -r status old_path new_path; do
+    [ -n "$status" ] || continue
+    changed_internal_path "$status" "$old_path" "$new_path" && exit 1
+  done <<EOF
+$(git diff --cached --name-status)
+EOF
   exit 0
 else
   old=${1:?old commit required}
@@ -23,7 +47,21 @@ else
     commits=$(git rev-list "$old..$new")
   fi
   for commit in $commits; do
-    [ -z "$(git ls-tree -r --name-only "$commit" -- "$target")" ] || exit 1
+    # The three prohibited specs remain a strict tree invariant at every
+    # reachable commit in the checked range.
+    [ -z "$(git ls-tree -r --name-only "$commit" -- specs/rtc-nfe-nfce/)" ] || exit 1
+    parent=$(git rev-parse "$commit^" 2>/dev/null || true)
+    if [ -n "$parent" ]; then
+      changes=$(git diff-tree --no-commit-id --name-status -r "$parent" "$commit")
+    else
+      changes=$(git diff-tree --root --no-commit-id --name-status -r "$commit")
+    fi
+    while read -r status old_path new_path; do
+      [ -n "$status" ] || continue
+      changed_internal_path "$status" "$old_path" "$new_path" && exit 1
+    done <<EOF
+$changes
+EOF
   done
 fi
 exit 0

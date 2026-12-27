@@ -80,9 +80,9 @@ impl Contingency {
         self.reason = Some(trimmed.to_string());
         self.timestamp = now;
         self.activated_at = Some(
-            chrono::DateTime::from_timestamp(now as i64, 0)
-                .unwrap_or_default()
-                .to_rfc3339(),
+            jiff::Timestamp::from_second(now as i64)
+                .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+                .to_string(),
         );
         Ok(())
     }
@@ -141,9 +141,9 @@ impl Contingency {
             },
             activated_at: if timestamp > 0 {
                 Some(
-                    chrono::DateTime::from_timestamp(timestamp as i64, 0)
-                        .unwrap_or_default()
-                        .to_rfc3339(),
+                    jiff::Timestamp::from_second(timestamp as i64)
+                        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+                        .to_string(),
                 )
             } else {
                 None

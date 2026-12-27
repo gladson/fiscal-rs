@@ -19,7 +19,7 @@ use crate::{NFSE_NAMESPACE, NFSE_VERSION};
 /// Build a complete unsigned `<DPS>` XML document from [`DpsBuildData`].
 pub fn build_dps_xml(data: &DpsBuildData) -> String {
     let id = build_dps_id(&data.ide, &data.prest.doc);
-    let dh_emi = format!("{}", data.ide.dh_emi.format("%Y-%m-%dT%H:%M:%S%:z"));
+    let dh_emi = data.ide.dh_emi.format_seconds();
     let n_dps = data.ide.n_dps.to_string();
 
     let mut c = vec![

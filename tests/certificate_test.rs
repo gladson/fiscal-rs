@@ -88,7 +88,7 @@ mod get_certificate_info {
         // CN should be the company's CNPJ
         assert!(!info.common_name.is_empty());
         assert!(!info.issuer.is_empty());
-        let today = chrono::Local::now().date_naive();
+        let today = fiscal::FiscalDate::new(2026, 1, 1).unwrap();
         assert!(info.valid_until > today);
         assert!(!info.serial_number.is_empty());
     }

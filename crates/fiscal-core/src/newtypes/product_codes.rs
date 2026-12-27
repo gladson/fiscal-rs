@@ -146,13 +146,13 @@ impl Cfop {
     /// `true` if this is an *entrada* (incoming) operation (first digit 1, 2, or 3).
     #[inline]
     pub fn is_entrada(&self) -> bool {
-        matches!(self.0.as_bytes()[0], b'1' | b'2' | b'3')
+        matches!(self.0.as_bytes()[0], b'1'..=b'3')
     }
 
     /// `true` if this is a *saida* (outgoing) operation (first digit 5, 6, or 7).
     #[inline]
     pub fn is_saida(&self) -> bool {
-        matches!(self.0.as_bytes()[0], b'5' | b'6' | b'7')
+        matches!(self.0.as_bytes()[0], b'5'..=b'7')
     }
 }
 

@@ -7,13 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.7.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.7.0...fiscal-sefaz-v0.7.1) - 2026-07-06
+## [0.7.1](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.7.0...fiscal-sefaz-v0.7.1) - 2026-07-06
 
 ### Fixed
 
 - *(sefaz)* use ring as rustls crypto provider
 
-## [0.7.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.6.2...fiscal-sefaz-v0.7.0) - 2026-07-06
+## [0.7.0](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.6.2...fiscal-sefaz-v0.7.0) - 2026-07-06
 
 ### Fixed
 
@@ -28,19 +28,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - remove OpenSSL dependency for certificate handling in SefazClient
 - *(crypto)* [**breaking**] replace OpenSSL with pure-Rust crates (RustCrypto)
 
-## [0.6.2](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.6.1...fiscal-sefaz-v0.6.2) - 2026-07-04
+## [0.6.2](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.6.1...fiscal-sefaz-v0.6.2) - 2026-07-04
 
 ### Fixed
 
 - *(core)* bump fiscal-core to 0.7.3 to ship the fixed npm package
 
-## [0.6.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.6.0...fiscal-sefaz-v0.6.1) - 2026-07-04
+## [0.6.1](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.6.0...fiscal-sefaz-v0.6.1) - 2026-07-04
 
 ### Fixed
 
 - *(deps)* bump quick-xml to 0.41 and anyhow to 1.0.103 for RUSTSEC advisories
 
-## [0.6.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.5.0...fiscal-sefaz-v0.6.0) - 2026-07-04
+## [0.6.0](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.5.0...fiscal-sefaz-v0.6.0) - 2026-07-04
 
 ### Added
 
@@ -55,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Merge pull request #39 from tfiliano/feat/svc-contingency
 - *(sefaz)* cover event batch/EPEC/manifest signing + signed evento snapshot
 
-## [0.5.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.4.4...fiscal-sefaz-v0.5.0) - 2026-03-14
+## [0.5.0](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.4.4...fiscal-sefaz-v0.5.0) - 2026-03-14
 
 ### Added
 
@@ -67,7 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Merge pull request #18 from JoaoHenriqueBarbosa/feat/napi-node-binding
 
-## [0.4.4](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.4.3...fiscal-sefaz-v0.4.4) - 2026-03-13
+## [0.4.4](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.4.3...fiscal-sefaz-v0.4.4) - 2026-03-13
 
 ### Other
 
@@ -76,25 +76,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(sefaz)* split response_parsers.rs into 9 modules (1430 lines)
 - *(sefaz)* split urls.rs into 5 modules (1801 lines)
 
-## [0.4.3](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.4.2...fiscal-sefaz-v0.4.3) - 2026-03-13
+## [0.4.3](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.4.2...fiscal-sefaz-v0.4.3) - 2026-03-13
 
 ### Other
 
 - updated the following local packages: fiscal-core, fiscal-crypto
 
-## [0.4.2](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.4.1...fiscal-sefaz-v0.4.2) - 2026-03-13
+## [0.4.2](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.4.1...fiscal-sefaz-v0.4.2) - 2026-03-13
 
 ### Fixed
 
 - *(parity)* round 9 — 11 fixes from blind audit with real execution
 
-## [0.4.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.4.0...fiscal-sefaz-v0.4.1) - 2026-03-13
+## [0.4.1](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.4.0...fiscal-sefaz-v0.4.1) - 2026-03-13
 
 ### Other
 
 - updated the following local packages: fiscal-core, fiscal-crypto
 
-## [0.4.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.3.0...fiscal-sefaz-v0.4.0) - 2026-03-13
+## [0.4.0](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.3.0...fiscal-sefaz-v0.4.0) - 2026-03-13
 
 ### Added
 
@@ -105,7 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(fmt)* aplicar cargo fmt nos testes de cobertura
 - *(coverage)* elevar cobertura de 76.59% para 94.00% (98.20% excl. client.rs)
 
-## [0.3.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.2.0...fiscal-sefaz-v0.3.0) - 2026-03-13
+## [0.3.0](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.2.0...fiscal-sefaz-v0.3.0) - 2026-03-13
 
 ### Added
 
@@ -115,7 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - *(clippy)* corrigir collapsible_if, too_many_arguments, manual_map
 
-## [0.2.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.1.2...fiscal-sefaz-v0.2.0) - 2026-03-13
+## [0.2.0](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.1.2...fiscal-sefaz-v0.2.0) - 2026-03-13
 
 ### Added
 
@@ -128,7 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - *(parity)* comprehensive PHP alignment — URLs, totals, requests, XML builder
 
-## [0.1.2](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.1.1...fiscal-sefaz-v0.1.2) - 2026-03-12
+## [0.1.2](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.1.1...fiscal-sefaz-v0.1.2) - 2026-03-12
 
 ### Fixed
 
@@ -139,7 +139,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - *(fmt)* apply cargo fmt
 
-## [0.1.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-sefaz-v0.1.0...fiscal-sefaz-v0.1.1) - 2026-03-12
+## [0.1.1](https://github.com/gladson/fiscal-rs/compare/fiscal-sefaz-v0.1.0...fiscal-sefaz-v0.1.1) - 2026-03-12
 
 ### Other
 

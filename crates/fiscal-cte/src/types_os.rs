@@ -45,7 +45,7 @@ pub struct IdeOs {
     pub nat_op: String,
     pub serie: u32,
     pub n_ct: u32,
-    pub dh_emi: chrono::DateTime<chrono::FixedOffset>,
+    pub dh_emi: fiscal_core::FiscalDateTime,
     pub tp_imp: String,
     pub tp_emis: String,
     pub tp_amb: String,

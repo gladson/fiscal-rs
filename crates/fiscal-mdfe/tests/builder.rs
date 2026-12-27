@@ -1,7 +1,7 @@
 //! Integration tests: full road-modal MDF-e XML build + access key.
 
-use chrono::{FixedOffset, TimeZone};
 use fiscal_core::xml_builder::access_key::calculate_mod11;
+use fiscal_core::{FiscalDate, FiscalDateTime, FiscalOffset};
 use fiscal_mdfe::build_mdfe_xml;
 use fiscal_mdfe::types::*;
 
@@ -9,8 +9,15 @@ use fiscal_mdfe::types::*;
 /// driver, an ANTT block, and additional info. `numeric_code` is fixed so the
 /// access key is deterministic.
 fn sample() -> MdfeBuildData {
-    let tz = FixedOffset::west_opt(3 * 3600).unwrap();
-    let dh = tz.with_ymd_and_hms(2026, 6, 4, 9, 30, 0).unwrap();
+    let dh = FiscalDateTime::from_local(
+        FiscalDate::new(2026, 6, 4).unwrap(),
+        9,
+        30,
+        0,
+        0,
+        FiscalOffset::west(3).unwrap(),
+    )
+    .unwrap();
 
     MdfeBuildData {
         ide: Ide {

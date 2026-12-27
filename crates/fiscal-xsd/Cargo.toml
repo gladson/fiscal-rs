@@ -1,16 +1,17 @@
 [package]
-name = "fiscal-xsd"
+name = "fiscalbr-xsd"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Fast, opt-in XSD schema validation for Brazilian fiscal documents (NF-e, MDF-e, …). Compile-once per thread, validate in sub-millisecond."
 license = "MIT"
-repository = "https://github.com/JoaoHenriqueBarbosa/fiscal-rs"
+repository = "https://github.com/gladson/fiscal-rs"
+include = ["Cargo.toml", "schemas/**", "src/**"]
 keywords = ["xsd", "fiscal", "brazil", "nfe", "mdfe"]
 categories = ["encoding"]
 
 [dependencies]
-libxml = "0.3"
+libxml = "=0.3.14"
 tempfile = "3"
 
 [features]
@@ -29,3 +30,6 @@ nfse = []
 abrasf = []
 ## Embed os schemas SP (PMSP) v01 + expõe schemas::sp_lote_rps().
 saopaulo = []
+
+[lib]
+name = "fiscal_xsd"

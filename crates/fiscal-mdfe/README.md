@@ -2,7 +2,7 @@
 
 Types and XML builder for the Brazilian **MDF-e** (Manifesto Eletrônico de Documentos Fiscais, model 58), layout 3.00.
 
-Part of the [fiscal-rs](https://github.com/JoaoHenriqueBarbosa/fiscal-rs) workspace.
+Part of the [fiscal-rs](https://github.com/gladson/fiscal-rs) workspace.
 
 ## Features
 

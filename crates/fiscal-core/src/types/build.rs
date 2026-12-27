@@ -5,8 +5,8 @@ use super::{
     PurchaseData, RecipientData, ReferenceDoc, RetTribData, SchemaVersion, SefazEnvironment,
     TechResponsibleData, TransportData,
 };
+use crate::datetime::{FiscalDateTime, FiscalOffset};
 use crate::newtypes::Cents;
-use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize};
 
 /// Complete data for building an NF-e/NFC-e XML document.
@@ -31,7 +31,7 @@ pub struct InvoiceBuildData {
     pub emission_type: EmissionType,
     pub environment: SefazEnvironment,
     #[serde(default = "default_now_br")]
-    pub issued_at: DateTime<FixedOffset>,
+    pub issued_at: FiscalDateTime,
     #[serde(default = "default_operation_nature")]
     pub operation_nature: String,
     pub issuer: IssuerData,
@@ -43,7 +43,7 @@ pub struct InvoiceBuildData {
     pub change_amount: Option<Cents>,
     pub payment_card_details: Option<Vec<PaymentCardDetail>>,
     pub contingency: Option<ContingencyData>,
-    pub exit_at: Option<DateTime<FixedOffset>>,
+    pub exit_at: Option<FiscalDateTime>,
     // IDE overrides
     pub operation_type: Option<u8>,
     pub purpose_code: Option<u8>,
@@ -91,8 +91,8 @@ fn default_operation_nature() -> String {
     "VENDA".to_string()
 }
 
-fn default_now_br() -> DateTime<FixedOffset> {
-    chrono::Utc::now().with_timezone(&FixedOffset::west_opt(3 * 3600).expect("valid offset"))
+fn default_now_br() -> FiscalDateTime {
+    FiscalDateTime::now(FiscalOffset::west(3).expect("valid offset"))
 }
 
 /// Third-party entity authorised to download the NF-e XML from the SEFAZ portal (`<autXML>`).

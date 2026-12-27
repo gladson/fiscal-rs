@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.4.0...fiscal-crypto-v0.5.0) - 2026-07-06
+## [0.5.0](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.4.0...fiscal-crypto-v0.5.0) - 2026-07-06
 
 ### Fixed
 
@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Merge branch 'master' into refactor/crypto-remove-openssl
 - *(crypto)* [**breaking**] replace OpenSSL with pure-Rust crates (RustCrypto)
 
-## [0.4.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.3.1...fiscal-crypto-v0.4.0) - 2026-07-04
+## [0.4.0](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.3.1...fiscal-crypto-v0.4.0) - 2026-07-04
 
 ### Added
 
@@ -40,13 +40,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - *(crypto)* rustfmt re-exports after conflict resolution
 
-## [0.3.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.3.0...fiscal-crypto-v0.3.1) - 2026-07-04
+## [0.3.1](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.3.0...fiscal-crypto-v0.3.1) - 2026-07-04
 
 ### Other
 
 - updated the following local packages: fiscal-core
 
-## [0.3.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.2.5...fiscal-crypto-v0.3.0) - 2026-07-04
+## [0.3.0](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.2.5...fiscal-crypto-v0.3.0) - 2026-07-04
 
 ### Added
 
@@ -60,37 +60,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Merge pull request #47 from tfiliano/pr/crypto-cte
 
-## [0.2.5](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.2.4...fiscal-crypto-v0.2.5) - 2026-03-14
+## [0.2.5](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.2.4...fiscal-crypto-v0.2.5) - 2026-03-14
 
 ### Other
 
 - updated the following local packages: fiscal-core
 
-## [0.2.4](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.2.3...fiscal-crypto-v0.2.4) - 2026-03-13
+## [0.2.4](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.2.3...fiscal-crypto-v0.2.4) - 2026-03-13
 
 ### Other
 
 - *(crypto)* split certificate.rs into 5 modules (1443 lines)
 
-## [0.2.3](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.2.2...fiscal-crypto-v0.2.3) - 2026-03-13
+## [0.2.3](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.2.2...fiscal-crypto-v0.2.3) - 2026-03-13
 
 ### Other
 
 - updated the following local packages: fiscal-core
 
-## [0.2.2](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.2.1...fiscal-crypto-v0.2.2) - 2026-03-13
+## [0.2.2](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.2.1...fiscal-crypto-v0.2.2) - 2026-03-13
 
 ### Fixed
 
 - *(parity)* round 9 — 11 fixes from blind audit with real execution
 
-## [0.2.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.2.0...fiscal-crypto-v0.2.1) - 2026-03-13
+## [0.2.1](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.2.0...fiscal-crypto-v0.2.1) - 2026-03-13
 
 ### Other
 
 - updated the following local packages: fiscal-core
 
-## [0.2.0](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.1.4...fiscal-crypto-v0.2.0) - 2026-03-13
+## [0.2.0](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.1.4...fiscal-crypto-v0.2.0) - 2026-03-13
 
 ### Added
 
@@ -101,19 +101,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(fmt)* aplicar cargo fmt nos testes de cobertura
 - *(coverage)* elevar cobertura de 76.59% para 94.00% (98.20% excl. client.rs)
 
-## [0.1.4](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.1.3...fiscal-crypto-v0.1.4) - 2026-03-13
+## [0.1.4](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.1.3...fiscal-crypto-v0.1.4) - 2026-03-13
 
 ### Other
 
 - updated the following local packages: fiscal-core
 
-## [0.1.3](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.1.2...fiscal-crypto-v0.1.3) - 2026-03-13
+## [0.1.3](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.1.2...fiscal-crypto-v0.1.3) - 2026-03-13
 
 ### Other
 
 - updated the following local packages: fiscal-core
 
-## [0.1.2](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.1.1...fiscal-crypto-v0.1.2) - 2026-03-12
+## [0.1.2](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.1.1...fiscal-crypto-v0.1.2) - 2026-03-12
 
 ### Fixed
 
@@ -126,7 +126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(crypto)* remove openssl CLI dependency for full portability
 - *(fmt)* apply cargo fmt
 
-## [0.1.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-crypto-v0.1.0...fiscal-crypto-v0.1.1) - 2026-03-12
+## [0.1.1](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.1.0...fiscal-crypto-v0.1.1) - 2026-03-12
 
 ### Other
 

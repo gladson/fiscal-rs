@@ -1,11 +1,12 @@
 [package]
-name = "fiscal-core"
+name = "fiscalbr-core"
 version = "0.7.3"
 edition = "2024"
 rust-version = "1.85"
 description = "Core types, tax calculations, and XML builder for Brazilian fiscal documents"
 license = "MIT"
-repository = "https://github.com/JoaoHenriqueBarbosa/fiscal-rs"
+repository = "https://github.com/gladson/fiscal-rs"
+include = ["Cargo.toml", "CHANGELOG.md", "src/**"]
 keywords = ["nfe", "nfce", "fiscal", "brazil", "xml"]
 categories = ["encoding"]
 
@@ -18,9 +19,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
 base64 = "0.22"
-chrono = { version = "0.4", features = ["serde"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 thiserror = "2"
-ts-rs = { version = "12", features = ["serde-compat", "chrono-impl"], optional = true }
+ts-rs = { version = "12", features = ["serde-compat"], optional = true }
+
+[lib]
+name = "fiscal_core"
 
 [dev-dependencies]
-fiscal-xsd = { path = "../fiscal-xsd", version = "0.1.0", features = ["nfe"] }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.0", features = ["nfe"] }

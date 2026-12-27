@@ -20,6 +20,9 @@
 pub mod config;
 pub mod error;
 pub use error::FiscalError;
+/// Fixed-offset date/time contracts backed by Jiff.
+pub mod datetime;
+pub use datetime::{FiscalDate, FiscalDateTime, FiscalOffset};
 
 /// Functions for attaching SEFAZ authorization protocols to signed XML documents.
 pub mod complement;

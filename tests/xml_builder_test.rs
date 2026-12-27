@@ -1,4 +1,4 @@
-use chrono::FixedOffset;
+use fiscal::FiscalDateTime;
 use fiscal::newtypes::{Cents, IbgeCode, Rate};
 use fiscal::types::*;
 use fiscal::xml_builder::{InvoiceBuilder, build_access_key};
@@ -182,14 +182,16 @@ mod build_invoice_xml_tests {
         PaymentData::new("01", Cents(2000))
     }
 
-    fn issued_at() -> chrono::DateTime<FixedOffset> {
-        let offset = FixedOffset::west_opt(3 * 3600).unwrap();
-        chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-            .unwrap()
-            .and_hms_opt(10, 30, 0)
-            .unwrap()
-            .and_local_timezone(offset)
-            .unwrap()
+    fn issued_at() -> FiscalDateTime {
+        FiscalDateTime::from_local(
+            fiscal::FiscalDate::new(2026, 1, 15).unwrap(),
+            10,
+            30,
+            0,
+            0,
+            fiscal::FiscalOffset::west(3).unwrap(),
+        )
+        .unwrap()
     }
 
     fn sample_builder() -> InvoiceBuilder {
@@ -328,8 +330,7 @@ mod build_invoice_xml_tests {
 
     #[test]
     fn includes_contingency_info_when_provided() {
-        let offset = FixedOffset::west_opt(3 * 3600).unwrap();
-        let now = chrono::Utc::now().with_timezone(&offset);
+        let now = fiscal::FiscalDateTime::now(fiscal::FiscalOffset::west(3).unwrap());
 
         let built = sample_builder()
             .contingency(ContingencyData::new(
@@ -346,7 +347,7 @@ mod build_invoice_xml_tests {
 
     #[test]
     fn includes_csrt_hash_when_configured() {
-        let now = chrono::Utc::now().with_timezone(&FixedOffset::west_opt(3 * 3600).unwrap());
+        let now = fiscal::FiscalDateTime::now(fiscal::FiscalOffset::west(3).unwrap());
         let built = InvoiceBuilder::new(
             sample_issuer(),
             SefazEnvironment::Homologation,
@@ -461,7 +462,7 @@ mod build_invoice_xml_tests {
 
     #[test]
     fn omits_csrt_when_not_configured() {
-        let now = chrono::Utc::now().with_timezone(&FixedOffset::west_opt(3 * 3600).unwrap());
+        let now = fiscal::FiscalDateTime::now(fiscal::FiscalOffset::west(3).unwrap());
         let built = InvoiceBuilder::new(
             sample_issuer(),
             SefazEnvironment::Homologation,

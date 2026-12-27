@@ -82,7 +82,7 @@ pub struct Ide {
     /// `nCT` — sequential document number.
     pub n_ct: u32,
     /// `dhEmi` — emission timestamp.
-    pub dh_emi: chrono::DateTime<chrono::FixedOffset>,
+    pub dh_emi: fiscal_core::FiscalDateTime,
     /// `tpImp` — DACTE layout: `1` = portrait, `2` = landscape.
     pub tp_imp: String,
     /// `tpEmis` — emission type: `1` = normal, others = contingency.

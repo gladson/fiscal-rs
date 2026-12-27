@@ -17,9 +17,9 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::InvalidStateCode`] if `uf` is invalid.
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::InvalidStateCode` if `uf` is invalid.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn status(&self, uf: String, environment: String) -> napi::Result<serde_json::Value> {
         let sefaz_environment = parse_sefaz_environment(&environment)?;
@@ -38,8 +38,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn authorize(
         &self,
@@ -59,7 +59,7 @@ impl SefazClient {
 
     /// Submit a signed NF-e for authorization with gzip compression.
     ///
-    /// Same as [`SefazClient::authorize`] but compresses the XML with gzip and uses
+    /// Same as `SefazClient::authorize` but compresses the XML with gzip and uses
     /// `<nfeDadosMsgZip>` in the SOAP envelope, matching PHP sped-nfe's
     /// `$compactar = true` mode.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
@@ -81,7 +81,7 @@ impl SefazClient {
 
     /// Submit a signed NFC-e (model 65) for authorization.
     ///
-    /// Same as [`SefazClient::authorize`] but routes to the NFC-e endpoint.
+    /// Same as `SefazClient::authorize` but routes to the NFC-e endpoint.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn authorize_nfce(
         &self,
@@ -101,7 +101,7 @@ impl SefazClient {
 
     /// Submit a signed NFC-e (model 65) for authorization with gzip compression.
     ///
-    /// Same as [`SefazClient::authorize_nfce`] but compresses the XML with gzip.
+    /// Same as `SefazClient::authorize_nfce` but compresses the XML with gzip.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn authorize_nfce_compressed(
         &self,
@@ -126,8 +126,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn consult_receipt(
         &self,
@@ -151,8 +151,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn consult(
         &self,
@@ -170,6 +170,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn ator_interessado(
         &self,
         environment: String,
@@ -204,6 +205,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn comprovante_entrega(
         &self,
         environment: String,
@@ -244,6 +246,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn cancel_comprovante_entrega(
         &self,
         environment: String,
@@ -272,6 +275,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn insucesso_entrega(
         &self,
         environment: String,
@@ -314,6 +318,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn cancel_insucesso_entrega(
         &self,
         environment: String,
@@ -342,6 +347,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn cancel_prorrogacao(
         &self,
         uf: String,
@@ -380,8 +386,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn cancel(
         &self,
@@ -419,8 +425,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn cce(
         &self,
@@ -451,15 +457,15 @@ impl SefazClient {
     /// (`NFeInutilizacao4`).
     ///
     /// The signed `<inutNFe>` XML must be pre-built via
-    /// [`request_builders::build_inutilizacao_request`] and signed with
+    /// `request_builders::build_inutilizacao_request` and signed with
     /// `fiscal_crypto::sign_xml` before calling this method.
     ///
     /// Returns the raw SEFAZ response XML. Parse it with
-    /// [`response_parsers`] or extract fields manually.
+    /// `response_parsers` or extract fields manually.
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
+    /// Returns `FiscalError::Network` on transport failure.
     #[napi]
     pub async fn inutilize(
         &self,
@@ -484,8 +490,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn manifest(
         &self,
@@ -524,8 +530,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn dist_dfe(
         &self,
@@ -560,8 +566,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn cadastro(
         &self,
@@ -583,7 +589,7 @@ impl SefazClient {
     /// (`RecepcaoEvento4`, tpEvento=110140).
     ///
     /// The EPEC event is sent to the Ambiente Nacional (AN) endpoint.
-    /// The NF-e XML data is extracted via [`request_builders::extract_epec_data`]
+    /// The NF-e XML data is extracted via `request_builders::extract_epec_data`
     /// and assembled into an EPEC event request.
     ///
     /// # Arguments
@@ -593,8 +599,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn epec(
         &self,
@@ -626,8 +632,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn epec_nfce_status(
         &self,
@@ -661,8 +667,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn epec_nfce(
         &self,
@@ -682,6 +688,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn cancel_substituicao(
         &self,
         uf: String,
@@ -713,7 +720,7 @@ impl SefazClient {
 
     /// Download an NF-e by its 44-digit access key (`NFeDistribuicaoDFe`).
     ///
-    /// A convenience wrapper around [`dist_dfe`](Self::dist_dfe) that passes
+    /// A convenience wrapper around `dist_dfe`(Self::dist_dfe) that passes
     /// the access key directly. Matches the PHP `sefazDownload()` method.
     ///
     /// # Arguments
@@ -725,8 +732,8 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
-    /// Returns [`FiscalError::XmlParsing`] if the response is malformed.
+    /// Returns `FiscalError::Network` on transport failure.
+    /// Returns `FiscalError::XmlParsing` if the response is malformed.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn download(
         &self,
@@ -761,7 +768,7 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Network`] on transport failure.
+    /// Returns `FiscalError::Network` on transport failure.
     #[napi]
     pub async fn csc(
         &self,
@@ -793,11 +800,11 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::Certificate`] if:
+    /// Returns `FiscalError::Certificate` if:
     /// - The PFX buffer is invalid or the passphrase is wrong
     /// - The underlying TLS stack rejects the certificate
     ///
-    /// Returns [`FiscalError::Network`] if the HTTP client cannot be built.
+    /// Returns `FiscalError::Network` if the HTTP client cannot be built.
     #[napi(constructor)]
     pub fn new(pfx_buffer: Buffer, passphrase: String) -> napi::Result<Self> {
         let inner =
@@ -813,10 +820,10 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::InvalidStateCode`] if `uf` is not a valid
+    /// Returns `FiscalError::InvalidStateCode` if `uf` is not a valid
     /// Brazilian state abbreviation.
     ///
-    /// Returns [`FiscalError::Network`] if the HTTP request fails
+    /// Returns `FiscalError::Network` if the HTTP request fails
     /// (connection refused, timeout, TLS handshake failure, non-2xx
     /// status, etc.).
     #[napi]
@@ -864,13 +871,13 @@ impl SefazClient {
     ///
     /// Extracts the access key, protocol number, and digest value from the
     /// local authorized NF-e XML, then queries SEFAZ via
-    /// [`consult`](Self::consult) and compares:
+    /// `consult`(Self::consult) and compares:
     ///
     /// 1. Protocol number (`nProt`)
     /// 2. Digest value (`digVal` / `DigestValue`)
     /// 3. Access key (`chNFe`)
     ///
-    /// Returns a [`ValidationResult`](crate::validate::ValidationResult)
+    /// Returns a `ValidationResult`(crate::validate::ValidationResult)
     /// with `is_valid = true` only when all three match.
     ///
     /// Mirrors the PHP `Tools::sefazValidate()` method.
@@ -882,9 +889,9 @@ impl SefazClient {
     ///
     /// # Errors
     ///
-    /// Returns [`FiscalError::XmlParsing`] if the local XML is missing
+    /// Returns `FiscalError::XmlParsing` if the local XML is missing
     /// required elements.
-    /// Returns [`FiscalError::Network`] on SEFAZ communication failure.
+    /// Returns `FiscalError::Network` on SEFAZ communication failure.
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     pub async fn sefaz_validate(
         &self,
@@ -926,6 +933,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn rtc_aceite_debito(
         &self,
         uf: String,
@@ -954,6 +962,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn rtc_manif_transf_cred_ibs(
         &self,
         uf: String,
@@ -982,6 +991,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn rtc_manif_transf_cred_cbs(
         &self,
         uf: String,
@@ -1010,6 +1020,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn rtc_cancela_evento(
         &self,
         uf: String,
@@ -1040,6 +1051,7 @@ impl SefazClient {
     }
 
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
     pub async fn rtc_atualizacao_data_entrega(
         &self,
         uf: String,
@@ -1092,21 +1104,21 @@ fn parse_sefaz_environment(s: &str) -> napi::Result<SefazEnvironment> {
 
 fn parse_sefaz_service(s: &str) -> napi::Result<fiscal_sefaz::services::SefazService> {
     match s.to_lowercase().as_str() {
-        "statusServico" => Ok(fiscal_sefaz::services::SefazService::StatusServico),
+        "statusservico" => Ok(fiscal_sefaz::services::SefazService::StatusServico),
         "autorizacao" => Ok(fiscal_sefaz::services::SefazService::Autorizacao),
-        "retAutorizacao" => Ok(fiscal_sefaz::services::SefazService::RetAutorizacao),
-        "consultaProtocolo" => Ok(fiscal_sefaz::services::SefazService::ConsultaProtocolo),
+        "retautorizacao" => Ok(fiscal_sefaz::services::SefazService::RetAutorizacao),
+        "consultaprotocolo" => Ok(fiscal_sefaz::services::SefazService::ConsultaProtocolo),
         "inutilizacao" => Ok(fiscal_sefaz::services::SefazService::Inutilizacao),
-        "recepcaoEvento" => Ok(fiscal_sefaz::services::SefazService::RecepcaoEvento),
-        "distribuicaoDFe" => Ok(fiscal_sefaz::services::SefazService::DistribuicaoDFe),
-        "consultaCadastro" => Ok(fiscal_sefaz::services::SefazService::ConsultaCadastro),
-        "cscNFCe" => Ok(fiscal_sefaz::services::SefazService::CscNFCe),
-        "recepcaoEPEC" => Ok(fiscal_sefaz::services::SefazService::RecepcaoEPEC),
-        "ePECStatusServico" => Ok(fiscal_sefaz::services::SefazService::EPECStatusServico),
-        "recepcaoEpecNfce" => Ok(fiscal_sefaz::services::SefazService::RecepcaoEpecNfce),
-        "epecNfceStatusServico" => Ok(fiscal_sefaz::services::SefazService::EpecNfceStatusServico),
-        "nfeConsultaDest" => Ok(fiscal_sefaz::services::SefazService::NfeConsultaDest),
-        "nfeDownloadNF" => Ok(fiscal_sefaz::services::SefazService::NfeDownloadNF),
+        "recepcaoevento" => Ok(fiscal_sefaz::services::SefazService::RecepcaoEvento),
+        "distribuicaodfe" => Ok(fiscal_sefaz::services::SefazService::DistribuicaoDFe),
+        "consultacadastro" => Ok(fiscal_sefaz::services::SefazService::ConsultaCadastro),
+        "cscnfce" => Ok(fiscal_sefaz::services::SefazService::CscNFCe),
+        "recepcaoepec" => Ok(fiscal_sefaz::services::SefazService::RecepcaoEPEC),
+        "epecstatusservico" => Ok(fiscal_sefaz::services::SefazService::EPECStatusServico),
+        "recepcaoepecnfce" => Ok(fiscal_sefaz::services::SefazService::RecepcaoEpecNfce),
+        "epecnfcestatusservico" => Ok(fiscal_sefaz::services::SefazService::EpecNfceStatusServico),
+        "nfeconsultadest" => Ok(fiscal_sefaz::services::SefazService::NfeConsultaDest),
+        "nfedownloadnf" => Ok(fiscal_sefaz::services::SefazService::NfeDownloadNF),
         _ => Err(napi::Error::from_reason(format!(
             "Invalid SefazService: \"{s}\""
         ))),

@@ -18,7 +18,7 @@
 
 use std::marker::PhantomData;
 
-use chrono::{DateTime, FixedOffset};
+use crate::datetime::{FiscalDateTime, FiscalOffset};
 
 use crate::FiscalError;
 use crate::newtypes::Cents;
@@ -56,7 +56,7 @@ pub struct InvoiceBuilder<State = Draft> {
     series: u32,
     invoice_number: u32,
     emission_type: EmissionType,
-    issued_at: DateTime<FixedOffset>,
+    issued_at: FiscalDateTime,
     operation_nature: String,
 
     // Accumulated during Draft
@@ -66,7 +66,7 @@ pub struct InvoiceBuilder<State = Draft> {
     change_amount: Option<Cents>,
     payment_card_details: Option<Vec<PaymentCardDetail>>,
     contingency: Option<ContingencyData>,
-    exit_at: Option<DateTime<FixedOffset>>,
+    exit_at: Option<FiscalDateTime>,
 
     // IDE overrides
     operation_type: Option<u8>,
@@ -123,8 +123,7 @@ impl InvoiceBuilder<Draft> {
     /// The three arguments are required; everything else has sensible defaults
     /// or is optional.
     pub fn new(issuer: IssuerData, environment: SefazEnvironment, model: InvoiceModel) -> Self {
-        let now = chrono::Utc::now()
-            .with_timezone(&FixedOffset::west_opt(3 * 3600).expect("valid offset"));
+        let now = FiscalDateTime::now(FiscalOffset::west(3).expect("valid offset"));
 
         Self {
             issuer,
@@ -215,7 +214,7 @@ impl InvoiceBuilder<Draft> {
     }
 
     /// Set the emission date/time (default: now in UTC-3).
-    pub fn issued_at(mut self, dt: DateTime<FixedOffset>) -> Self {
+    pub fn issued_at(mut self, dt: FiscalDateTime) -> Self {
         self.issued_at = dt;
         self
     }
@@ -269,7 +268,7 @@ impl InvoiceBuilder<Draft> {
     }
 
     /// Set the exit/departure date/time (dhSaiEnt, model 55 only).
-    pub fn exit_at(mut self, dt: DateTime<FixedOffset>) -> Self {
+    pub fn exit_at(mut self, dt: FiscalDateTime) -> Self {
         self.exit_at = Some(dt);
         self
     }
@@ -730,14 +729,27 @@ impl InvoiceBuilder<Signed> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::datetime::FiscalDate;
     use crate::newtypes::{Cents, IbgeCode, Rate};
     use crate::types::{
         InvoiceItemData, InvoiceModel, IssuerData, PaymentData, SefazEnvironment, TaxRegime,
     };
 
     /// Standard Brazilian timezone offset (UTC-3).
-    fn br_offset() -> chrono::FixedOffset {
-        chrono::FixedOffset::west_opt(3 * 3600).unwrap()
+    fn br_offset() -> FiscalOffset {
+        FiscalOffset::west(3).unwrap()
+    }
+
+    fn fixed_dt(hour: i8, minute: i8) -> FiscalDateTime {
+        FiscalDateTime::from_local(
+            FiscalDate::new(2026, 1, 15).unwrap(),
+            hour,
+            minute,
+            0,
+            0,
+            br_offset(),
+        )
+        .unwrap()
     }
 
     /// Build a minimal InvoiceBuilder in Draft state.
@@ -776,13 +788,7 @@ mod tests {
 
         let payment = PaymentData::new("01", Cents(2000));
 
-        let offset = br_offset();
-        let issued_at = chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-            .unwrap()
-            .and_hms_opt(10, 30, 0)
-            .unwrap()
-            .and_local_timezone(offset)
-            .unwrap();
+        let issued_at = fixed_dt(10, 30);
 
         InvoiceBuilder::new(issuer, SefazEnvironment::Homologation, InvoiceModel::Nfce)
             .series(1)
@@ -889,13 +895,7 @@ mod tests {
 
         let payment = PaymentData::new("01", Cents(2000));
 
-        let offset = br_offset();
-        let issued_at = chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-            .unwrap()
-            .and_hms_opt(10, 30, 0)
-            .unwrap()
-            .and_local_timezone(offset)
-            .unwrap();
+        let issued_at = fixed_dt(10, 30);
 
         InvoiceBuilder::new(issuer, SefazEnvironment::Homologation, InvoiceModel::Nfe)
             .series(1)
@@ -907,13 +907,7 @@ mod tests {
 
     #[test]
     fn dh_sai_ent_emitted_for_model_55() {
-        let offset = br_offset();
-        let exit = chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-            .unwrap()
-            .and_hms_opt(14, 0, 0)
-            .unwrap()
-            .and_local_timezone(offset)
-            .unwrap();
+        let exit = fixed_dt(14, 0);
 
         let built = nfe_builder()
             .exit_at(exit)
@@ -937,13 +931,7 @@ mod tests {
 
     #[test]
     fn dh_sai_ent_omitted_for_model_65() {
-        let offset = br_offset();
-        let exit = chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-            .unwrap()
-            .and_hms_opt(14, 0, 0)
-            .unwrap()
-            .and_local_timezone(offset)
-            .unwrap();
+        let exit = fixed_dt(14, 0);
 
         let built = sample_builder()
             .exit_at(exit)
@@ -972,13 +960,7 @@ mod tests {
     fn dh_cont_and_x_just_emitted_in_contingency() {
         use crate::types::{ContingencyData, ContingencyType};
 
-        let offset = br_offset();
-        let cont_at = chrono::NaiveDate::from_ymd_opt(2026, 1, 15)
-            .unwrap()
-            .and_hms_opt(9, 0, 0)
-            .unwrap()
-            .and_local_timezone(offset)
-            .unwrap();
+        let cont_at = fixed_dt(9, 0);
 
         let contingency = ContingencyData::new(
             ContingencyType::SvcAn,

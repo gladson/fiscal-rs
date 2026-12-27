@@ -79,8 +79,8 @@ pub fn generate_numeric_code() -> String {
 }
 
 /// Format a `DateTime<FixedOffset>` as YYMM for the access key.
-pub fn format_year_month(dt: &chrono::DateTime<chrono::FixedOffset>) -> String {
-    format!("{}{:02}", dt.format("%y"), dt.format("%m"))
+pub fn format_year_month(dt: &crate::datetime::FiscalDateTime) -> String {
+    format!("{:02}{:02}", dt.year().rem_euclid(100), dt.month())
 }
 
 #[cfg(test)]

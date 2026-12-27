@@ -4,8 +4,8 @@
 //! Nacional (SP, Guarulhos, Sorocaba, Caraguatatuba, Santana de Parnaíba, ...).
 //!
 //! Design: um **modelo comum** ([`model`]) + uma **interface padrão**
-//! ([`provider::MunicipalProvider`]). Cada município pluga a diferença num
-//! provedor; o [`registry`] roteia IBGE → provedor. Transporte (SOAP/REST +
+//! ([`provider`]). Cada município pluga a diferença num
+//! provedor; o [`model`] roteia IBGE → provedor. Transporte (SOAP/REST +
 //! mTLS) atrás da feature `client`.
 //!
 //! Famílias de provedor:
