@@ -31,15 +31,20 @@ for name in $npm_packages; do
 done
 crates='[]'
 for name in $crate_packages; do
-  if [ -n "$remote_crates" ]; then value=$(printf '%s' "$remote_crates" | jq -r --arg k "$name@$version" '.[$k] // empty'); else value=$(curl --fail --silent --show-error "https://crates.io/api/v1/crates/$name/$version" | jq -r '.version.checksum // empty'); fi
-  test -n "$value" || { echo "crate absent or checksum missing: $name@$version" >&2; exit 1; }
+  # Cada crate tem versão própria; só a fachada acompanha a versão da release.
+  crate_version=$version
   if [ -n "$crate_dir" ]; then
-    archive="$crate_dir/$name-$version.crate"
-    test -s "$archive" || { echo "crate archive missing: $archive" >&2; exit 1; }
-    expected=$(sha256sum "$archive" | cut -d' ' -f1)
-    test "$value" = "$expected" || { echo "crate checksum mismatch: $name@$version" >&2; exit 1; }
+    archive=$(find "$crate_dir" -maxdepth 1 -type f -name "$name-[0-9]*.crate")
+    test -n "$archive" && test -s "$archive" || { echo "crate archive missing or ambiguous: $name" >&2; exit 1; }
+    crate_version=$(basename "$archive" .crate); crate_version=${crate_version#"$name-"}
   fi
-  crates=$(printf '%s' "$crates" | jq --arg n "$name" --arg v "$version" --arg i "$value" '. + [{name:$n,version:$v,integrity:$i}]')
+  if [ -n "$remote_crates" ]; then value=$(printf '%s' "$remote_crates" | jq -r --arg k "$name@$crate_version" '.[$k] // empty'); else value=$(curl --fail --silent --show-error -A 'crate-release-verifier/1.0' "https://crates.io/api/v1/crates/$name/$crate_version" | jq -r '.version.checksum // empty'); fi
+  test -n "$value" || { echo "crate absent or checksum missing: $name@$crate_version" >&2; exit 1; }
+  if [ -n "$crate_dir" ]; then
+    expected=$(sha256sum "$archive" | cut -d' ' -f1)
+    test "$value" = "$expected" || { echo "crate checksum mismatch: $name@$crate_version" >&2; exit 1; }
+  fi
+  crates=$(printf '%s' "$crates" | jq --arg n "$name" --arg v "$crate_version" --arg i "$value" '. + [{name:$n,version:$v,integrity:$i}]')
 done
 approved=${APPROVED_MERGE_SHA-}
 run_id=${ARTIFACT_RUN_ID-}

@@ -224,19 +224,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with: { ref: '${{ needs.version-commit.outputs.release_sha }}' }
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with: { toolchain: '1.85.0' }
-      - name: Package nine crates in dependency order
-        run: |
-          mkdir -p crate-artifacts
-          for p in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr; do
-            cargo package --allow-dirty -p "$p"
-            cp target/package/"$p"-*.crate crate-artifacts/
-          done
-          mkdir -p crate-artifacts/metadata
-          metadata=$(cargo metadata --no-deps --format-version 1)
-          for p in fiscalbr-core fiscalbr-crypto fiscalbr-xsd fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr; do
-            printf '%s' "$metadata" | jq --arg p "$p" '.packages[] | select(.name == $p) | {name,vers:.version,description,homepage,documentation,readme,repository,license,license_file,keywords,categories,features,deps:(.dependencies | map({name,version_req,features,optional,default_features,target,kind,registry,explicit_name_in_toml}))}' > "crate-artifacts/metadata/$p.json"
-          done
+        with: { toolchain: '1.96.0' }
+      - name: Package nine crates against a local registry
+        run: ./scripts/package-crates.sh crate-artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
@@ -307,7 +297,8 @@ jobs:
       - name: Publish nine crates in dependency order
         env:
           CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}'
-          CRATE_PUBLISH_ENDPOINT: '${{ vars.CRATE_PUBLISH_ENDPOINT }}'
+          CRATE_PUBLISH_ENDPOINT: "${{ vars.CRATE_PUBLISH_ENDPOINT || 'https://crates.io' }}"
+          CRATE_INDEX_ENDPOINT: "${{ vars.CRATE_INDEX_ENDPOINT || 'https://index.crates.io' }}"
         run: |
           ./scripts/verify-release-inputs.sh release-manifest/release-manifest.json npm-artifacts crate-artifacts '${{ github.event.pull_request.merge_commit_sha }}' '${{ needs.version-commit.outputs.release_sha }}'
           ./scripts/publish-crate-archives.sh crate-artifacts crate-artifacts/metadata
@@ -349,7 +340,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
         run: |
-          for tarball in artifacts/*.tgz; do
+          for tarball in ./artifacts/*.tgz; do
             test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr' && continue
             npm publish "$tarball" --access public --provenance
           done
@@ -386,7 +377,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
         run: |
-          for tarball in artifacts/*.tgz; do
+          for tarball in ./artifacts/*.tgz; do
             if test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr'; then
               npm publish "$tarball" --access public --provenance
             fi
@@ -527,6 +518,8 @@ jobs:
         run: |
           version=$(jq -r '.version' release-versions.json)
           tag="v$version"
+          git config user.name 'Gladson Brito'
+          git config user.email 'gbrito@paytech.com.br'
           git tag -a "$tag" -m "Release $tag"
           git push origin "$tag"
           gh release create "$tag" --verify-tag --generate-notes

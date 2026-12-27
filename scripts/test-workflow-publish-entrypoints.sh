@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 root=$(mktemp -d /tmp/fiscalbr-workflow-entrypoints.XXXXXX)
-trap 'rm -rf "$root"' EXIT HUP INT TERM
+crate_server=''
+trap 'test -z "$crate_server" || kill "$crate_server" 2>/dev/null || :; rm -rf "$root"' EXIT HUP INT TERM
 mkdir -p "$root/npm" "$root/crate" "$root/meta" "$root/files/npm" "$root/files/crate"
 names='fiscalbr fiscalbr-linux-x64-gnu fiscalbr-linux-arm64-gnu fiscalbr-win32-x64-msvc'
 i=0
@@ -20,7 +21,7 @@ approved=$(printf 'a%.0s' $(seq 1 40)); release=$(printf 'b%.0s' $(seq 1 40))
 cp "$root/npm"/* "$root/files/npm/"; cp "$root/crate"/* "$root/files/crate/"
 ./scripts/verify-release-inputs.sh "$root/manifest.json" "$root/files/npm" "$root/files/crate" "$approved" "$release"
 port="$root/crate-port"; digests="$root/crate-digests"
-ruby scripts/fake-crates-server.rb "$port" "$digests" 9 & crate_server=$!
+ruby scripts/fake-crates-server.rb "$port" "$digests" & crate_server=$!
 while test ! -s "$port"; do sleep 0.01; done
 printf altered >> "$root/files/npm/fiscalbr-0.8.1.tgz"
 if ./scripts/verify-release-inputs.sh "$root/manifest.json" "$root/files/npm" "$root/files/crate" "$approved" "$release"; then
@@ -28,9 +29,10 @@ if ./scripts/verify-release-inputs.sh "$root/manifest.json" "$root/files/npm" "$
 fi
 test ! -s "$digests"
 cp "$root/npm/fiscalbr-0.8.1.tgz" "$root/files/npm/fiscalbr-0.8.1.tgz"
-CRATE_PUBLISH_ENDPOINT="http://127.0.0.1:$(cat "$port")" CARGO_REGISTRY_TOKEN=test-token \
+crate_url="http://127.0.0.1:$(cat "$port")"
+CRATE_PUBLISH_ENDPOINT="$crate_url" CRATE_INDEX_ENDPOINT="$crate_url" CARGO_REGISTRY_TOKEN=test-token \
   ./scripts/publish-crate-archives.sh "$root/crate" "$root/meta"
-wait "$crate_server"
+kill "$crate_server"; wait "$crate_server" 2>/dev/null || :; crate_server=''
 test "$(wc -l < "$digests" | tr -d ' ')" = 9
 
 npm_port="$root/npm-port"; npm_digests="$root/npm-digests"

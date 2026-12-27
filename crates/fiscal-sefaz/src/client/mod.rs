@@ -101,6 +101,9 @@ impl SefazClient {
         // reqwest uses rustls-no-provider; select the explicitly enabled ring
         // provider before constructing a client. Installation is process-wide
         // and harmless when another client initialized it first.
+        // rustls 0.23.48 deprecates ring for lacking post-quantum algorithms, which
+        // only exist in TLS 1.3; aws-lc-rs breaks the aarch64 cross-compile.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
 
         // Load certificate and private key from PFX using our pure-Rust parser
