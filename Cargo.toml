@@ -4,6 +4,7 @@ members = [
     "crates/fiscal-crypto",
     "crates/fiscal-cte",
     "crates/fiscal-nfse",
+    "crates/fiscal-nfse-via",
     "crates/fiscal-sefaz",
     "crates/fiscal-napi",
     "crates/fiscal-xsd",

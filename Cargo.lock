@@ -662,6 +662,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fiscalbr-nfse-via"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "fiscalbr-sefaz"
 version = "0.7.2"
 dependencies = [
