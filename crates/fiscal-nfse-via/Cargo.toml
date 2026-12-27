@@ -23,6 +23,7 @@ client = ["dep:base64", "dep:flate2", "dep:reqwest", "dep:rustls", "dep:serde_js
 [dependencies]
 base64 = { version = "0.22", optional = true }
 fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.4" }
+fiscal_ibscbs = { package = "fiscalbr-ibscbs", path = "../fiscal-ibscbs", version = "0.1.0" }
 flate2 = { version = "1", optional = true }
 # Mesma escolha do fiscalbr-sefaz: rustls com ring, sem compilar C.
 reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }

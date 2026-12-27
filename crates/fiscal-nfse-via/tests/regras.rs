@@ -2,7 +2,7 @@ mod comum;
 
 use comum::*;
 use fiscal_core::FiscalDateTime;
-use fiscal_core::newtypes::Cents;
+use fiscal_core::newtypes::{Cents, Rate};
 use fiscal_nfse_via::evento::*;
 use fiscal_nfse_via::nota::*;
 use fiscal_nfse_via::regras::*;
@@ -257,4 +257,53 @@ fn nota_substituta_precisa_repetir_os_campos_da_original() {
         assert_eq!(codigos(&violacoes), [Some(1143)]);
         assert_eq!(violacoes[0].campo, *campo);
     }
+}
+
+/// Nota com a competência no dia e as alíquotas de IBS da UF, IBS do município e CBS.
+fn nota_com_aliquotas(dia: &str, [uf, mun, cbs]: [i64; 3]) -> NfseVia {
+    let mut n = nota();
+    n.dh_compet = data(&format!("{dia}T23:30:00-03:00"));
+    let i = ibscbs(&mut n);
+    i.p_aliq_efet_uf = Rate(uf);
+    i.p_aliq_efet_mun = Rate(mun);
+    i.p_aliq_cbs = Rate(cbs);
+    n
+}
+
+#[test]
+fn aliquotas_de_2026_sao_recusadas_a_partir_de_marco_de_2027() {
+    let campos = |dia, aliquotas| -> Vec<&'static str> {
+        let violacoes = conferir_aliquotas(&nota_com_aliquotas(dia, aliquotas)).unwrap();
+        assert!(violacoes.iter().all(|v| v.codigo.is_none()));
+        violacoes.iter().map(|v| v.campo).collect()
+    };
+    let (de_2026, de_2027) = ([10, 0, 90], [5, 5, 1040]);
+    let todos = ["pAliqEfetUF", "pAliqEfetMun", "gCBS/pAliq"];
+
+    assert!(campos("2026-12-31", de_2026).is_empty());
+    assert_eq!(campos("2026-12-31", de_2027), todos);
+    for dia in ["2027-01-01", "2027-02-28"] {
+        assert!(campos(dia, de_2026).is_empty(), "{dia}");
+        assert!(campos(dia, de_2027).is_empty(), "{dia}");
+    }
+    assert_eq!(campos("2027-03-01", de_2026), todos);
+    assert!(campos("2027-03-01", de_2027).is_empty());
+    assert_eq!(campos("2027-03-01", [5, 5, i64::MAX]), ["gCBS/pAliq"]);
+}
+
+#[test]
+fn conferencia_de_aliquota_e_opcional() {
+    // `conferir_nota` continua sem olhar se a alíquota é a da data.
+    let mut n = nota_com_aliquotas("2027-03-01", [10, 0, 90]);
+    n.dh_emi = n.dh_compet;
+    let depois = data("2027-03-02T12:00:00-03:00");
+    let campos: Vec<_> = conferir_nota(&n, depois).iter().map(|v| v.campo).collect();
+    assert!(!campos.iter().any(|c| c.contains("pAliq")), "{campos:?}");
+
+    // A CBS de 2028 não foi publicada: não dá para conferir.
+    let em_2028 = nota_com_aliquotas("2028-01-01", [5, 5, 1040]);
+    assert!(conferir_aliquotas(&em_2028).is_err());
+    let mut sem_grupo = em_2028;
+    sem_grupo.valores.ibscbs = None;
+    assert_eq!(conferir_aliquotas(&sem_grupo).unwrap(), []);
 }
