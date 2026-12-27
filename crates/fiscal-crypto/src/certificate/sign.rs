@@ -11,7 +11,7 @@ use fiscal_core::FiscalError;
 
 use super::c14n::{
     canonicalize_xml, ensure_inherited_namespace, extract_element, extract_element_id,
-    remove_signature_element,
+    extract_lowercase_id, remove_signature_element,
 };
 use super::pfx::SignatureAlgorithm;
 
@@ -553,6 +553,85 @@ pub fn sign_sp_lote_xml(
     }
 }
 
+/// Sign an NFS-e Via (toll road service invoice) XML.
+///
+/// Signs `<infNFSeVia>` by its lowercase `id` attribute and inserts
+/// `<Signature>` in `<NFSeVia>`.
+///
+/// The algorithm is always explicit: the official XSD 1.01 only accepts
+/// SHA-1, and the government has not confirmed whether SHA-256 is accepted.
+///
+/// # Errors
+///
+/// Returns [`FiscalError::Certificate`] if the document is already signed, if
+/// `<infNFSeVia>` or its `id` attribute is missing, or if signing fails.
+pub fn sign_nfse_via_xml_with_algorithm(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
+    sign_via_xml(
+        xml,
+        private_key,
+        certificate,
+        "infNFSeVia",
+        "NFSeVia",
+        algorithm,
+    )
+}
+
+/// Sign an NFS-e Via event XML.
+///
+/// Signs `<infEventoVia>` by its lowercase `id` attribute and inserts
+/// `<Signature>` in `<evento>`. See [`sign_nfse_via_xml_with_algorithm`] for
+/// why the algorithm is always explicit.
+///
+/// # Errors
+///
+/// Returns [`FiscalError::Certificate`] if the document is already signed, if
+/// `<infEventoVia>` or its `id` attribute is missing, or if signing fails.
+pub fn sign_nfse_via_evento_xml_with_algorithm(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
+    sign_via_xml(
+        xml,
+        private_key,
+        certificate,
+        "infEventoVia",
+        "evento",
+        algorithm,
+    )
+}
+
+fn sign_via_xml(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+    signed_tag: &str,
+    parent_tag: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
+    if xml.contains("<Signature") {
+        return Err(FiscalError::Certificate(
+            "NFS-e Via XML is already signed".into(),
+        ));
+    }
+    let id = extract_lowercase_id(xml, signed_tag)?;
+    sign_element(
+        xml,
+        private_key,
+        certificate,
+        signed_tag,
+        parent_tag,
+        &id,
+        algorithm,
+    )
+}
+
 // ── Private helpers ─────────────────────────────────────────────────────────
 
 /// Generic XML-DSig signing for both NFe and event documents.
@@ -570,7 +649,28 @@ fn sign_xml_generic(
 ) -> Result<String, FiscalError> {
     // 1. Extract the Id from the signed element
     let id = extract_element_id(xml, signed_tag)?;
+    sign_element(
+        xml,
+        private_key_pem,
+        certificate_pem,
+        signed_tag,
+        parent_tag,
+        &id,
+        algorithm,
+    )
+}
 
+/// Sign `signed_tag`, already identified by `id`, and insert the `<Signature>`
+/// in `parent_tag`.
+fn sign_element(
+    xml: &str,
+    private_key_pem: &str,
+    certificate_pem: &str,
+    signed_tag: &str,
+    parent_tag: &str,
+    id: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
     // 2. Extract the signed element content (including the element itself)
     let signed_element = extract_element(xml, signed_tag).ok_or_else(|| {
         FiscalError::Certificate(format!("<{signed_tag}> element not found in XML"))
@@ -592,7 +692,7 @@ fn sign_xml_generic(
     let digest = compute_digest(canonical.as_bytes(), algorithm);
 
     // 7. Build the SignedInfo XML (without xmlns — it inherits from parent Signature)
-    let signed_info = build_signed_info(&id, &digest, algorithm);
+    let signed_info = build_signed_info(id, &digest, algorithm);
 
     // 8. Canonicalize the SignedInfo for signing.
     //    In C14N inclusive, when SignedInfo is canonicalized as a subset of

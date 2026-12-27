@@ -48,6 +48,24 @@ pub(super) fn extract_element_id(xml: &str, tag_name: &str) -> Result<String, Fi
     Ok(tag_content[id_value_start..id_value_start + id_value_end].to_string())
 }
 
+/// Extract the lowercase `id` attribute used by the NFS-e Via layout.
+///
+/// The attribute name must match exactly: `Id` and `xml:id` are not accepted.
+pub(super) fn extract_lowercase_id(xml: &str, tag_name: &str) -> Result<String, FiscalError> {
+    let error = |reason: &str| FiscalError::Certificate(format!("<{tag_name}> {reason}"));
+    let open_tag = format!("<{tag_name}");
+    let start = xml
+        .find(&open_tag)
+        .ok_or_else(|| error("element not found in XML"))?;
+    let rest = &xml[start + open_tag.len()..];
+    let end = find_tag_end(rest).ok_or_else(|| error("tag is malformed"))?;
+    parse_attributes(&rest[..end])
+        .into_iter()
+        .find(|(name, value)| *name == "id" && !value.is_empty())
+        .map(|(_, value)| value.to_string())
+        .ok_or_else(|| error("has no id attribute"))
+}
+
 /// Ensure the signed element includes inherited xmlns from ancestor elements.
 ///
 /// In C14N inclusive canonicalization, the root element of the subset must
