@@ -457,6 +457,8 @@ impl InvoiceBuilder<Draft> {
     ///
     /// - [`V1`](CalculationMethod::V1) — from accumulated struct values.
     /// - [`V2`](CalculationMethod::V2) — from built XML tags (default).
+    /// - [`RtcByDate`](CalculationMethod::RtcByDate) — `vItem` e `vNFTot` só somam
+    ///   IBS, CBS e IS a partir de 01/03/2027.
     ///
     /// Matches the PHP `setCalculationMethod()` API.
     pub fn calculation_method(mut self, m: crate::types::CalculationMethod) -> Self {
@@ -467,7 +469,8 @@ impl InvoiceBuilder<Draft> {
     /// Override the `vNFTot` value (PL_010 only).
     ///
     /// When set, this value is used instead of the auto-calculated
-    /// `vNF + vIBS + vCBS + vIS`.  Matches the PHP `tagTotal(vNFTot)` API.
+    /// `vNF + vIBS + vCBS + vIS`, whatever the calculation method.
+    /// Matches the PHP `tagTotal(vNFTot)` API.
     ///
     /// Only emitted when schema is [`PL010`](SchemaVersion::PL010) and
     /// `IBSCBSTot` is present.
