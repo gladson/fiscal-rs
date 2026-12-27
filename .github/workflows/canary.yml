@@ -36,7 +36,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - run: npm cache clean --force
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -69,7 +68,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
       - run: npm install --global npm@${{ env.NPM_VERSION }} --ignore-scripts
       - run: npm cache clean --force
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -87,9 +85,9 @@ jobs:
           for d in ./npm/*; do npm pack --ignore-scripts --pack-destination artifacts/tarballs "$d"; done
           npm pack --ignore-scripts --pack-destination artifacts/tarballs .
           ./../../scripts/verify-npm-tarballs.sh artifacts/tarballs 4
-          root_tgz=$(find artifacts/tarballs -name '*fiscalbr-0.8.1.tgz' | head -n 1)
+          root_tgz="artifacts/tarballs/immensa3g-fiscalbr-$(jq -r .version package.json).tgz"
           test -s "$root_tgz"
-          npm install --ignore-scripts --no-save "$root_tgz"
+          npm install --ignore-scripts --no-save "./$root_tgz"
           node -e "const b=require('./index.js'); if (typeof b.buildInvoice !== 'function') process.exit(1)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
