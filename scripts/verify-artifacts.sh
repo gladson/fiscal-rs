@@ -2,7 +2,7 @@
 set -eu
 
 dir=${1:?artifact directory required}
-expected=${2:-6}
+expected=${2:-3}
 manifest=${3-}
 count=$(find "$dir" -type f -name '*.node' | wc -l | tr -d ' ')
 [ "$count" = "$expected" ] || { echo "expected $expected node artifacts, found $count" >&2; exit 1; }

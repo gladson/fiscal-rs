@@ -8,7 +8,7 @@ npm_dir=${5-}
 remote_npm=${REMOTE_NPM_JSON-}
 remote_crates=${REMOTE_CRATES_JSON-}
 command -v jq >/dev/null 2>&1 || { echo 'jq required' >&2; exit 1; }
-npm_packages='@immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-darwin-x64 @immensa3g/fiscalbr-darwin-arm64 @immensa3g/fiscalbr-win32-x64-msvc @immensa3g/fiscalbr-win32-arm64-msvc'
+npm_packages='@immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-win32-x64-msvc'
 crate_packages='fiscalbr fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun'
 npm='[]'
 for name in $npm_packages; do

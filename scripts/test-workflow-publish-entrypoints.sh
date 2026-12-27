@@ -3,7 +3,7 @@ set -eu
 root=$(mktemp -d /tmp/fiscalbr-workflow-entrypoints.XXXXXX)
 trap 'rm -rf "$root"' EXIT HUP INT TERM
 mkdir -p "$root/npm" "$root/crate" "$root/meta" "$root/files/npm" "$root/files/crate"
-names='fiscalbr fiscalbr-linux-x64-gnu fiscalbr-linux-arm64-gnu fiscalbr-darwin-x64 fiscalbr-darwin-arm64 fiscalbr-win32-x64-msvc fiscalbr-win32-arm64-msvc'
+names='fiscalbr fiscalbr-linux-x64-gnu fiscalbr-linux-arm64-gnu fiscalbr-win32-x64-msvc'
 i=0
 for name in $names; do
   i=$((i + 1)); d="$root/pkg$i"; mkdir -p "$d/package"
@@ -34,7 +34,7 @@ wait "$crate_server"
 test "$(wc -l < "$digests" | tr -d ' ')" = 9
 
 npm_port="$root/npm-port"; npm_digests="$root/npm-digests"
-ruby scripts/fake-npm-registry.rb "$npm_port" "$npm_digests" 7 & npm_server=$!
+ruby scripts/fake-npm-registry.rb "$npm_port" "$npm_digests" 4 & npm_server=$!
 while test ! -s "$npm_port"; do sleep 0.01; done
 userconfig="$root/npmrc"; printf '//127.0.0.1:%s/:_authToken=fake-token\n' "$(cat "$npm_port")" > "$userconfig"; chmod 600 "$userconfig"
 cd "$root/files/npm"
@@ -49,5 +49,5 @@ for tarball in *.tgz; do
   fi
 done
 wait "$npm_server"
-test "$(wc -l < "$npm_digests" | tr -d ' ')" = 7
-echo 'workflow publish entrypoint integration passed: 16 uploads and pre-upload mutation rejection'
+test "$(wc -l < "$npm_digests" | tr -d ' ')" = 4
+echo 'workflow publish entrypoint integration passed: 13 uploads and pre-upload mutation rejection'

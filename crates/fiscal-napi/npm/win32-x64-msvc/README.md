@@ -1,3 +1,3 @@
-# `@fiscal/fiscalbr-win32-x64-msvc`
+# `@immensa3g/fiscalbr-win32-x64-msvc`
 
-This is the **x86_64-pc-windows-msvc** binary for `@fiscal/fiscalbr`
+This is the **x86_64-pc-windows-msvc** binary for `@immensa3g/fiscalbr`.

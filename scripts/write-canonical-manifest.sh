@@ -10,7 +10,7 @@ command -v jq >/dev/null 2>&1 || exit 1
 test "$(printf '%s' "$approved" | grep -E '^[0-9a-f]{40}$')" = "$approved" || exit 1
 test "$(printf '%s' "$release" | grep -E '^[0-9a-f]{40}$')" = "$release" || exit 1
 entries='[]'
-npm_count=$(find "$npm_dir" -maxdepth 1 -type f -name '*.tgz' | wc -l | tr -d ' '); test "$npm_count" = 7 || exit 1
+npm_count=$(find "$npm_dir" -maxdepth 1 -type f -name '*.tgz' | wc -l | tr -d ' '); test "$npm_count" = 4 || exit 1
 for file in "$npm_dir"/*.tgz; do
   test -s "$file"; pkg=$(tar -xOf "$file" package/package.json | jq -r '.name'); vers=$(tar -xOf "$file" package/package.json | jq -r '.version'); digest=$(sha256sum "$file" | cut -d' ' -f1)
   entries=$(printf '%s' "$entries" | jq --arg n "$pkg" --arg v "$vers" --arg f "$(basename "$file")" --arg d "$digest" '. + [{name:$n,version:$v,type:"npm",file:$f,sha256:$d}]')

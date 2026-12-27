@@ -3,7 +3,7 @@ set -eu
 root=$(mktemp -d /tmp/fiscalbr-integrity-record.XXXXXX)
 json='{}'; crate_dir="$root/crates"; npm_dir="$root/npm"; mkdir -p "$crate_dir" "$npm_dir"
 for n in fiscalbr fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun; do printf '%s' "$n" > "$crate_dir/$n-0.8.1.crate"; digest=$(sha256sum "$crate_dir/$n-0.8.1.crate" | cut -d' ' -f1); json=$(printf '%s' "$json" | jq --arg k "$n@0.8.1" --arg d "$digest" '. + {($k):$d}'); done
-for n in @immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-darwin-x64 @immensa3g/fiscalbr-darwin-arm64 @immensa3g/fiscalbr-win32-x64-msvc @immensa3g/fiscalbr-win32-arm64-msvc; do
+for n in @immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-win32-x64-msvc; do
   safe=$(printf '%s' "$n" | tr '/@' '__'); d="$root/pkg-$safe"; mkdir -p "$d/package"
   printf '{"name":"%s","version":"0.8.1"}\n' "$n" > "$d/package/package.json"
   tar -czf "$npm_dir/$safe.tgz" -C "$d" package
