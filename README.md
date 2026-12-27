@@ -31,36 +31,76 @@ Durante o desenvolvimento, [contribuímos 370 testes de volta ao sped-nfe](https
 
 ## Quick Start
 
-```toml
-[dependencies]
-fiscal = "0.1"
+```bash
+cargo add fiscalbr
 ```
 
+O pacote se chama `fiscalbr`, mas o nome usado no código é `fiscal`. Valores em
+dinheiro são inteiros em centavos: `Cents(10000)` é R$ 100,00.
+
 ```rust
-use fiscal::types::*;
+use fiscal::FiscalError;
+use fiscal::newtypes::{Cents, IbgeCode, Rate};
+use fiscal::types::{
+    InvoiceItemData, InvoiceModel, IssuerData, PaymentData, RecipientData, SefazEnvironment,
+    TaxRegime,
+};
 use fiscal::xml_builder::InvoiceBuilder;
 
-let issuer = IssuerData::new(
-    "25028332000105", "140950881119", "Minha Empresa",
-    TaxRegime::Normal, "35", "3550308",
-    "Rua Principal", "100", "Centro", "SAO PAULO", "01000000",
-);
+fn main() -> Result<(), FiscalError> {
+    let emitente = IssuerData::new(
+        "12345678000195",
+        "123456789012",
+        "Minha Empresa Ltda",
+        TaxRegime::SimplesNacional,
+        "SP",
+        IbgeCode("3550308".to_string()),
+        "Sao Paulo",
+        "Rua Principal",
+        "100",
+        "Centro",
+        "01001000",
+    );
 
-let item = InvoiceItemData::new(
-    "001", "Produto Teste", "18069000", "5102", "UN",
-    1000, 10000, 10000, "00", 1800, 10000, "01", "01",
-);
+    let destinatario = RecipientData::new("12345678909", "Maria da Silva")
+        .street("Rua das Flores")
+        .street_number("200")
+        .district("Centro")
+        .city_code(IbgeCode("3550308".to_string()))
+        .city_name("Sao Paulo")
+        .state_code("SP")
+        .zip_code("01002000");
 
-let invoice = InvoiceBuilder::new(issuer, SefazEnvironment::Homologation, InvoiceModel::NFe)
-    .series(1)
-    .invoice_number(1)
-    .operation_nature("VENDA")
-    .add_item(item)
-    .payments(vec![PaymentData::new("01", 10000)])
-    .build()?;
+    let item = InvoiceItemData::new(
+        1,                 // número do item
+        "001",             // código do produto
+        "Produto de teste",
+        "18069000",        // NCM
+        "5102",            // CFOP
+        "UN",
+        1.0,               // quantidade
+        Cents(10000),      // preço unitário
+        Cents(10000),      // total do item
+        "102",             // CSOSN (Simples Nacional)
+        Rate(0),           // alíquota de ICMS
+        Cents(0),          // valor de ICMS
+        "99",              // CST do PIS
+        "99",              // CST da COFINS
+    );
 
-println!("Chave: {}", invoice.access_key());
-println!("XML: {}", invoice.xml());
+    let nota = InvoiceBuilder::new(emitente, SefazEnvironment::Homologation, InvoiceModel::Nfe)
+        .series(1)
+        .invoice_number(1)
+        .operation_nature("VENDA")
+        .recipient(destinatario)
+        .add_item(item)
+        .payments(vec![PaymentData::new("01", Cents(10000))]) // 01 = dinheiro
+        .build()?;
+
+    println!("Chave de acesso: {}", nota.access_key());
+    println!("{}", nota.xml());
+    Ok(())
+}
 ```
 
 ### Node.js
