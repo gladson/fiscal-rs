@@ -6,7 +6,9 @@
   ],
   "main": "fiscal.linux-arm64-gnu.node",
   "files": [
-    "fiscal.linux-arm64-gnu.node"
+    "fiscal.linux-arm64-gnu.node",
+    "LICENSE",
+    "LICENSE-ORIGINAL"
   ],
   "description": "Node.js native binding for fiscalbr — Brazilian fiscal document library (NF-e/NFC-e)",
   "keywords": [
@@ -19,7 +21,7 @@
     "rust",
     "napi-rs"
   ],
-  "license": "MIT",
+  "license": "MIT-0",
   "repository": {
     "type": "git",
     "url": "https://github.com/gladson/fiscal-rs"
