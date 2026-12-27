@@ -14,9 +14,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.4" }
-fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.1" }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.2" }
 fiscal_nfse_via = { package = "fiscalbr-nfse-via", path = "../fiscal-nfse-via", version = "0.1.0", features = ["client"] }
-fiscal_sefaz = { package = "fiscalbr-sefaz", path = "../fiscal-sefaz", version = "0.7.2" }
+fiscal_sefaz = { package = "fiscalbr-sefaz", path = "../fiscal-sefaz", version = "0.7.3" }
 
 napi = { version = "3", features = ["napi9", "async", "serde-json"] }
 napi-derive = "3"
