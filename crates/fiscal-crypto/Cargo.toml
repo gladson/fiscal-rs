@@ -1,6 +1,6 @@
 [package]
 name = "fiscalbr-crypto"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 rust-version = "1.85"
 description = "Certificate handling and XML signing for Brazilian fiscal documents"
@@ -12,7 +12,7 @@ keywords = ["nfe", "xml-dsig", "certificate", "pkcs12", "signing"]
 categories = ["cryptography"]
 
 [dependencies]
-fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.3" }
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.4" }
 base64 = "0.22"
 der = { version = "0.7", features = ["derive", "oid", "alloc"] }
 x509-cert = { version = "0.2", features = ["pem"] }
