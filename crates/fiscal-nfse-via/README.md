@@ -14,6 +14,8 @@ NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, 
 | Chave de acesso de 50 posições e seu dígito verificador | Implementado |
 | Identificadores da nota (`VIA…`) e dos eventos (`EVT…`) | Implementado |
 | XML da nota, conferido com o XSD oficial 1.01 | Implementado, sem assinatura |
+| XML dos eventos de cancelamento e de substituição, conferido com o XSD oficial | Implementado, sem assinatura |
+| XML da manifestação do adquirente | Implementado, mas recusado pelo XSD oficial (veja abaixo) |
 | Cálculo e conferência dos tributos | Não implementado |
 
 ## Uso
@@ -42,7 +44,15 @@ fn main() -> Result<(), ViaError> {
 ```
 
 Para emitir, preencha uma `NfseVia`, gere a chave com `NfseVia::componentes_chave` e
-passe as duas para `build_nfse_via_xml`. O XML sai sem assinatura.
+passe as duas para `build_nfse_via_xml`. Para os eventos, preencha um `EventoVia` e use
+`build_evento_via_xml`. Os XMLs saem sem assinatura.
+
+### Manifestação do adquirente
+
+O pacote XSD oficial recusa qualquer manifestação: os padrões de `CNPJCPF` e
+`xRazaoSocial` foram escritos com `^` e `$`, que em XSD são caracteres comuns e teriam de
+fazer parte do valor. Enquanto o pacote não for corrigido, não há como saber se o Ambiente
+Nacional aceita esses eventos.
 
 ## Fontes oficiais
 

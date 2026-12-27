@@ -26,6 +26,7 @@ macro_rules! codigos {
         }
     };
 }
+pub(crate) use codigos;
 
 codigos! {
     /// Ambiente (`tpAmb`).
