@@ -1,0 +1,21 @@
+[package]
+name = "fiscalbr-ibscbs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "EXPERIMENTAL: cálculo do IBS e da CBS para documentos fiscais eletrônicos — alíquotas por data, redução, redutor, diferimento e totais"
+license = "MIT-0"
+readme = "README.md"
+repository = "https://github.com/gladson/fiscal-rs"
+include = ["Cargo.toml", "CHANGELOG.md", "README.md", "LICENSE", "LICENSE-ORIGINAL", "src/**", "tests/**"]
+keywords = ["ibs", "cbs", "imposto", "fiscal", "brazil"]
+categories = ["finance"]
+# Só será publicado quando outro crate publicado passar a usá-lo.
+publish = false
+
+[dependencies]
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.4" }
+thiserror = "2"
+
+[lib]
+name = "fiscal_ibscbs"

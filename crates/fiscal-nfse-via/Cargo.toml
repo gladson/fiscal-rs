@@ -1,0 +1,51 @@
+[package]
+name = "fiscalbr-nfse-via"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "EXPERIMENTAL: NFS-e Via (pedágio, leiaute 1.01) — XML, eventos, cálculo e cliente REST. Não validado no Ambiente Nacional"
+license = "MIT-0"
+readme = "README.md"
+repository = "https://github.com/gladson/fiscal-rs"
+include = ["Cargo.toml", "CHANGELOG.md", "README.md", "LICENSE", "LICENSE-ORIGINAL", "schemas/**", "src/**", "tests/**"]
+keywords = ["nfse", "pedagio", "rodovia", "fiscal", "brazil"]
+categories = ["encoding"]
+
+# O cliente REST fica fora do padrão, mas precisa aparecer na documentação.
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+# Cliente REST com autenticação mútua. Fora do padrão: gerar e conferir
+# documentos não precisa de rede.
+client = ["dep:base64", "dep:flate2", "dep:reqwest", "dep:rustls", "dep:serde_json"]
+
+[dependencies]
+base64 = { version = "0.22", optional = true }
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.4" }
+flate2 = { version = "1", optional = true }
+# Mesma escolha do fiscalbr-sefaz: rustls com ring, sem compilar C.
+reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+thiserror = "2"
+
+[dev-dependencies]
+fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.1" }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1" }
+serde_json = "1"
+rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+
+[[test]]
+name = "consulta"
+required-features = ["client"]
+
+[[test]]
+name = "envio"
+required-features = ["client"]
+
+[lib]
+name = "fiscal_nfse_via"
