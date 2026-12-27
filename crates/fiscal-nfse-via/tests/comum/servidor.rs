@@ -1,5 +1,6 @@
 //! Ambiente Nacional **falso**: servidor HTTPS local que exige certificado de
 //! cliente, guarda os pedidos e devolve a resposta combinada.
+#![allow(dead_code)]
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -94,6 +95,11 @@ pub struct Servidor {
 
 impl Servidor {
     pub fn novo(acao: Acao) -> Self {
+        Self::com_rotas(vec![("", acao)])
+    }
+
+    /// Responde com a ação da primeira rota que inicia o endereço pedido.
+    pub fn com_rotas(rotas: Vec<(&'static str, Acao)>) -> Self {
         let ca = Autoridade::nova("CA de teste");
         #[allow(deprecated)]
         let provedor = Arc::new(rustls::crypto::ring::default_provider());
@@ -126,8 +132,8 @@ impl Servidor {
         // A thread termina com o processo de teste.
         std::thread::spawn(move || {
             for conexao in escuta.incoming().flatten() {
-                let (config, acao, guardados) = (config.clone(), acao.clone(), guardados.clone());
-                std::thread::spawn(move || atender(conexao, config, &acao, &guardados));
+                let (config, rotas, guardados) = (config.clone(), rotas.clone(), guardados.clone());
+                std::thread::spawn(move || atender(conexao, config, &rotas, &guardados));
             }
         });
         Self { url, ca, pedidos }
@@ -154,7 +160,7 @@ impl Servidor {
 fn atender(
     conexao: TcpStream,
     config: Arc<ServerConfig>,
-    acao: &Acao,
+    rotas: &[(&str, Acao)],
     pedidos: &Mutex<Vec<Pedido>>,
 ) {
     conexao
@@ -162,6 +168,8 @@ fn atender(
         .unwrap();
     let mut tls = StreamOwned::new(ServerConnection::new(config).unwrap(), conexao);
     let Some(pedido) = ler(&mut tls) else { return };
+    let rota = rotas.iter().find(|(r, _)| pedido.alvo.starts_with(r));
+    let (_, acao) = rota.expect("pedido em rota não combinada");
     pedidos.lock().unwrap().push(pedido);
     let (status, extra, corpo) = match acao {
         Acao::Responder(status, corpo) => (*status, String::new(), corpo.as_str()),

@@ -19,7 +19,8 @@ NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, 
 | Cálculo de ISSQN, IBS e CBS | Implementado; arredondamento pendente de confirmação oficial |
 | Regras do Anexo IV que não dependem do Ambiente Nacional | Implementado, com o código oficial |
 | Envio de nota, cancelamento e substituição (feature `client`) | Implementado; rotas e campos pendentes de confirmação no Swagger |
-| Consulta de resultado | Não implementado |
+| Consulta por protocolo, chave e evento (feature `client`) | Implementado; rotas, campos e texto de sucesso pendentes de confirmação no Swagger |
+| Consultas por NSU, download de documentos e alíquota do trecho | Não implementado |
 
 ## Uso
 
@@ -52,7 +53,7 @@ passe as duas para `build_nfse_via_xml`. Para os eventos, preencha um `EventoVia
 `build_evento_via_xml`. Os XMLs saem sem assinatura;
 assine com as funções `sign_nfse_via_*` do `fiscalbr-crypto`.
 
-### Envio
+### Envio e consulta
 
 A feature `client` traz o cliente REST com autenticação mútua (`cliente::ClienteVia`). Ele
 nunca foi usado contra o Ambiente Nacional. O Swagger exige certificado de cliente e ainda
@@ -60,7 +61,8 @@ não foi lido, então parte das rotas e dos nomes de campos vem de guias já sub
 é suposição. Tudo isso fica em `cliente::Contrato`, que diz a origem de cada item e pode
 ser trocado sem mudar o crate.
 
-- Ter protocolo significa que o documento foi recebido, não que foi autorizado.
+- Ter protocolo significa que o documento foi recebido, não que foi autorizado. Só
+  `ResultadoConsulta::Validado` confirma a nota ou o evento.
 - O crate não repete envios. No erro `ViaError::EnvioIncerto`, o documento pode ter
   chegado: consulte antes de reenviar.
 - Se o certificado do servidor não for reconhecido pelo sistema, informe a CA em
