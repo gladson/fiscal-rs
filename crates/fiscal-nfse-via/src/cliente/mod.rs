@@ -13,7 +13,7 @@
 //! use fiscal_crypto::certificate::{
 //!     SignatureAlgorithm, load_certificate, sign_nfse_via_xml_with_algorithm,
 //! };
-//! use fiscal_nfse_via::cliente::{ClienteVia, Configuracao};
+//! use fiscal_nfse_via::cliente::{ClienteVia, Configuracao, ResultadoConsulta};
 //! use fiscal_nfse_via::nota::Ambiente;
 //! use fiscal_nfse_via::{ChaveAcesso, NfseVia, build_nfse_via_xml};
 //!
@@ -27,7 +27,10 @@
 //! )?;
 //! let cliente = ClienteVia::novo(&certificado, Configuracao::nova(Ambiente::Homologacao))?;
 //! let recebimento = cliente.enviar_nota(&chave, &xml).await?;
-//! println!("protocolo {}", recebimento.protocolo);
+//! match cliente.consultar_protocolo(&recebimento.protocolo).await? {
+//!     ResultadoConsulta::Validado { .. } => println!("nota validada"),
+//!     outro => println!("ainda não validada: {outro:?}"),
+//! }
 //! # Ok(())
 //! # }
 //! ```
@@ -45,7 +48,7 @@ use fiscal_core::types::CertificateData;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
-use reqwest::{Certificate, Client, Identity, Url, redirect, retry, tls};
+use reqwest::{Certificate, Client, Identity, StatusCode, Url, redirect, retry, tls};
 use serde_json::Value;
 
 pub use contrato::Contrato;
@@ -102,6 +105,33 @@ pub struct Recebimento {
     pub notificacoes: Vec<Notificacao>,
     /// Resposta completa, útil enquanto o contrato não for confirmado.
     pub resposta: Value,
+}
+
+/// O que o Ambiente Nacional sabe do documento consultado.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResultadoConsulta {
+    /// O documento foi validado. É o único resultado que confirma a nota ou o
+    /// evento.
+    Validado {
+        /// Resposta completa.
+        resposta: Value,
+    },
+    /// O documento foi rejeitado, na recepção ou na validação.
+    Rejeitado {
+        /// Motivos informados.
+        notificacoes: Vec<Notificacao>,
+        /// Resposta completa.
+        resposta: Value,
+    },
+    /// Há registro do documento, mas a resposta não traz o texto que confirma
+    /// a validação. Ele pode estar em processamento.
+    SemConclusao {
+        /// Resposta completa.
+        resposta: Value,
+    },
+    /// Não há registro. Logo depois de um envio, o documento ainda pode
+    /// aparecer: repita a consulta antes de reenviar.
+    SemRegistro,
 }
 
 /// Nota substituta e evento 105102, enviados juntos. Os XMLs já vão assinados.
@@ -235,6 +265,39 @@ impl ClienteVia {
             .await
     }
 
+    /// Consulta o resultado pelo protocolo de recepção.
+    pub async fn consultar_protocolo(&self, protocolo: &str) -> Result<ResultadoConsulta> {
+        let aceito = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
+        if !(1..=60).contains(&protocolo.len()) || !protocolo.bytes().all(aceito) {
+            return Err(ViaError::entrada(
+                "protocolo",
+                "esperados até 60 letras, números ou hífens",
+            ));
+        }
+        self.consultar(&self.contrato.rota_consulta_protocolo, protocolo)
+            .await
+    }
+
+    /// Consulta o resultado de uma nota pela chave de acesso.
+    pub async fn consultar_chave(&self, chave: &ChaveAcesso) -> Result<ResultadoConsulta> {
+        self.consultar(&self.contrato.rota_consulta_chave, chave.as_str())
+            .await
+    }
+
+    /// Consulta o resultado de um evento pelo identificador `EVT…`.
+    ///
+    /// O guia v1.02 fala em "chave de acesso – identificador", sem dizer o
+    /// formato para eventos; confirme no Swagger.
+    pub async fn consultar_evento(
+        &self,
+        chave: &ChaveAcesso,
+        tipo: TipoEvento,
+    ) -> Result<ResultadoConsulta> {
+        let id = chave.id_evento(tipo, 1)?;
+        self.consultar(&self.contrato.rota_consulta_chave, &id)
+            .await
+    }
+
     /// Pega enganos antes do envio. Não confere a assinatura nem o XSD.
     fn conferir(&self, xml: &str, id: &str) -> Result<()> {
         if !xml.contains(&format!(" id=\"{id}\"")) {
@@ -260,6 +323,69 @@ impl ClienteVia {
         }
         Url::parse(&format!("{base}{rota}"))
             .map_err(|_| ViaError::entrada("Contrato", "rota inválida"))
+    }
+
+    async fn consultar(&self, rota: &str, valor: &str) -> Result<ResultadoConsulta> {
+        if !rota.contains("{valor}") {
+            return Err(ViaError::entrada(
+                "Contrato",
+                "a rota de consulta deve conter {valor}",
+            ));
+        }
+        let resposta = self
+            .http
+            .get(self.url(&rota.replace("{valor}", valor))?)
+            .header(ACCEPT, JSON)
+            .send()
+            .await
+            .map_err(|e| {
+                if e.is_connect() {
+                    ViaError::SemConexao(causa(e))
+                } else {
+                    ViaError::SemResposta(causa(e))
+                }
+            })?;
+        let status = resposta.status();
+        if status == StatusCode::NO_CONTENT {
+            return Ok(ResultadoConsulta::SemRegistro);
+        }
+        let http = status.as_u16();
+        let texto = resposta
+            .text()
+            .await
+            .map_err(|e| ViaError::SemResposta(causa(e)))?;
+        let corpo = serde_json::from_str::<Value>(&texto);
+        let c = &self.contrato;
+        if !status.is_success() {
+            // Aqui a recusa é do pedido de consulta, não do documento.
+            return Err(match corpo {
+                Ok(v) if c.sucesso(&v) == Some(false) => ViaError::Rejeicao {
+                    http,
+                    notificacoes: c.notificacoes(&v),
+                },
+                _ => ViaError::HttpInesperado(http),
+            });
+        }
+        let corpo = corpo.map_err(|_| ViaError::RespostaIlegivel("não é um JSON válido"))?;
+        if corpo.is_null() {
+            return Ok(ResultadoConsulta::SemRegistro);
+        }
+        let sucesso = c
+            .sucesso(&corpo)
+            .ok_or(ViaError::RespostaIlegivel("falta o indicador de sucesso"))?;
+        let sem_dados = c.sem_dados(&corpo);
+        Ok(if sem_dados && (sucesso || c.so_alertas(&corpo)) {
+            ResultadoConsulta::SemRegistro
+        } else if !sucesso {
+            ResultadoConsulta::Rejeitado {
+                notificacoes: c.notificacoes(&corpo),
+                resposta: corpo,
+            }
+        } else if c.validado(&corpo) {
+            ResultadoConsulta::Validado { resposta: corpo }
+        } else {
+            ResultadoConsulta::SemConclusao { resposta: corpo }
+        })
     }
 
     async fn enviar(&self, rota: &str, corpo: String, identificador: &str) -> Result<Recebimento> {

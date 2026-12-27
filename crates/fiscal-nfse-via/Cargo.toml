@@ -38,6 +38,10 @@ sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "rt", "time"] }
 
 [[test]]
+name = "consulta"
+required-features = ["client"]
+
+[[test]]
 name = "envio"
 required-features = ["client"]
 

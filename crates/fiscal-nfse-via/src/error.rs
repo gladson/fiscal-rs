@@ -43,6 +43,14 @@ pub enum ViaError {
         notificacoes: Vec<Notificacao>,
     },
 
+    /// A consulta foi enviada, mas não teve resposta. Pode ser repetida.
+    #[error("consulta sem resposta: {0}")]
+    SemResposta(String),
+
+    /// A resposta da consulta não segue o contrato configurado.
+    #[error("resposta ilegível: {0}")]
+    RespostaIlegivel(&'static str),
+
     /// Resposta HTTP sem o corpo esperado.
     #[error("resposta HTTP {0} inesperada")]
     HttpInesperado(u16),
