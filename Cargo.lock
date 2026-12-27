@@ -665,8 +665,11 @@ dependencies = [
 name = "fiscalbr-nfse-via"
 version = "0.1.0"
 dependencies = [
+ "fiscalbr-core",
+ "fiscalbr-xsd",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
 ]
 
