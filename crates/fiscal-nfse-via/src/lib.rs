@@ -31,10 +31,15 @@ pub mod documento;
 /// Erros do crate.
 pub mod error;
 mod modulo11;
+/// Dados da nota.
+pub mod nota;
+mod xml;
 
 pub use chave::{AnoMes, ChaveAcesso, ComponentesChave, TipoEvento};
 pub use documento::Cnpj;
 pub use error::{Result, ViaError};
+pub use nota::NfseVia;
+pub use xml::build_nfse_via_xml;
 
 #[doc = include_str!("../README.md")]
 #[cfg(doctest)]

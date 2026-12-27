@@ -13,6 +13,8 @@ NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, 
 | CNPJ, numérico e alfanumérico | Implementado |
 | Chave de acesso de 50 posições e seu dígito verificador | Implementado |
 | Identificadores da nota (`VIA…`) e dos eventos (`EVT…`) | Implementado |
+| XML da nota, conferido com o XSD oficial 1.01 | Implementado, sem assinatura |
+| Cálculo e conferência dos tributos | Não implementado |
 
 ## Uso
 
@@ -39,9 +41,13 @@ fn main() -> Result<(), ViaError> {
 }
 ```
 
+Para emitir, preencha uma `NfseVia`, gere a chave com `NfseVia::componentes_chave` e
+passe as duas para `build_nfse_via_xml`. O XML sai sem assinatura.
+
 ## Fontes oficiais
 
 - [Documentação técnica da NFS-e Via](https://www.gov.br/nfse/pt-br/nfs-e-via/documentacao-tecnica)
+- [Pacote XSD 1.01 atualizado](https://github.com/gladson/fiscal-rs/blob/master/crates/fiscal-nfse-via/schemas/README.md)
 - Anexo IV, leiautes e regras de negócio, versão 1.00.05
 - Resolução CGNFS-e nº 9, de 30 de dezembro de 2025
 
