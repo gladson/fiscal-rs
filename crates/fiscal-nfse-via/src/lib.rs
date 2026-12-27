@@ -28,6 +28,9 @@
 pub mod calculo;
 /// Chave de acesso e identificadores da nota e dos eventos.
 pub mod chave;
+/// Envio ao Ambiente Nacional.
+#[cfg(feature = "client")]
+pub mod cliente;
 /// CNPJ, numérico e alfanumérico, e CPF.
 pub mod documento;
 /// Erros do crate.
@@ -42,7 +45,7 @@ mod xml;
 
 pub use chave::{AnoMes, ChaveAcesso, ComponentesChave, TipoEvento};
 pub use documento::{Cnpj, Cpf};
-pub use error::{Result, ViaError};
+pub use error::{Notificacao, Result, ViaError};
 pub use evento::{EventoVia, build_evento_via_xml};
 pub use nota::NfseVia;
 pub use xml::build_nfse_via_xml;

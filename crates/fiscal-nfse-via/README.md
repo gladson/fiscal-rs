@@ -18,7 +18,8 @@ NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, 
 | XML da manifestação do adquirente | Implementado, mas recusado pelo XSD oficial (veja abaixo) |
 | Cálculo de ISSQN, IBS e CBS | Implementado; arredondamento pendente de confirmação oficial |
 | Regras do Anexo IV que não dependem do Ambiente Nacional | Implementado, com o código oficial |
-| Transmissão ao Ambiente Nacional | Não implementado |
+| Envio de nota, cancelamento e substituição (feature `client`) | Implementado; rotas e campos pendentes de confirmação no Swagger |
+| Consulta de resultado | Não implementado |
 
 ## Uso
 
@@ -48,7 +49,22 @@ fn main() -> Result<(), ViaError> {
 Para emitir, calcule os valores com `calculo::EntradaCalculo`, preencha uma `NfseVia`,
 confira com `regras::conferir_nota`, gere a chave com `NfseVia::componentes_chave` e
 passe as duas para `build_nfse_via_xml`. Para os eventos, preencha um `EventoVia` e use
-`build_evento_via_xml`. Os XMLs saem sem assinatura.
+`build_evento_via_xml`. Os XMLs saem sem assinatura;
+assine com as funções `sign_nfse_via_*` do `fiscalbr-crypto`.
+
+### Envio
+
+A feature `client` traz o cliente REST com autenticação mútua (`cliente::ClienteVia`). Ele
+nunca foi usado contra o Ambiente Nacional. O Swagger exige certificado de cliente e ainda
+não foi lido, então parte das rotas e dos nomes de campos vem de guias já substituídos ou
+é suposição. Tudo isso fica em `cliente::Contrato`, que diz a origem de cada item e pode
+ser trocado sem mudar o crate.
+
+- Ter protocolo significa que o documento foi recebido, não que foi autorizado.
+- O crate não repete envios. No erro `ViaError::EnvioIncerto`, o documento pode ter
+  chegado: consulte antes de reenviar.
+- Se o certificado do servidor não for reconhecido pelo sistema, informe a CA em
+  `Configuracao::ca_adicional_pem`. A conferência não pode ser desligada.
 
 ### Arredondamento
 
@@ -68,6 +84,8 @@ Nacional aceita esses eventos.
 - [Documentação técnica da NFS-e Via](https://www.gov.br/nfse/pt-br/nfs-e-via/documentacao-tecnica)
 - [Pacote XSD 1.01 atualizado](https://github.com/gladson/fiscal-rs/blob/master/crates/fiscal-nfse-via/schemas/README.md)
 - Anexo IV, leiautes e regras de negócio, versão 1.00.05
+- Anexo II, guia das APIs, versões 1.0 e 1.1 (substituídas) e 1.02 (vigente, sem rotas)
+- Anexos V e VI, versão 1.02
 - Resolução CGNFS-e nº 9, de 30 de dezembro de 2025
 
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
