@@ -13,7 +13,7 @@
       "x86_64-pc-windows-msvc"
     ]
   },
-  "license": "MIT",
+  "license": "MIT-0",
   "repository": {
     "type": "git",
     "url": "https://github.com/gladson/fiscal-rs"
@@ -31,7 +31,9 @@
   "files": [
     "index.js",
     "index.d.ts",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-ORIGINAL"
   ],
   "optionalDependencies": {
     "@immensa3g/fiscalbr-linux-x64-gnu": "0.8.1",

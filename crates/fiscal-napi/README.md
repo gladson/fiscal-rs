@@ -138,4 +138,4 @@ ilustrativos; os corretos dependem da sua operação.
 
 ## License
 
-MIT License — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
+MIT No Attribution (MIT-0) — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
