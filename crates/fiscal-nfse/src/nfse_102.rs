@@ -244,9 +244,10 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
     };
     enum_check("tp_amb", &data.ide.tp_amb, &["1", "2"])?;
     enum_check("tp_emit", &data.ide.tp_emit, &["1", "2", "3"])?;
-    enum_check("fin_nfse", &data.ide.fin_nfse, &["0", "1", "2"])?;
-    enum_check("ind_dest", &data.ind_dest, &["0", "1", "2"])?;
+    enum_check("fin_nfse", &data.ide.fin_nfse, &["0"])?;
+    enum_check("ind_dest", &data.ind_dest, &["0", "1"])?;
     if data.ide.d_compet.len() != 10
+        || !data.ide.d_compet.starts_with("20")
         || data.ide.d_compet.as_bytes().get(4) != Some(&b'-')
         || data.ide.d_compet.as_bytes().get(7) != Some(&b'-')
     {
@@ -254,6 +255,34 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
             field: "d_compet",
             rule: "data AAAA-MM-DD",
             value: data.ide.d_compet.clone(),
+        });
+    }
+    if data
+        .ide
+        .d_compet
+        .parse::<fiscal_core::FiscalDate>()
+        .is_err()
+    {
+        return Err(BuildError {
+            field: "d_compet",
+            rule: "data civil válida no calendário gregoriano",
+            value: data.ide.d_compet.clone(),
+        });
+    }
+    if data.ide.ver_aplic.is_empty() || data.ide.ver_aplic.len() > 20 {
+        return Err(BuildError {
+            field: "ver_aplic",
+            rule: "1 a 20 caracteres",
+            value: data.ide.ver_aplic.clone(),
+        });
+    }
+    let serie_ok = (1..=4).contains(&data.ide.serie.len())
+        || (data.ide.serie.len() == 5 && data.ide.serie.as_bytes()[0] <= b'8');
+    if !data.ide.serie.chars().all(|c| c.is_ascii_digit()) || !serie_ok {
+        return Err(BuildError {
+            field: "serie",
+            rule: "padrão TSSerieDPS",
+            value: data.ide.serie.clone(),
         });
     }
     if data.ide.c_loc_emi.len() != 7 || !data.ide.c_loc_emi.chars().all(|c| c.is_ascii_digit()) {
@@ -279,10 +308,10 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
             value: "".into(),
         });
     }
-    validate_decimal("valores.v_serv", &data.valores.v_serv, 15, 2)?;
+    validate_decimal("valores.v_serv", &data.valores.v_serv, 15)?;
     if let Some(t) = &data.valores.trib {
         if let Some(p) = &t.trib_mun.p_aliq {
-            validate_decimal("valores.trib.trib_mun.p_aliq", p, 3, 2)?;
+            validate_decimal("valores.trib.trib_mun.p_aliq", p, 3)?;
         }
     }
     for (field, end) in [
@@ -305,19 +334,18 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
 }
 
 fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> {
-    let (expected, value) = match doc {
-        Documento::Cnpj(v) => (14, v),
-        Documento::Cpf(v) => (11, v),
-        Documento::Nif(v) => (1, v),
-        Documento::NaoInformado(v) => (1, v),
+    let valid = match doc {
+        Documento::Cnpj(v) => v.len() == 14 && v.chars().all(|c| c.is_ascii_digit()),
+        Documento::Cpf(v) => v.len() == 11 && v.chars().all(|c| c.is_ascii_digit()),
+        Documento::Nif(v) => (1..=40).contains(&v.len()),
+        Documento::NaoInformado(v) => matches!(v.as_str(), "0" | "1" | "2"),
     };
-    if value.is_empty()
-        || (expected > 1 && (value.len() != expected || !value.chars().all(|c| c.is_ascii_digit())))
-    {
+    let value = doc_value(doc);
+    if !valid {
         return Err(BuildError {
             field,
             rule: "documento conforme choice/pattern XSD",
-            value: value.clone(),
+            value: value.into(),
         });
     }
     Ok(())
@@ -355,19 +383,21 @@ fn validate_end(field: &'static str, end: &Endereco) -> Result<(), BuildError> {
     }
 }
 
-fn validate_decimal(
-    field: &'static str,
-    value: &str,
-    integer: usize,
-    fraction: usize,
-) -> Result<(), BuildError> {
-    let valid = value.split_once('.').is_some_and(|(a, b)| {
-        !a.is_empty()
-            && a.len() <= integer
-            && b.len() == fraction
-            && a.chars().all(|c| c.is_ascii_digit())
-            && b.chars().all(|c| c.is_ascii_digit())
-    });
+fn validate_decimal(field: &'static str, value: &str, integer: usize) -> Result<(), BuildError> {
+    let valid = if value == "0" {
+        true
+    } else if let Some((whole, fraction)) = value.split_once('.') {
+        !whole.is_empty()
+            && whole.len() <= integer
+            && !whole.starts_with('0')
+            && whole.chars().all(|c| c.is_ascii_digit())
+            && fraction.len() == 2
+            && fraction.chars().all(|c| c.is_ascii_digit())
+    } else {
+        value.len() <= integer
+            && !value.starts_with('0')
+            && value.chars().all(|c| c.is_ascii_digit())
+    };
     if valid {
         Ok(())
     } else {
@@ -413,12 +443,39 @@ fn validate_ibscbs(i: &Ibscbs) -> Result<(), BuildError> {
         }
     }
     if let Some(g) = &i.g_ibscbs {
+        if let Some(v) = &g.c_cred_pres {
+            if v.len() != 2 || !v.chars().all(|c| c.is_ascii_digit()) {
+                return Err(BuildError {
+                    field: "ibscbs.g_ibscbs.c_cred_pres",
+                    rule: "padrão [0-9]{2}",
+                    value: v.clone(),
+                });
+            }
+        }
         if g.cst_reg.is_some() != g.c_class_trib_reg.is_some() {
             return Err(BuildError {
                 field: "ibscbs.g_ibscbs",
                 rule: "CSTReg e cClassTribReg juntos",
                 value: "grupo incompleto".into(),
             });
+        }
+        if let Some(v) = &g.cst_reg {
+            if v.len() != 3 || !v.chars().all(|c| c.is_ascii_digit()) {
+                return Err(BuildError {
+                    field: "ibscbs.g_ibscbs.cst_reg",
+                    rule: "padrão [0-9]{3}",
+                    value: v.clone(),
+                });
+            }
+        }
+        if let Some(v) = &g.c_class_trib_reg {
+            if v.len() != 6 || !v.chars().all(|c| c.is_ascii_digit()) {
+                return Err(BuildError {
+                    field: "ibscbs.g_ibscbs.c_class_trib_reg",
+                    rule: "padrão [0-9]{6}",
+                    value: v.clone(),
+                });
+            }
         }
         let dif = [
             g.p_dif_uf.as_ref(),
@@ -438,7 +495,7 @@ fn validate_ibscbs(i: &Ibscbs) -> Result<(), BuildError> {
             ("p_dif_cbs", &g.p_dif_cbs),
         ] {
             if let Some(v) = value {
-                validate_decimal(field, v, 3, 2)?;
+                validate_decimal(field, v, 3)?;
             }
         }
     }

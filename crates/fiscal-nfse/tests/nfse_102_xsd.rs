@@ -168,3 +168,62 @@ fn escaping_stays_xml_safe_and_invalid_decimal_is_rejected() {
     data.valores.v_serv = "1.000".into();
     assert_eq!(build_dps_xml(&data).unwrap_err().field, "valores.v_serv");
 }
+
+#[test]
+fn lexical_decimal_and_ibs_patterns_match_xsd() {
+    let mut data = sample();
+    data.valores.v_serv = "100".into();
+    assert!(
+        fiscal_xsd::schemas::dps_102()
+            .validate(&build_dps_xml(&data).unwrap())
+            .is_ok()
+    );
+
+    data.ibscbs.as_mut().unwrap().g_ibscbs = Some(IbscbsSituacao {
+        c_cred_pres: Some("ABC".into()),
+        cst_reg: Some("XX0".into()),
+        c_class_trib_reg: Some("BAD".into()),
+        p_dif_uf: None,
+        p_dif_mun: None,
+        p_dif_cbs: None,
+    });
+    let error = build_dps_xml(&data).unwrap_err();
+    assert_eq!(error.field, "ibscbs.g_ibscbs.c_cred_pres");
+
+    for (field, value) in [("cst_reg", "XX0"), ("c_class_trib_reg", "BAD")] {
+        let mut invalid = sample();
+        invalid.ibscbs.as_mut().unwrap().g_ibscbs = Some(IbscbsSituacao {
+            c_cred_pres: None,
+            cst_reg: Some(if field == "cst_reg" {
+                value.into()
+            } else {
+                "000".into()
+            }),
+            c_class_trib_reg: Some(if field == "c_class_trib_reg" {
+                value.into()
+            } else {
+                "000001".into()
+            }),
+            p_dif_uf: None,
+            p_dif_mun: None,
+            p_dif_cbs: None,
+        });
+        assert_eq!(
+            build_dps_xml(&invalid).unwrap_err().field,
+            if field == "cst_reg" {
+                "ibscbs.g_ibscbs.cst_reg"
+            } else {
+                "ibscbs.g_ibscbs.c_class_trib_reg"
+            }
+        );
+    }
+}
+
+#[test]
+fn invalid_calendar_date_is_rejected_before_xml_generation() {
+    let mut data = sample();
+    data.ide.d_compet = "2026-02-30".into();
+    let error = build_dps_xml(&data).unwrap_err();
+    assert_eq!(error.field, "d_compet");
+    assert!(error.rule.contains("calendário"));
+}

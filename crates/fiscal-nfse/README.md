@@ -27,7 +27,8 @@ aplicação.
 ### Leiaute 1.02 / NT009
 
 O módulo `fiscal_nfse::nfse_102` gera explicitamente `versao="1.02"` e retorna
-`Result<String, BuildError>`; assim, enumerações, datas, decimais, escolhas de
+`Result<String, BuildError>`; assim, enumerações, datas de calendário, decimais
+lexicais, escolhas de
 endereço e grupos IBS/CBS incompletos são rejeitados antes de gerar XML. A ordem do
 `infDPS` segue o XSD oficial: `toma`, `indDest`, `dest`, `interm`, `serv`,
 `valores`, `IBSCBS`. `IBSCBS` representa somente os campos declarados pelo
@@ -57,7 +58,8 @@ O bundle materializa todos os imports offline e não consulta a rede.
 
 Os testes sintéticos cobrem falha anterior e correção dos grupos `gTribRegular`/
 `gDif` dentro de um único `gIBSCBS`, endereço sem `endNac`/`endExt`, requireds,
-enumeração `indDest`, precisão decimal e escape XML. A validação completa contra
+enumerações e padrões de códigos IBS/CBS, datas de calendário, gramática decimal
+(`100` e `100.00` são aceitos quando o XSD permite) e escape XML. A validação completa contra
 o XSD oficial continua sendo necessária; a API não calcula tributos, não apura
 valores e não cobre endpoints ou regras de negócio além das estruturas explícitas.
 
