@@ -15,3 +15,8 @@ pub mod certificate {
 pub mod sefaz {
     pub use fiscal_sefaz::*;
 }
+
+/// Compila e executa os exemplos do README publicado no crates.io.
+#[cfg(doctest)]
+#[doc = include_str!("../README.crate.md")]
+struct ReadmeDoctests;

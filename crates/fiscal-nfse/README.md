@@ -1,19 +1,33 @@
-# fiscal-nfse
+# fiscalbr-nfse
 
-NFS-e Nacional (DPS 1.01) para o ecossistema fiscal-rs.
+Tipos e geração de XML para a **NFS-e Nacional** (DPS 1.01), usada pelos municípios
+que aderiram ao Ambiente Nacional. Para NF-e e NFC-e, o ponto de entrada é o crate
+[`fiscalbr`](https://crates.io/crates/fiscalbr).
 
-Implementa o leiaute publicado pela RFB/SEFIN (`http://www.sped.fazenda.gov.br/nfse`). Diferente dos sistemas municipais ABRASF (ver `fiscal-nfse-mun`), a NFS-e Nacional usa transporte REST, assinatura envelopada em `<infDPS>` e chave de 50 dígitos.
+Para municípios com sistema próprio, use
+[`fiscalbr-nfse-mun`](https://crates.io/crates/fiscalbr-nfse-mun).
 
 ## Uso
 
-```rust
-use fiscal_nfse::{build_dps_xml, types::*};
+O nome usado no código é `fiscal_nfse`. A assinatura vem do crate
+[`fiscalbr-crypto`](https://crates.io/crates/fiscalbr-crypto). Com um `DpsBuildData`
+preenchido:
+
+```rust,ignore
+use fiscal_crypto::certificate::sign_dps_xml;
+use fiscal_nfse::build_dps_xml;
 
 let xml = build_dps_xml(&data);
-// assinar com fiscal_crypto::sign_dps_xml(&xml, &private_key, &cert)
-// comprimir com gzip e POST para o SEFIN Nacional
+let assinado = sign_dps_xml(&xml, &private_key, &certificate)?;
 ```
 
-## Municipios cobertos
+O envio à SEFIN Nacional (REST, com o XML comprimido em gzip) fica por conta da sua
+aplicação.
 
-Todos os municípios que aderiram ao Ambiente Nacional (SEFIN). Para municípios com sistemas próprios (São Paulo PMSP, Sorocaba DSF, Guarulhos GINFES, etc.) use [`fiscal-nfse-mun`](../fiscal-nfse-mun).
+Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
+
+## License
+
+MIT License — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
+
+Copyright (c) 2026 Gladson Brito

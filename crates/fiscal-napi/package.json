@@ -30,7 +30,8 @@
   ],
   "files": [
     "index.js",
-    "index.d.ts"
+    "index.d.ts",
+    "README.md"
   ],
   "optionalDependencies": {
     "@immensa3g/fiscalbr-linux-x64-gnu": "0.8.1",
