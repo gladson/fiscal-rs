@@ -340,7 +340,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
         run: |
-          for tarball in artifacts/*.tgz; do
+          for tarball in ./artifacts/*.tgz; do
             test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr' && continue
             npm publish "$tarball" --access public --provenance
           done
@@ -377,7 +377,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}'
         run: |
-          for tarball in artifacts/*.tgz; do
+          for tarball in ./artifacts/*.tgz; do
             if test "$(tar -xOf "$tarball" package/package.json | jq -r .name)" = '@immensa3g/fiscalbr'; then
               npm publish "$tarball" --access public --provenance
             fi
@@ -518,6 +518,8 @@ jobs:
         run: |
           version=$(jq -r '.version' release-versions.json)
           tag="v$version"
+          git config user.name 'Gladson Brito'
+          git config user.email 'gbrito@paytech.com.br'
           git tag -a "$tag" -m "Release $tag"
           git push origin "$tag"
           gh release create "$tag" --verify-tag --generate-notes
