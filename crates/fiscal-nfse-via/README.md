@@ -16,7 +16,9 @@ NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, 
 | XML da nota, conferido com o XSD oficial 1.01 | Implementado, sem assinatura |
 | XML dos eventos de cancelamento e de substituição, conferido com o XSD oficial | Implementado, sem assinatura |
 | XML da manifestação do adquirente | Implementado, mas recusado pelo XSD oficial (veja abaixo) |
-| Cálculo e conferência dos tributos | Não implementado |
+| Cálculo de ISSQN, IBS e CBS | Implementado; arredondamento pendente de confirmação oficial |
+| Regras do Anexo IV que não dependem do Ambiente Nacional | Implementado, com o código oficial |
+| Transmissão ao Ambiente Nacional | Não implementado |
 
 ## Uso
 
@@ -43,9 +45,16 @@ fn main() -> Result<(), ViaError> {
 }
 ```
 
-Para emitir, preencha uma `NfseVia`, gere a chave com `NfseVia::componentes_chave` e
+Para emitir, calcule os valores com `calculo::EntradaCalculo`, preencha uma `NfseVia`,
+confira com `regras::conferir_nota`, gere a chave com `NfseVia::componentes_chave` e
 passe as duas para `build_nfse_via_xml`. Para os eventos, preencha um `EventoVia` e use
 `build_evento_via_xml`. Os XMLs saem sem assinatura.
+
+### Arredondamento
+
+O Anexo IV não diz como arredondar nem se há tolerância na conferência dos valores. O
+crate arredonda meio centavo para cima, como no exemplo do Anexo V (R$ 30,00 a 1,75% dão
+R$ 0,53), e compara sem tolerância. Confirme com a Receita Federal antes de emitir.
 
 ### Manifestação do adquirente
 
