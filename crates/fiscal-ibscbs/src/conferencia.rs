@@ -60,10 +60,11 @@ pub struct Divergencia {
     /// Número do item, ou `None` nos totais.
     pub item: Option<u32>,
     /// Código da regra na nota técnica, como `"UB35-10"`. Na NFS-e, que não numera as
-    /// regras, é o da rejeição, como `"E1530"`.
+    /// regras, é o da rejeição, como `"E1530"`, ou um identificador deste crate, quando
+    /// não há código oficial: veja [`GRUPO_AUSENTE`](crate::nfse::GRUPO_AUSENTE).
     pub regra: &'static str,
-    /// Código da rejeição, como 1041.
-    pub rejeicao: u16,
+    /// Código oficial da rejeição, como 1041, ou `None` quando nenhum foi publicado.
+    pub rejeicao: Option<u16>,
     /// O que está errado, com o valor esperado quando há um.
     pub motivo: String,
 }
@@ -79,10 +80,11 @@ impl fmt::Display for Divergencia {
             motivo,
             ..
         } = self;
-        if regra.starts_with('E') {
-            return write!(f, "{motivo} (rejeição {regra})");
+        match rejeicao {
+            None => write!(f, "{motivo} ({regra}, sem código oficial)"),
+            Some(_) if regra.starts_with('E') => write!(f, "{motivo} (rejeição {regra})"),
+            Some(rejeicao) => write!(f, "{motivo} (regra {regra}, rejeição {rejeicao})"),
         }
-        write!(f, "{motivo} (regra {regra}, rejeição {rejeicao})")
     }
 }
 
@@ -155,7 +157,7 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
             divergencias.push(Divergencia {
                 item: Some(item.item_number),
                 regra: "VB01-10",
-                rejeicao: 1105,
+                rejeicao: Some(1105),
                 motivo: diferenca("vItem", Cents(*informado), Cents(*esperado)),
             });
         }
@@ -165,7 +167,7 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
             divergencias.push(Divergencia {
                 item: None,
                 regra: "W60-10",
-                rejeicao: 1094,
+                rejeicao: Some(1094),
                 motivo: diferenca("vNFTot", Cents(total), Cents(soma)),
             });
         }
@@ -265,7 +267,7 @@ impl Conferencia<'_> {
         self.divergencias.push(Divergencia {
             item: self.item,
             regra,
-            rejeicao,
+            rejeicao: Some(rejeicao),
             motivo: motivo.into(),
         });
     }

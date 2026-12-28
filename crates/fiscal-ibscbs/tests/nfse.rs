@@ -50,7 +50,10 @@ fn previa(op: &Operacao) -> IbsCbs {
 
 fn codigos(divergencias: &[Divergencia]) -> Vec<&'static str> {
     for d in divergencias {
-        assert_eq!(d.regra, format!("E{:04}", d.rejeicao), "{d}");
+        match d.rejeicao {
+            Some(rejeicao) => assert_eq!(d.regra, format!("E{rejeicao:04}"), "{d}"),
+            None => assert_eq!(d.regra, GRUPO_AUSENTE, "{d}"),
+        }
     }
     divergencias.iter().map(|d| d.regra).collect()
 }
@@ -398,15 +401,26 @@ fn cst_sem_tributacao_nao_tem_grupos() {
 #[test]
 fn cst_com_tributacao_exige_o_grupo_na_dps() {
     for (competencia, simples, esperados) in [
-        ("2026-12-31", false, vec!["E0960"]),
+        ("2026-12-31", false, vec![GRUPO_AUSENTE]),
         ("2026-12-31", true, vec![]),
-        ("2027-01-01", true, vec!["E0960"]),
+        ("2027-01-01", true, vec![GRUPO_AUSENTE]),
     ] {
         let mut op = operacao(competencia, "000", "000001");
         op.g_ibs_cbs = None;
         op.simples_nacional = simples;
         assert_eq!(codigos(&conferir_dps(&op)), esperados, "{competencia}");
     }
+
+    // Não há código oficial para a falta: nada pode parecer uma rejeição publicada.
+    let mut op = operacao("2027-03-01", "000", "000001");
+    op.g_ibs_cbs = None;
+    let divergencias = conferir_dps(&op);
+    assert_eq!(divergencias[0].rejeicao, None);
+    assert_eq!(
+        divergencias[0].to_string(),
+        "o CST tem tributação, mas falta gIBSCBS na DPS \
+         (fiscalbr:gIBSCBS-ausente, sem código oficial)"
+    );
 }
 
 #[test]

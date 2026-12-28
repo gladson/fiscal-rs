@@ -34,9 +34,8 @@
 //!   dois.
 //! - **Alíquotas de 2026 em janeiro e fevereiro de 2027.** São aceitas, como na NF-e. O
 //!   anexo não fala delas.
-//! - **E0960.** O Anexo I v1.02 não tem esse código. Ele é usado aqui para a falta do
-//!   `gIBSCBS`, o caso oposto ao da E0961, porque a NT 009 v1.02 (item 2.16) liga a
-//!   presença do grupo ao `ind_gIBSCBS`.
+//! - **Falta do `gIBSCBS` na DPS.** O Anexo I v1.02 só publica código para o grupo
+//!   indevido (E0961). A falta sai como [`GRUPO_AUSENTE`], sem código de rejeição.
 //!
 //! # O que não é conferido
 //!
@@ -57,6 +56,15 @@ use crate::classificacao::{
 use crate::conferencia::{Codigo, Divergencia, TOLERANCIA, diferenca, parcela};
 use crate::erro::{Erro, Result, Tributo};
 use crate::vigencia::{Aliquotas, aliquota_aceita};
+
+/// Identificador **deste crate, não oficial**, da falta do `gIBSCBS` na DPS quando o CST
+/// tem tributação.
+///
+/// É uma regra derivada: o Anexo I v1.02 proíbe o grupo quando o `ind_gIBSCBS` é zero
+/// (E0961), e a NT 009 v1.02 (item 2.16) diz que a obrigatoriedade dele depende do mesmo
+/// indicador. Nenhum dos dois publica um código para a falta, então a
+/// [`Divergencia::rejeicao`] é `None`.
+pub const GRUPO_AUSENTE: &str = "fiscalbr:gIBSCBS-ausente";
 
 /// Um valor para cada tributo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -332,7 +340,8 @@ pub fn prever(op: &Operacao, aliquotas: Aliquotas) -> Result<Option<IbsCbs>> {
 }
 
 /// Confere a classificação e os grupos do IBS e da CBS da DPS, antes do envio: regras
-/// E0850, E0958 a E0961, E0964, E0965 e E0969 a E0972.
+/// E0850, E0958, E0959, E0961, E0964, E0965 e E0969 a E0972, e a falta do `gIBSCBS`
+/// ([`GRUPO_AUSENTE`]).
 pub fn conferir_dps(op: &Operacao) -> Vec<Divergencia> {
     let mut c = Conferencia::default();
     if op.competencia.year() < 2026 {
@@ -348,11 +357,14 @@ pub fn conferir_dps(op: &Operacao) -> Vec<Divergencia> {
     };
     let tributa = classe.regra(Grupo::IbsCbs) == Regra::Exige;
     let Some(grupo) = &op.g_ibs_cbs else {
-        c.apontar_se(
-            tributa && !op.dispensada(),
-            ("E0960", 960),
-            "o CST exige gIBSCBS",
-        );
+        if tributa && !op.dispensada() {
+            c.0.push(Divergencia {
+                item: None,
+                regra: GRUPO_AUSENTE,
+                rejeicao: None,
+                motivo: "o CST tem tributação, mas falta gIBSCBS na DPS".into(),
+            });
+        }
         return c.0;
     };
     if !tributa {
@@ -517,7 +529,7 @@ impl Conferencia {
         self.0.push(Divergencia {
             item: None,
             regra,
-            rejeicao,
+            rejeicao: Some(rejeicao),
             motivo: motivo.into(),
         });
     }

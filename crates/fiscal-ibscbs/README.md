@@ -103,8 +103,9 @@ assert_eq!(divergencias[0].regra, "E1582"); // R$ 0,02 de diferença
 - A base desconta PIS e COFINS só em 2026, e o total soma IBS e CBS a partir de 2027.
 - R$ 0,01 de diferença é aceito nos valores que o anexo compara com a calculadora oficial. A
   base (E1530) e o total (E1555) devem ser exatos.
-- O CST diz se o `gIBSCBS` deve ir na DPS. O grupo indevido é a rejeição E0961. A falta dele
-  sai como E0960, código que não está no Anexo I v1.02.
+- O CST diz se o `gIBSCBS` deve ir na DPS. O grupo indevido é a rejeição E0961. Para a falta
+  dele não há código publicado: ela sai como `nfse::GRUPO_AUSENTE`, um identificador deste
+  crate, com `rejeicao` igual a `None`.
 - A documentação do módulo lista os pontos sem confirmação oficial, como o arredondamento da
   alíquota efetiva em duas casas e o desconto do diferimento.
 
