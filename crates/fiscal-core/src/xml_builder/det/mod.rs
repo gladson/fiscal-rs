@@ -7,7 +7,7 @@ mod prod;
 mod tests;
 
 use crate::FiscalError;
-use crate::format_utils::{format_cents, format_decimal, format_rate4};
+use crate::format_utils::{format_cents, format_decimal, format_rate, format_rate4};
 use crate::newtypes::{Cents, Rate4};
 use crate::tax_ibs_cbs;
 use crate::tax_icms::{self, IcmsTotals};
@@ -389,7 +389,7 @@ pub(crate) fn build_det(
     let mut v_ipi_devol = 0i64;
     let imposto_devol_xml = if let Some(ref devol) = item.imposto_devol {
         v_ipi_devol = devol.v_ipi_devol.0;
-        let p_devol_str = format_decimal(devol.p_devol.0 as f64 / 100.0, 2);
+        let p_devol_str = format_rate(devol.p_devol.0, 2);
         let v_ipi_devol_str = format_cents(devol.v_ipi_devol.0, 2);
         tag(
             "impostoDevol",

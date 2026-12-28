@@ -2853,3 +2853,16 @@ fn v_item_emitted_for_item_without_ibs_cbs_when_another_item_has_it() {
         "vItem must be emitted even for items without IBS/CBS when another item has it"
     );
 }
+
+/// Em `f64`, o primeiro preço saía como `1234567.8899999999`.
+#[test]
+fn preco_unitario_grande_sai_exato() {
+    let mut item = sample_item().taxable_unit_price(Cents(12_345_678_901));
+    item.unit_price = Cents(123_456_789);
+    let xml = build_det(&item, &sample_build_data()).unwrap().xml;
+    assert!(xml.contains("<vUnCom>1234567.8900000000</vUnCom>"), "{xml}");
+    assert!(
+        xml.contains("<vUnTrib>123456789.0100000000</vUnTrib>"),
+        "{xml}"
+    );
+}
