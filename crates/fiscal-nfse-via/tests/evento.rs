@@ -7,6 +7,7 @@ use fiscal_nfse_via::evento::*;
 use fiscal_nfse_via::nota::Ambiente;
 use fiscal_nfse_via::{ViaError, build_evento_via_xml};
 use fiscal_xsd::XsdSchema;
+use fiscal_xsd::schemas::{NFSE_VIA_ARQUIVOS, nfse_via_evento};
 
 const MOTIVO: &str = "Serviço não prestado ao usuário";
 
@@ -14,7 +15,7 @@ const MOTIVO: &str = "Serviço não prestado ao usuário";
 /// dos padrões da manifestação. Todo o resto é igual ao oficial.
 static XSD_SEM_ANCORAS: LazyLock<XsdSchema> = LazyLock::new(|| {
     const ARQUIVO: &str = "tiposEventos_v1.01.xsd";
-    let arquivos: Vec<(&'static str, &'static [u8])> = PACOTE
+    let arquivos: Vec<(&'static str, &'static [u8])> = NFSE_VIA_ARQUIVOS
         .iter()
         .map(|&(nome, bytes)| {
             if nome != ARQUIVO {
@@ -113,7 +114,7 @@ fn cancelamento_e_substituicao_passam_no_xsd_oficial() {
         (substituicao(Some(MOTIVO)), "105102"),
     ] {
         let xml = assinado(&e);
-        assert_eq!(XSD_EVENTO.validate(&xml), Ok(()), "{xml}");
+        assert_eq!(nfse_via_evento().validate(&xml), Ok(()), "{xml}");
         let id = format!("<infEventoVia id=\"EVT{}{codigo}001\">", e.ch_nfse_via);
         assert!(xml.contains(&id), "{xml}");
         assert!(xml.contains(&format!("<nSeqEvento>001</nSeqEvento><e{codigo}>")));
@@ -131,7 +132,10 @@ fn xsd_oficial_recusa_eventos_fora_do_leiaute() {
     ] {
         let alterado = valido.replace(de, para);
         assert_ne!(alterado, valido);
-        assert!(XSD_EVENTO.validate(&alterado).is_err(), "aceitou {para}");
+        assert!(
+            nfse_via_evento().validate(&alterado).is_err(),
+            "aceitou {para}"
+        );
     }
 }
 
@@ -169,7 +173,7 @@ fn manifestacao_so_passa_no_xsd_sem_as_ancoras() {
         let xml = assinado(&e);
         assert_eq!(XSD_SEM_ANCORAS.validate(&xml), Ok(()), "{xml}");
 
-        let erros = XSD_EVENTO.validate(&xml).unwrap_err();
+        let erros = nfse_via_evento().validate(&xml).unwrap_err();
         assert!(!erros.is_empty());
         for erro in erros {
             assert!(

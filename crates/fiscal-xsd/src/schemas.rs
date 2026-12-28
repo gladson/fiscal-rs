@@ -40,6 +40,12 @@ mod nfse_102;
 #[cfg(feature = "nfse_102")]
 pub use nfse_102::{cnc, dps as dps_102, evento, nfse};
 
+#[cfg(feature = "nfse-via")]
+mod nfse_via_101;
+
+#[cfg(feature = "nfse-via")]
+pub use nfse_via_101::{NFSE_VIA_ARQUIVOS, nfse_via, nfse_via_evento};
+
 #[cfg(feature = "abrasf")]
 mod abrasf_203;
 
