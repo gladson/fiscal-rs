@@ -166,8 +166,14 @@ pub enum CalculationMethod {
     /// os dois ficam sem IBS, CBS e IS. A partir dessa data, os dois somam esses
     /// tributos, inclusive os monofásicos. O `vNF` é igual ao dos outros métodos.
     ///
-    /// Nos métodos `V1` e `V2`, `vNFTot` soma IBS, CBS e IS em qualquer data e
-    /// `vItem` nunca soma.
+    /// É o método que cumpre as regras VB01-10, VB01-20 e W60-10 da NT 2025.002 v1.62.
+    /// Nos métodos `V1` e `V2`, `vNFTot` soma IBS, CBS e IS em qualquer data e `vItem`
+    /// nunca soma, então uma nota com esses tributos descumpre as três quando elas
+    /// entrarem em vigor (a W60-10, em 26/04/2027). Os dois não mudam para manter a
+    /// saída de quem já os usa.
+    ///
+    /// No faturamento direto de veículo novo (`tpOp` 2), `vItem` e `vNFTot` ficam sem
+    /// ICMS-ST, FCP-ST, ICMS monofásico retido e IPI devolvido (VB01-20).
     RtcByDate = 3,
 }
 
@@ -187,6 +193,9 @@ pub enum TaxRegime {
     SimplesExcess = 2,
     /// `CRT=3` — Normal regime (Lucro Real or Lucro Presumido).
     Normal = 3,
+    /// `CRT=4` — microempreendedor individual (MEI). Usa CSOSN, como o Simples Nacional, e não
+    /// informa o grupo `IBSCBS` (NT 2024.001 e NT 2026.005).
+    Mei = 4,
 }
 
 /// Contingency type used when the primary SEFAZ authorizer is unavailable.

@@ -7,6 +7,7 @@ use fiscal_nfse_via::ViaError;
 use fiscal_nfse_via::calculo::{AliquotasIbsCbs, EntradaCalculo};
 use fiscal_nfse_via::nota::*;
 use fiscal_nfse_via::regras::conferir_nota;
+use fiscal_xsd::schemas::nfse_via;
 
 fn data(s: &str) -> FiscalDateTime {
     s.parse().unwrap()
@@ -137,7 +138,7 @@ fn nota_calculada_passa_nas_regras_e_no_xsd() {
             assert_eq!(conferir_nota(&n, n.dh_emi), [], "vServ {v_serv}");
         }
         let xml = com_assinatura_ficticia(&xml(&n));
-        assert_eq!(XSD_NOTA.validate(&xml), Ok(()));
+        assert_eq!(nfse_via().validate(&xml), Ok(()));
     }
 }
 

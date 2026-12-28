@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `index.d.ts` traz o tipo `InvoiceBuildData` e os dos grupos dela, com a descrição de cada
+  campo em português. O pacote publicado mantém os comentários.
+- `calcularIbsCbs`, `conferirNfe` e `conferirNfse`: cálculo e conferência do IBS e da CBS.
+  Experimentais.
+- `faturamentoDiretoSemSt`: opção da nota que deixa a ST fora do `vNF` no faturamento direto
+  de veículo novo. O padrão não muda.
+- `taxRegime: 'mei'`, o `CRT` 4. `conferirNfe` aponta CSOSN e CFOP que o MEI não pode usar.
+- `addInfPaa`: inclui o Provedor de Assinatura e Autorização no XML.
+
+### Changed
+
+- `buildInvoice` e `buildAndSignInvoice` recebem `InvoiceBuildData` no lugar de `any`. Nada
+  muda em JavaScript. Em TypeScript, uma nota com nome de campo errado ou guardada em uma
+  variável sem tipo pode deixar de compilar: declare a variável como `InvoiceBuildData`.
+
+### Fixed
+
+- O FCP-ST (`icmsVFcpSt`) dos itens com CSOSN 201, 202, 203 e 900 entra em `vFCPST` e em
+  `vNF`, como já entrava com CST. **O valor da nota muda** para quem informa esse campo.
+
 ## [0.2.0](https://github.com/gladson/fiscal-rs/releases/tag/fiscal-napi-v0.2.0) - 2026-03-14
 
 ### Added

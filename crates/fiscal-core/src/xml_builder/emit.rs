@@ -1,11 +1,13 @@
 //! Build the `<emit>` (issuer/emitter) group of the NF-e XML.
 
+use super::campo;
 use super::tax_id::TaxId;
+use crate::FiscalError;
 use crate::types::InvoiceBuildData;
 use crate::xml_utils::{TagContent, tag};
 
 /// Build the `<emit>` element with issuer data and address.
-pub(crate) fn build_emit(data: &InvoiceBuildData) -> String {
+pub(crate) fn build_emit(data: &InvoiceBuildData) -> Result<String, FiscalError> {
     let iss = &data.issuer;
     let tid = TaxId::new(&iss.tax_id);
 
@@ -56,7 +58,24 @@ pub(crate) fn build_emit(data: &InvoiceBuildData) -> String {
         TagContent::Text(&(iss.tax_regime as u8).to_string()),
     ));
 
-    tag("emit", &[], TagContent::Children(children))
+    if data.schema_version.is_pl010() {
+        if let Some(ref regime) = iss.tp_regime_ibs_cbs {
+            let aceitos = ["1", "2", "3", "4"];
+            children.push(campo::codigo("tpRegimeIBSCBS", regime, &aceitos)?);
+        }
+        if let Some(ref isuf) = iss.isuf_emit {
+            children.push(campo::digitos("ISUFEmit", isuf, &[8, 9])?);
+        }
+        if let Some(ref id) = iss.id_adicional {
+            children.push(campo::identificacao_adicional(id)?);
+        }
+        if let Some(ref tipo) = iss.c_ind_op_cn {
+            let tipo = campo::codigo("cIndOpCN", tipo, &["1", "2", "3", "4", "5"])?;
+            children.push(tag("gContranotaPR", &[], TagContent::Children(vec![tipo])));
+        }
+    }
+
+    Ok(tag("emit", &[], TagContent::Children(children)))
 }
 
 /// Build address child tags (xLgr … fone), reused for emit/dest/retirada/entrega.

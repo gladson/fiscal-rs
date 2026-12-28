@@ -14,8 +14,11 @@ acessa a rede, não gera XML e não usa ponto flutuante.
 | Alíquota efetiva, com redução e redutor de compras governamentais | Implementado |
 | Diferimento, valor do tributo e totais | Implementado |
 | Tabelas de CST, cClassTrib e cCredPres | Implementado; as exceções por finalidade, regime e compra governamental, não |
-| Base de cálculo de cada documento | Não implementado; quem chama informa a base |
-| Redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
+| Preenchimento dos grupos da NF-e e da NFC-e | Implementado |
+| Conferência da NF-e e da NFC-e | Implementado para `gIBSCBS`, `IBSCBSTot`, `vItem`, `vNFTot` e os campos novos da reforma |
+| Prévia e conferência da NFS-e nacional 1.02 | Implementado; a prévia não calcula o crédito presumido |
+| Base de cálculo | Implementado só para a NFS-e nacional; nos outros documentos, quem chama informa a base |
+| Cálculo de redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
 
 ## Uso
 
@@ -35,6 +38,106 @@ let totais = totalizar(&[calculado, calculado])?;
 assert_eq!(totais.v_cbs, Cents(20_800));
 # Ok::<(), fiscal_ibscbs::Erro>(())
 ```
+
+## NF-e e NFC-e
+
+`adaptadores::nfe` converte o resultado para os tipos do `fiscalbr-core`. O XML de quem já
+informa os grupos prontos não muda.
+
+```rust
+use fiscal_core::{FiscalDate, newtypes::Cents, tax_ibs_cbs::IbsCbsData};
+use fiscal_ibscbs::{Aliquotas, Item, adaptadores::nfe, totalizar};
+
+let data = FiscalDate::new(2027, 3, 1).unwrap();
+let nota = nfe::calcular(data, &[nfe::ItemDaNota::new("200", "200034", Cents(100_000))])?;
+assert_eq!(nota.total.g_cbs_v_cbs.as_deref(), Some("41.60")); // redução de 60% da tabela
+
+// Ou um item de cada vez, com os percentuais informados por quem chama.
+let item = Item::new(Cents(100_000), Aliquotas::vigentes(data)?).calcular()?;
+let do_item = IbsCbsData::new("000", "000001").g_ibs_cbs(nfe::grupo(&item));
+let da_nota = nfe::total(&totalizar(&[item])?);
+# Ok::<(), fiscal_ibscbs::Erro>(())
+```
+
+`nfe::calcular` só cobre alíquota padrão, redução e diferimento. Se o código exige outro
+grupo, devolve erro.
+
+`conferir_nfe` lê a nota pronta e devolve as regras da NT 2025.002 v1.62 que ela não cumpre,
+com o item, a rejeição e o valor esperado:
+
+```text
+item 1: vCBS é 104.02, mas o esperado é 104.00 (regra UB67-10, rejeição 1069)
+```
+
+- Nos valores calculados, R$ 0,01 de diferença é aceito e R$ 0,02, não. Totais, `vIBS` e
+  alíquota efetiva devem ser exatos, porque a NT não dá tolerância para eles.
+- `conferir_valor_total_nfe` confere `vItem` e `vNFTot`. É uma função separada porque essas
+  regras ainda não estão em vigor e o método de cálculo padrão do `fiscalbr-core` não as
+  cumpre. `CalculationMethod::RtcByDate` cumpre.
+- `conferir_campos_nfe` confere os outros campos da reforma: tipo da nota de crédito ou de
+  débito, `cIndOp`, `ISUFEmit`, `gIdentificacaoAdicional`, `gContranotaPR`, `nDPI`, valor
+  líquido, `DFeReferenciado`, `gPagAntecipado`, `ICMSPrevistoPagtoAntecip`, `gPgtoVinc` e
+  Simples Nacional. O que a NT só orienta, sem rejeição publicada, sai com `rejeicao` igual a
+  `None`.
+- Uma nota sem divergências ainda pode ser rejeitada. A documentação do módulo `conferencia`
+  lista o que ele não confere.
+
+## NFS-e nacional 1.02
+
+A DPS leva só a classificação; quem calcula é o Sistema Nacional. O módulo `nfse` confere a
+DPS antes do envio, calcula o grupo `IBSCBS` esperado e compara com o que a NFS-e trouxe:
+
+```rust
+use fiscal_core::{FiscalDate, newtypes::Cents};
+use fiscal_ibscbs::Aliquotas;
+use fiscal_ibscbs::nfse::{GrupoDps, Operacao, conferir_dps, conferir_nfse, prever};
+
+let data = FiscalDate::new(2027, 3, 1).unwrap();
+let mut servico = Operacao::new(data, Cents(100_000), "000", "000001");
+servico.v_issqn = Cents(5_000);
+servico.g_ibs_cbs = Some(GrupoDps::default());
+assert!(conferir_dps(&servico).is_empty());
+
+let previa = prever(&servico, Aliquotas::vigentes(data)?)?.unwrap();
+assert_eq!(previa.v_tot_nf, Cents(109_976)); // 1000,00 + 98,80 + 0,96
+
+// O que voltou na NFS-e, preenchido por quem lê o XML.
+let mut devolvido = previa.clone();
+devolvido.g_cbs.as_mut().unwrap().valor = Cents(9_882);
+devolvido.v_tot_nf = Cents(109_978);
+let divergencias = conferir_nfse(&servico, Some(&devolvido))?;
+assert_eq!(divergencias[0].regra, "E1582"); // R$ 0,02 de diferença
+# Ok::<(), fiscal_ibscbs::Erro>(())
+```
+
+`ler_nfse` preenche a operação e o grupo devolvido a partir do XML da NFS-e:
+
+```rust,no_run
+use fiscal_ibscbs::nfse::{conferir_nfse, ler_nfse};
+
+let xml = std::fs::read("nfse.xml").unwrap();
+if let Some(nota) = ler_nfse(&xml)? {
+    let divergencias = conferir_nfse(&nota.operacao, nota.ibs_cbs.as_ref())?;
+    println!("{} divergências", divergencias.len());
+}
+# Ok::<(), fiscal_ibscbs::Erro>(())
+```
+
+- **Ler o XML não valida a assinatura** nem o esquema, e a conferência só cobre o IBS e a CBS.
+  Uma nota sem divergências pode ser falsa, estar cancelada ou ter erro em outro campo.
+- As regras são as do Anexo I v1.02, da produção restrita. O módulo não depende do
+  `fiscalbr-nfse`.
+- A conferência cobre compra governamental (redutor e soma no ente comprador), crédito
+  presumido e tributação regular. A prévia não calcula o crédito presumido, porque o
+  percentual não está na DPS.
+- A base desconta PIS e COFINS só em 2026, e o total soma IBS e CBS a partir de 2027.
+- R$ 0,01 de diferença é aceito nos valores que o anexo compara com a calculadora oficial. A
+  base (E1530) e o total (E1555) devem ser exatos.
+- O CST diz se o `gIBSCBS` deve ir na DPS. O grupo indevido é a rejeição E0961. Para a falta
+  dele não há código publicado: ela sai como `nfse::GRUPO_AUSENTE`, um identificador deste
+  crate, com `rejeicao` igual a `None`.
+- A documentação do módulo lista os pontos sem confirmação oficial, como o arredondamento da
+  alíquota efetiva em duas casas e o desconto do diferimento.
 
 ## Alíquotas por data
 
@@ -96,6 +199,8 @@ Uma coluna nova, ausente ou com valor desconhecido interrompe a geração.
 
 - [LC 214/2025, texto atualizado](https://www2.camara.leg.br/legin/fed/leicom/2025/leicomplementar-214-16-janeiro-2025-796905-normaatualizada-pl.html)
 - [NT 2025.002-RTC v1.62](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=jSbrC2dPO8M=), de 24/12/2026
+- [Anexo I da NFS-e nacional v1.02](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc-producao-restrita-piloto), de 10/12/2026
+- [NT 009 SE/CGNFS-e v1.02](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-009-se-cgnfse-v1-02.pdf), de 23/10/2026
 - [IT 2025.002 v1.80](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=RdNyv0aHySw=), de 23/12/2026
 - [IT 2026.002 v2.00](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=nyJ5CJntHW4=) e [IT 2026.005 v1.00](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=uBodmot89E4=), de 24/12/2026
 - [Comunicado Conjunto RFB/CGIBS](https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/comunicado-conjunto-receita-federal-do-brasil-2013-rfb-e-comite-gestor-do-ibs-2013-cgibs), de 24/12/2026

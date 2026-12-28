@@ -2,9 +2,12 @@ use base64::Engine as _;
 use sha1::{Digest, Sha1};
 
 use crate::FiscalError;
+use crate::datetime::{FiscalDate, FiscalDateTime};
+use crate::newtypes::Cents;
 use crate::types::{
     EmissionType, NfceQrCodeParams, PutQRTagParams, QrCodeVersion, SefazEnvironment,
 };
+use crate::xml_builder::total::decimal_to_cents;
 use crate::xml_utils::extract_xml_tag_value;
 
 // ── QR Code URL builder ─────────────────────────────────────────────────────
@@ -20,6 +23,9 @@ use crate::xml_utils::extract_xml_tag_value;
 /// Returns `FiscalError::MissingRequiredField` if:
 /// - v200 is requested without a CSC token or CSC ID
 /// - Offline mode is requested without `issued_at`, `total_value`, or `digest_value` (v200)
+///
+/// Devolve [`FiscalError::InvalidTaxData`] se o identificador do CSC, a data ou o valor
+/// total não for válido.
 pub fn build_nfce_qr_code_url(params: &NfceQrCodeParams) -> Result<String, FiscalError> {
     let url = ensure_query_param(&params.qr_code_base_url);
 
@@ -54,6 +60,7 @@ pub fn build_nfce_consult_url(
 /// # Errors
 ///
 /// Returns `FiscalError::XmlParsing` if required XML tags are missing.
+/// Devolve [`FiscalError::InvalidTaxData`] se a versão ou um campo da nota não for válido.
 /// Returns `FiscalError::MissingRequiredField` if CSC token/ID is missing for v200.
 /// Returns [`FiscalError::XmlGeneration`] if `<Signature` is not found in the XML.
 pub fn put_qr_tag(params: &PutQRTagParams) -> Result<String, FiscalError> {
@@ -65,7 +72,7 @@ pub fn put_qr_tag(params: &PutQRTagParams) -> Result<String, FiscalError> {
     let urlqr = params.qr_code_base_url.trim();
     let urichave = params.url_chave.trim();
 
-    let ver_num: u32 = ver.parse().unwrap_or(200);
+    let ver_num: u32 = ver.parse().map_err(|_| invalid("versão do QR Code", ver))?;
 
     if ver_num < 300 {
         if token.is_empty() {
@@ -88,14 +95,10 @@ pub fn put_qr_tag(params: &PutQRTagParams) -> Result<String, FiscalError> {
     // Extract fields from XML
     let ch_nfe = extract_xml_tag_attr(xml, "infNFe", "Id")
         .map(|id| id.strip_prefix("NFe").unwrap_or(&id).to_string())
-        .unwrap_or_default();
-    let tp_amb = extract_xml_tag_value(xml, "tpAmb").unwrap_or_default();
-    let dh_emi = extract_xml_tag_value(xml, "dhEmi").unwrap_or_default();
-    let tp_emis_str = extract_xml_tag_value(xml, "tpEmis").unwrap_or_else(|| "1".into());
-    let tp_emis: u32 = tp_emis_str.parse().unwrap_or(1);
-    let v_nf = extract_xml_tag_value(xml, "vNF").unwrap_or_else(|| "0.00".into());
-    let v_icms = extract_xml_tag_value(xml, "vICMS").unwrap_or_else(|| "0.00".into());
-    let digest_value = extract_xml_tag_value(xml, "DigestValue").unwrap_or_default();
+        .ok_or_else(|| FiscalError::XmlParsing("infNFe sem Id".into()))?;
+    let tp_amb = extract_xml_tag_value(xml, "tpAmb")
+        .ok_or_else(|| FiscalError::XmlParsing("tpAmb não encontrado".into()))?;
+    let tp_emis = extract_xml_tag_value(xml, "tpEmis").unwrap_or_else(|| "1".into());
 
     // Determine destination document and id type from <dest> block
     let (c_dest, tp_id_dest) = extract_dest_info(xml);
@@ -103,13 +106,16 @@ pub fn put_qr_tag(params: &PutQRTagParams) -> Result<String, FiscalError> {
     // Build QR Code URL
     let environment = match tp_amb.as_str() {
         "1" => SefazEnvironment::Production,
-        _ => SefazEnvironment::Homologation,
+        "2" => SefazEnvironment::Homologation,
+        _ => return Err(invalid("tpAmb", &tp_amb)),
     };
-    let emission_type = match tp_emis {
-        6 => EmissionType::SvcAn,
-        7 => EmissionType::SvcRs,
-        9 => EmissionType::Offline,
-        _ => EmissionType::Normal,
+    let emission_type = match tp_emis.as_str() {
+        "6" => EmissionType::SvcAn,
+        "7" => EmissionType::SvcRs,
+        "9" => EmissionType::Offline,
+        // Os outros tipos usam o QR Code da emissão normal.
+        "1" | "2" | "3" | "4" | "5" => EmissionType::Normal,
+        _ => return Err(invalid("tpEmis", &tp_emis)),
     };
     let version = if ver_num >= 300 {
         QrCodeVersion::V300
@@ -125,10 +131,10 @@ pub fn put_qr_tag(params: &PutQRTagParams) -> Result<String, FiscalError> {
         qr_code_base_url: urlqr.to_string(),
         csc_token: Some(token.to_string()),
         csc_id: Some(token_id.to_string()),
-        issued_at: Some(dh_emi),
-        total_value: Some(v_nf),
-        total_icms: Some(v_icms),
-        digest_value: Some(digest_value),
+        issued_at: extract_xml_tag_value(xml, "dhEmi"),
+        total_value: extract_xml_tag_value(xml, "vNF"),
+        total_icms: extract_xml_tag_value(xml, "vICMS"),
+        digest_value: extract_xml_tag_value(xml, "DigestValue"),
         dest_document: if c_dest.is_empty() {
             None
         } else {
@@ -183,7 +189,9 @@ fn build_v200(url: &str, params: &NfceQrCodeParams) -> Result<String, FiscalErro
             field: "CSC ID".into(),
         })?;
 
-    let csc_id: i64 = csc_id_str.parse().unwrap_or(0);
+    let csc_id: u32 = csc_id_str
+        .parse()
+        .map_err(|_| invalid("identificador do CSC", csc_id_str))?;
 
     if params.emission_type != EmissionType::Offline {
         // Online mode -- simplified
@@ -219,8 +227,8 @@ fn build_v200(url: &str, params: &NfceQrCodeParams) -> Result<String, FiscalErro
                 field: "digest_value".into(),
             })?;
 
-    let day = extract_day(issued_at);
-    let valor = format_value(total_value);
+    let day = extract_day(issued_at)?;
+    let valor = format_value(total_value)?;
     let dig_hex = str2hex(digest_value);
 
     let seq = format!(
@@ -271,8 +279,8 @@ fn build_v300(url: &str, params: &NfceQrCodeParams) -> Result<String, FiscalErro
             field: "sign_fn (RSA signer for v300 offline)".into(),
         })?;
 
-    let day = extract_day(issued_at);
-    let valor = format_value(total_value);
+    let day = extract_day(issued_at)?;
+    let valor = format_value(total_value)?;
     let tp_id_dest = params.dest_id_type.as_deref().unwrap_or("");
     let c_dest_raw = params.dest_document.as_deref().unwrap_or("");
     // Per PHP: "Caso Destinatário estrangeiro ou não identificado, informar apenas o separador"
@@ -325,23 +333,26 @@ fn str2hex(s: &str) -> String {
         })
 }
 
-/// Extract the day (`dd`) from an ISO date string (e.g. `2026-01-15T10:30:00-03:00` -> `"15"`).
-fn extract_day(iso_date: &str) -> String {
-    // ISO 8601: YYYY-MM-DDT... — day is at positions 8..10
-    if iso_date.len() >= 10 && iso_date.as_bytes()[4] == b'-' && iso_date.as_bytes()[7] == b'-' {
-        return iso_date[8..10].to_string();
-    }
-    // Fallback: try fiscal datetime parsing
-    if let Ok(dt) = iso_date.parse::<crate::datetime::FiscalDateTime>() {
-        return format!("{:02}", dt.day());
-    }
-    "01".to_string()
+/// Dia (`dd`) da data de emissão: `2026-01-15T10:30:00-03:00` vira `"15"`.
+fn extract_day(iso_date: &str) -> Result<String, FiscalError> {
+    let date = iso_date
+        .parse::<FiscalDateTime>()
+        .map(|d| d.date())
+        .or_else(|_| iso_date.parse::<FiscalDate>())
+        .map_err(|_| invalid("data de emissão", iso_date))?;
+    Ok(format!("{:02}", date.day()))
 }
 
-/// Format a numeric value string to 2 decimal places.
-fn format_value(value: &str) -> String {
-    let v: f64 = value.parse().unwrap_or(0.0);
-    format!("{v:.2}")
+/// Valor total com duas casas decimais.
+fn format_value(value: &str) -> Result<String, FiscalError> {
+    decimal_to_cents(value)
+        .filter(|cents| *cents >= 0)
+        .map(|cents| Cents(cents).to_string())
+        .ok_or_else(|| invalid("valor total", value))
+}
+
+fn invalid(field: &str, value: &str) -> FiscalError {
+    FiscalError::InvalidTaxData(format!("QR Code: {field} inválido: {value:?}"))
 }
 
 /// Extract an attribute value from an XML element.
@@ -406,15 +417,67 @@ mod tests {
 
     #[test]
     fn extract_day_from_iso() {
-        assert_eq!(extract_day("2026-01-15T10:30:00-03:00"), "15");
-        assert_eq!(extract_day("2026-03-01T00:00:00-03:00"), "01");
+        for (date, day) in [
+            ("2026-01-15T10:30:00-03:00", "15"),
+            ("2026-03-01T00:00:00-03:00", "01"),
+            ("2026-03-09", "09"),
+        ] {
+            assert_eq!(extract_day(date).unwrap(), day);
+        }
+        for ruim in [
+            "",
+            "2026-01-XX",
+            "2026-02-30T10:00:00-03:00",
+            "15/01/2026",
+            "2026-01-1é",
+        ] {
+            assert!(extract_day(ruim).is_err(), "{ruim}");
+        }
     }
 
     #[test]
     fn format_value_two_decimals() {
-        assert_eq!(format_value("100"), "100.00");
-        assert_eq!(format_value("100.5"), "100.50");
-        assert_eq!(format_value("0"), "0.00");
+        assert_eq!(format_value("100").unwrap(), "100.00");
+        assert_eq!(format_value("100.5").unwrap(), "100.50");
+        assert_eq!(format_value("0").unwrap(), "0.00");
+        for ruim in ["", "abc", "1,50", "-1.00", " 1.00", "NaN"] {
+            assert!(format_value(ruim).is_err(), "{ruim}");
+        }
+    }
+
+    /// Um campo inválido da nota não vira zero nem valor padrão no QR Code.
+    #[test]
+    fn put_qr_tag_recusa_campo_invalido() {
+        let xml = concat!(
+            r#"<NFe><infNFe Id="NFe41260304123456000190650010000001231123456780">"#,
+            "<ide><tpAmb>2</tpAmb><dhEmi>2026-03-15T10:30:00-03:00</dhEmi><tpEmis>9</tpEmis></ide>",
+            "<total><ICMSTot><vNF>10.00</vNF></ICMSTot></total></infNFe>",
+            "<Signature><DigestValue>abc=</DigestValue></Signature></NFe>"
+        );
+        let gerar = |xml: &str, version: &str, csc_id: &str| {
+            put_qr_tag(&PutQRTagParams {
+                xml: xml.into(),
+                version: version.into(),
+                csc_token: "TOKEN".into(),
+                csc_id: csc_id.into(),
+                qr_code_base_url: "https://example.com/qr".into(),
+                url_chave: "https://example.com/chave".into(),
+            })
+        };
+        assert!(gerar(xml, "200", "000001").unwrap().contains("|15|10.00|"));
+        for (de, para) in [
+            (" Id=", " id="),
+            ("<tpAmb>2<", "<tpAmb>3<"),
+            ("<tpAmb>2</tpAmb>", ""),
+            ("<tpEmis>9<", "<tpEmis>x<"),
+            ("<vNF>10.00<", "<vNF>dez<"),
+            ("<vNF>10.00</vNF>", ""),
+            ("2026-03-15", "2026-13-15"),
+        ] {
+            assert!(gerar(&xml.replace(de, para), "200", "1").is_err(), "{de}");
+        }
+        assert!(gerar(xml, "dois", "1").is_err());
+        assert!(gerar(xml, "200", "um").is_err());
     }
 
     #[test]
@@ -791,13 +854,6 @@ mod tests {
         let (doc, tp) = extract_dest_info(xml);
         assert_eq!(doc, "ABC123");
         assert_eq!(tp, "3");
-    }
-
-    #[test]
-    fn extract_day_fallback_fiscal_datetime() {
-        // Not standard ISO format but accepted by the fiscal datetime parser
-        let day = extract_day("bad");
-        assert_eq!(day, "01");
     }
 
     #[test]

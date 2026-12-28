@@ -19,6 +19,7 @@
 //! | Indicador CPF/CNPJ tomador | 1 | `1` CPF, `2` CNPJ, `3` sem |
 //! | CPF/CNPJ tomador | 14 | zeros à esquerda |
 
+use crate::error::{MunError, Result};
 use crate::model::{EmitInput, Servico};
 
 #[cfg(feature = "client")]
@@ -57,9 +58,9 @@ pub async fn emit(
     .map_err(|e| MunError::Assinatura(format!("assinatura RPS: {e}")))?;
     // 2. Lote + 3. XMLDSig do lote (URI="").
     let lote = if v2 {
-        build_lote_rps_v2(input, &assinatura)
+        build_lote_rps_v2(input, &assinatura)?
     } else {
-        build_lote_rps(input, &assinatura)
+        build_lote_rps(input, &assinatura)?
     };
     let signed = fiscal_crypto::certificate::sign_sp_lote_xml(
         &lote,
@@ -289,10 +290,23 @@ fn valor(c: i64) -> String {
     format!("{}.{:02}", c / 100, (c % 100).abs())
 }
 
-/// Alíquota percentual ("2.00") → fração tpAliquota (5/4): "0.0200".
-fn aliquota_fracao(percent: &str) -> String {
-    let p: f64 = percent.replace(',', ".").parse().unwrap_or(0.0);
-    format!("{:.4}", p / 100.0)
+/// Alíquota percentual ("2.00") → fração tpAliquota (5/4): "0.0200". Recusa o que não é
+/// percentual de 0 a 100 e o que não cabe em duas casas.
+fn aliquota_fracao(percent: &str) -> Result<String> {
+    let texto = percent.replace(',', ".");
+    let (inteiro, casas) = texto.split_once('.').unwrap_or((&texto, "0"));
+    let digitos = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let significativas = casas.trim_end_matches('0');
+    let centesimos = (digitos(inteiro) && digitos(casas) && significativas.len() <= 2)
+        .then(|| format!("{inteiro}{significativas:0<2}").parse::<u32>().ok())
+        .flatten()
+        .filter(|c| *c <= 10_000)
+        .ok_or_else(|| MunError::Validacao(format!("alíquota do ISS inválida: {percent:?}")))?;
+    Ok(format!(
+        "{}.{:04}",
+        centesimos / 10_000,
+        centesimos % 10_000
+    ))
 }
 
 fn cpfcnpj_tag(wrapper: &str, doc: &str) -> String {
@@ -308,11 +322,15 @@ fn cpfcnpj_tag(wrapper: &str, doc: &str) -> String {
 
 /// Monta o `<PedidoEnvioLoteRPS>` (1 RPS) com a `Assinatura` já calculada.
 /// A `<Signature>` do lote (XMLDSig) é adicionada na etapa de assinatura.
-pub fn build_lote_rps(input: &EmitInput, assinatura_b64: &str) -> String {
+///
+/// Devolve [`MunError::Validacao`] se `aliquota_iss` não for um percentual de 0 a 100 com
+/// até duas casas. Sem `aliquota_iss`, sai zero.
+pub fn build_lote_rps(input: &EmitInput, assinatura_b64: &str) -> Result<String> {
     use fiscal_core::xml_utils::{TagContent, tag};
     let e = &input.emitente;
     let r = &input.rps;
     let s = &r.servico;
+    let aliquota = aliquota_fracao(s.aliquota_iss.as_deref().unwrap_or("0"))?;
     let data = r.data_emissao.split('T').next().unwrap_or("");
 
     // Cabecalho (xmlns="" reseta para sem-namespace, estilo SP/Invoicy)
@@ -374,11 +392,7 @@ pub fn build_lote_rps(input: &EmitInput, assinatura_b64: &str) -> String {
             &[],
             TagContent::Text(&digits(s.cod_tributacao_municipio.as_deref().unwrap_or(""))),
         ),
-        tag(
-            "AliquotaServicos",
-            &[],
-            TagContent::Text(&aliquota_fracao(s.aliquota_iss.as_deref().unwrap_or("0"))),
-        ),
+        tag("AliquotaServicos", &[], TagContent::Text(&aliquota)),
         tag(
             "ISSRetido",
             &[],
@@ -419,11 +433,11 @@ pub fn build_lote_rps(input: &EmitInput, assinatura_b64: &str) -> String {
 
     // Estilo SP/Invoicy: xmlns default na raiz + xmlns="" nos filhos (sem prefixo,
     // pra não vazar namespace no SignedInfo do C14N do lote).
-    tag(
+    Ok(tag(
         "PedidoEnvioLoteRPS",
         &[("xmlns", SP_NS)],
         TagContent::Children(vec![cabecalho, rps_el]),
-    )
+    ))
 }
 
 fn discriminacao(s: &Servico) -> String {
@@ -433,11 +447,15 @@ fn discriminacao(s: &Servico) -> String {
 
 /// Monta o `<PedidoEnvioLoteRPS>` **versão 2** (reforma — IM 12 díg, IBS/CBS).
 /// A `<Signature>` do lote é adicionada na assinatura.
-pub fn build_lote_rps_v2(input: &EmitInput, assinatura_b64: &str) -> String {
+///
+/// Devolve [`MunError::Validacao`] se `aliquota_iss` não for um percentual de 0 a 100 com
+/// até duas casas. Sem `aliquota_iss`, sai zero.
+pub fn build_lote_rps_v2(input: &EmitInput, assinatura_b64: &str) -> Result<String> {
     use fiscal_core::xml_utils::{TagContent, tag};
     let e = &input.emitente;
     let r = &input.rps;
     let s = &r.servico;
+    let aliquota = aliquota_fracao(s.aliquota_iss.as_deref().unwrap_or("0"))?;
     let data = r.data_emissao.split('T').next().unwrap_or("");
     let z = "0.00";
 
@@ -523,11 +541,7 @@ pub fn build_lote_rps_v2(input: &EmitInput, assinatura_b64: &str) -> String {
             &[],
             TagContent::Text(&digits(s.cod_tributacao_municipio.as_deref().unwrap_or(""))),
         ),
-        tag(
-            "AliquotaServicos",
-            &[],
-            TagContent::Text(&aliquota_fracao(s.aliquota_iss.as_deref().unwrap_or("0"))),
-        ),
+        tag("AliquotaServicos", &[], TagContent::Text(&aliquota)),
         tag(
             "ISSRetido",
             &[],
@@ -568,11 +582,11 @@ pub fn build_lote_rps_v2(input: &EmitInput, assinatura_b64: &str) -> String {
     rps.push(ibscbs);
     let rps_el = tag("RPS", &[("xmlns", "")], TagContent::Children(rps));
 
-    tag(
+    Ok(tag(
         "PedidoEnvioLoteRPS",
         &[("xmlns", SP_NS)],
         TagContent::Children(vec![cabecalho, rps_el]),
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -752,5 +766,30 @@ mod tests {
             + "2" + "09999999000106"  // intermediário CNPJ
             + "S"; // ISS retido intermediário
         assert_eq!(assinatura_string(&inp), esperado);
+    }
+
+    #[test]
+    fn aliquota_invalida_nao_vira_zero() {
+        let casos = [
+            ("2.00", "0.0200"),
+            ("2", "0.0200"),
+            ("2,9", "0.0290"),
+            ("2.9000", "0.0290"),
+            ("0", "0.0000"),
+            ("100", "1.0000"),
+        ];
+        for (percentual, fracao) in casos {
+            assert_eq!(aliquota_fracao(percentual).unwrap(), fracao);
+        }
+        for ruim in [
+            "", "abc", "2%", "-2", "1.2.3", "2.", ".5", "2.905", "100.01", "NaN", "1e1",
+        ] {
+            let mut input = sample();
+            input.rps.servico.aliquota_iss = Some(ruim.into());
+            for lote in [build_lote_rps(&input, "x"), build_lote_rps_v2(&input, "x")] {
+                let erro = lote.unwrap_err().to_string();
+                assert!(erro.contains("alíquota do ISS inválida"), "{ruim}: {erro}");
+            }
+        }
     }
 }

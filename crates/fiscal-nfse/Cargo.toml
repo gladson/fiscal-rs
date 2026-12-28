@@ -1,6 +1,6 @@
 [package]
 name = "fiscalbr-nfse"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.85"
 description = "NFS-e Nacional (DPS 1.01, SEFIN) — tipos e builder para a Declaração de Prestação de Serviço"
@@ -12,7 +12,7 @@ categories = ["encoding"]
 readme = "README.md"
 
 [dependencies]
-fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.4" }
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.5" }
 reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
 serde = { version = "1", features = ["derive"] }
@@ -23,8 +23,8 @@ default = []
 national-client = ["dep:reqwest", "dep:rustls", "dep:serde_json"]
 
 [dev-dependencies]
-fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.2" }
-fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1", features = ["nfse", "nfse_102"] }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.3" }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.2", features = ["nfse", "nfse_102"] }
 tokio = { version = "1.55.0", features = ["macros", "rt", "net", "io-util", "time"] }
 
 [lib]

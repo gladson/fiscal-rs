@@ -4,6 +4,8 @@ use fiscal_core::FiscalDate;
 use fiscal_core::newtypes::Rate4;
 use thiserror::Error;
 
+use crate::classificacao::Grupo;
+
 /// Cada parcela calculada em separado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tributo {
@@ -76,6 +78,23 @@ pub enum Erro {
         data: FiscalDate,
     },
 
+    /// O código exige um grupo que o crate ainda não calcula.
+    #[error("o cClassTrib {codigo} exige o grupo {grupo:?}, que o cálculo não cobre")]
+    GrupoNaoCalculado {
+        /// cClassTrib informado.
+        codigo: &'static str,
+        /// Grupo exigido.
+        grupo: Grupo,
+    },
+
+    /// Falta o percentual de diferimento, ou ele veio em um código que não o aceita.
+    #[error("o diferimento deve ser informado só se o cClassTrib o exige, veja o {0}")]
+    DiferimentoIncompativel(&'static str),
+
+    /// O código usa alíquota fixa, uniforme ou nenhuma, e não a padrão da tabela.
+    #[error("o cClassTrib {0} não usa a alíquota padrão, e o cálculo só tem ela")]
+    AliquotaForaDaTabela(&'static str),
+
     /// O percentual não está entre 0% e 100%.
     #[error("{campo} de {tributo} deve ficar entre 0% e 100%, veio {valor}%")]
     PercentualInvalido {
@@ -91,9 +110,42 @@ pub enum Erro {
     #[error("a base de cálculo não pode ser negativa")]
     BaseNegativa,
 
+    /// O anexo da NFS-e não traz a fórmula da base para a data.
+    #[error("não há fórmula de base de cálculo da NFS-e para {0}")]
+    BaseSemFormula(FiscalDate),
+
+    /// O cClassTrib exige tributação regular, e a DPS não a informa.
+    #[error("o cClassTrib {0} exige gTribRegular, que falta na DPS")]
+    TributacaoRegularAusente(&'static str),
+
+    /// O texto não é o XML de uma NFS-e nacional 1.02.
+    #[error("não é uma NFS-e nacional 1.02: {0}")]
+    XmlInvalido(String),
+
+    /// Falta no XML um campo que o leiaute exige.
+    #[error("falta {0} no XML")]
+    CampoAusente(&'static str),
+
     /// O valor não cabe no leiaute dos documentos.
     #[error("{0} passa do maior valor aceito nos documentos")]
     ValorExcedido(&'static str),
+
+    /// Um campo da nota não é um número no formato do leiaute.
+    #[error("{campo} não é um número do leiaute: {valor:?}")]
+    NumeroInvalido {
+        /// Nome do campo.
+        campo: &'static str,
+        /// Texto recebido.
+        valor: String,
+    },
+
+    /// A nota usa um leiaute que não tem os grupos do IBS e da CBS.
+    #[error("a nota usa o leiaute PL_009, que não tem IBS nem CBS")]
+    LeiauteSemIbsCbs,
+
+    /// O `fiscal-core` não conseguiu gerar a nota.
+    #[error("a nota não pôde ser gerada: {0}")]
+    NotaInvalida(String),
 }
 
 /// Resultado das operações deste crate.

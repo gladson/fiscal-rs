@@ -1,10 +1,42 @@
 //! Build the `<pag>` (payment) group of the NF-e XML.
 
+use super::campo;
+use crate::FiscalError;
 use crate::constants::payment_types;
 use crate::format_utils::format_cents;
 use crate::newtypes::Cents;
-use crate::types::{PaymentCardDetail, PaymentData};
+use crate::types::{PaymentCardDetail, PaymentData, PgtoVincData};
 use crate::xml_utils::{TagContent, tag};
+
+/// Monta `gPgtoVinc`, com o `nPag` de cada transação pela ordem da lista.
+pub(crate) fn build_pgto_vinc(pagamentos: &[PgtoVincData]) -> Result<String, FiscalError> {
+    campo::ocorrencias("gPgto", pagamentos.len(), 99)?;
+    let mut children = Vec::with_capacity(pagamentos.len());
+    for (i, p) in pagamentos.iter().enumerate() {
+        let id = p.id_transacao.as_str();
+        if !campo::texto_valido(id, 2, 35) {
+            return Err(FiscalError::InvalidTaxData(format!(
+                "idTransacao: \"{id}\" não vale, use de 2 a 35 caracteres"
+            )));
+        }
+        if pagamentos[..i].iter().any(|outro| outro.id_transacao == id) {
+            return Err(FiscalError::InvalidTaxData(format!(
+                "idTransacao: \"{id}\" está repetido em gPgtoVinc"
+            )));
+        }
+        let n_pag = (i + 1).to_string();
+        children.push(tag(
+            "gPgto",
+            &[("nPag", &n_pag), ("idTransacao", id)],
+            TagContent::Children(vec![
+                campo::digitos("tpMeioPgto", &p.tp_meio_pgto, &[2])?,
+                campo::cnpj("CNPJReceb", &p.cnpj_receb)?,
+                campo::base_cnpj("CNPJBasePSP", &p.cnpj_base_psp)?,
+            ]),
+        ));
+    }
+    Ok(tag("gPgtoVinc", &[], TagContent::Children(children)))
+}
 
 /// Build the `<pag>` element with payment methods and optional change.
 pub fn build_pag(

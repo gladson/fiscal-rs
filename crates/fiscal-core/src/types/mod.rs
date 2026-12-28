@@ -17,7 +17,7 @@
 //! | `SefazEnvironment` | Production vs. homologation environment selector |
 //! | `InvoiceModel` | NF-e (55) vs. NFC-e (65) |
 //! | `EmissionType` | Normal vs. contingency emission type |
-//! | `TaxRegime` | Simples Nacional / Simples Excess / Normal regime |
+//! | `TaxRegime` | Simples Nacional / Simples Excess / Normal / MEI regime |
 
 mod additional;
 mod billing;
@@ -31,6 +31,7 @@ mod payment;
 mod product;
 mod qrcode_params;
 mod recipient;
+mod reforma;
 mod retained;
 mod totals;
 mod transport;
@@ -79,13 +80,16 @@ pub use product::{
 pub use totals::IssqnTotData;
 
 // ── Re-exports: item ───────────────────────────────────────────────────────
-pub use item::InvoiceItemData;
+pub use item::{BemCapitalUsado, InvoiceItemData};
 
 // ── Re-exports: build ──────────────────────────────────────────────────────
 pub use build::{AuthorizedXml, InvoiceBuildData, InvoiceXmlResult};
 
 // ── Re-exports: qrcode_params ──────────────────────────────────────────────
 pub use qrcode_params::{NfceQrCodeParams, PutQRTagParams};
+
+// ── Re-exports: reforma ────────────────────────────────────────────────────
+pub use reforma::{IdentProdData, InfPaaData, PgtoVincData, ValorLiquidoData};
 
 // ── Re-exports: optional ───────────────────────────────────────────────────
 pub use optional::{

@@ -31,6 +31,8 @@ pub struct IsData {
     /// IS rate (optional, e.g. "5.0000")
     pub p_is: Option<String>,
     /// Specific rate (optional, e.g. "1.5000")
+    ///
+    /// **Leiaute antigo.** No XSD atual, `pISEspec` deu lugar a `adRemIS` e é recusado.
     pub p_is_espec: Option<String>,
     /// Taxable unit of measure (optional, e.g. "LT")
     pub u_trib: Option<String>,

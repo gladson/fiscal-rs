@@ -10,11 +10,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `CalculationMethod::RtcByDate`: opção em que `vItem` e `vNFTot` só somam IBS, CBS e IS a
-  partir de 01/03/2027, e os dois sempre batem entre si. O padrão não mudou.
+  partir de 01/03/2027, e os dois sempre batem entre si, como pedem as regras VB01-10,
+  VB01-20 e W60-10. Vale para quem usa `V1` ou `V2`, que calculam o mesmo `vNF`. O padrão não
+  mudou.
+- `faturamento_direto_sem_st`: opção que, no faturamento direto de veículo novo (`tpOp` 2),
+  deixa `vST`, `vFCPST`, `vICMSMonoReten` e `vIPIDevol` fora do `vNF`, como na exceção 1 da
+  regra W16-10. O padrão é `false` e a saída não muda para quem não a usa.
+- `TaxRegime::Mei`, o `CRT` 4 da NT 2024.001. Usa CSOSN, como o Simples Nacional. O MEI não
+  informa o grupo `IBSCBS` (NT 2026.005): com `ibs_cbs` no item ou `ibs_cbs_tot` na nota, a
+  geração devolve um erro, exceto em devolução e em retorno por recusa, que espelham a nota de
+  origem.
 - `try_build_total`, que recusa valores fora do leiaute.
+- Campos novos da NT 2025.002 no item: `gRedBC`, `indTransicao408`, `gALCZFMCBS`, `pDevTrib`,
+  `dPerda`, `xDecPag` e `competApur` de `gTransfCred`. No cabeçalho, `refDFeAnt` de
+  `gCompraGov`.
+- `bem_capital_usado`, para `indBemMovelUsado` 2 e 3.
+- Os demais campos da reforma na NF-e e na NFC-e, todos opcionais e só no leiaute PL_010:
+  - na nota: `tpNFDebito`, `tpNFCredito`, `cIndOp` e `gPgtoVinc`;
+  - no emitente: `tpRegimeIBSCBS`, `ISUFEmit`, `gIdentificacaoAdicional` e `gContranotaPR`;
+  - no destinatário: `cCIBObra` e `gIdentificacaoAdicional`;
+  - no item: `nDPI`, `vUnComLiq`, `vProdLiq`, `cAtivSN`, `identProd`,
+    `ICMSPrevistoPagtoAntecip`, `gTribSN`, `gPagAntecipado`, `indRefPerda` e mais de um
+    `DFeReferenciado` (`dfe_referenciados`);
+  - nos totais: `vProdLiqTot`, somado pela biblioteca, e `gTribSN`.
+- Com `nDPI` em algum item, o II não entra em `vII` nem em `vNF` dos totais, como nas
+  regras W11-10 e W16-10.
+- Um valor fora do leiaute nesses campos é um erro com o nome do campo.
+- `so_ibs_cbs`, que deixa ICMS, PIS e COFINS fora do item, como pedem as notas de crédito
+  e de débito.
+- `add_inf_paa` e `InvoiceBuilder::inf_paa`, para o grupo `infPAA`. Vêm depois do XML
+  pronto, porque o provedor assina a chave de acesso.
+- No JSON, `indDoacao` de `IbsCbsData` agora pode faltar e vale `false`.
+
+### Changed
+
+- `InvoiceBuildData` ganhou cinco campos. Quem monta a struct campo a campo em Rust
+  precisa incluí-los; por JSON ou pelo `InvoiceBuilder`, nada muda.
+- `gTransfCred` sem `competApur` agora é um erro, porque o leiaute atual recusa a nota.
+- `vBCIBSCBS` vazio não sai mais no XML.
 
 ### Fixed
 
+- O FCP-ST dos itens com CSOSN 201, 202, 203 e 900 entra em `vFCPST` e em `vNF`, como já
+  entrava com CST. Também entra em `vItem` e `vNFTot`. **O valor da nota muda** para quem
+  informa `icms_v_fcp_st` nesses itens: antes, o `vNF` saía menor que o devido. O
+  pagamento informado precisa acompanhar o novo total.
+- `II` e `ISSQN` saem antes de `PIS` e `COFINS`. Na ordem antiga, o esquema recusava toda
+  nota com um desses grupos.
 - `vUnCom` e `vUnTrib` saem exatos. Desde R$ 524.288,06, alguns valores saíam com erro nas
   últimas casas: R$ 1.234.567,89 virava `1234567.8899999999`.
 - `format_cents`, `format_rate` e `format_rate4` só usam inteiros. Com menos de 2 casas, a
@@ -22,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Os totais da nota não passam mais por ponto flutuante.
 - `vIBS`, `vCBS` ou `vIS` do total fora do leiaute agora é um erro. Antes contava como zero,
   sem aviso, no `vNFTot`.
+- O QR Code da NFC-e recusa versão, identificador do CSC, ambiente, tipo de emissão, data ou
+  valor total inválido. Antes, o texto inválido virava zero, dia 01 ou o valor padrão, e a
+  falta do `vNF` na emissão offline virava R$ 0,00.
 
 ## [0.7.2](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.7.1...fiscal-core-v0.7.2) - 2026-07-04
 

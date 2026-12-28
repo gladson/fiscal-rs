@@ -222,6 +222,10 @@ mod tests {
             agropecuario: None,
             compra_gov: None,
             pag_antecipado: None,
+            tp_nf_debito: None,
+            tp_nf_credito: None,
+            c_ind_op: None,
+            pgto_vinc: Vec::new(),
             is_tot: None,
             ibs_cbs_tot: None,
             v_nf_tot_override: None,
@@ -230,6 +234,7 @@ mod tests {
             ver_proc: None,
             only_ascii: false,
             calculation_method: crate::types::CalculationMethod::V2,
+            faturamento_direto_sem_st: false,
         }
     }
 

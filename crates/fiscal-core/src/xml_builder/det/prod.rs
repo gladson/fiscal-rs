@@ -1,5 +1,7 @@
+use crate::FiscalError;
 use crate::format_utils::{format_cents, format_decimal};
-use crate::types::{CombData, InvoiceItemData};
+use crate::types::{CombData, IdentProdData, InvoiceItemData, PagAntecipadoData};
+use crate::xml_builder::campo;
 use crate::xml_utils::{TagContent, tag};
 
 pub(super) fn build_prod_options(item: &InvoiceItemData) -> Vec<String> {
@@ -240,7 +242,69 @@ pub(super) fn build_comb_xml(comb: &CombData) -> String {
     tag("comb", &[], TagContent::Children(children))
 }
 
-pub(super) fn build_det_extras(item: &InvoiceItemData, v_item_xml: &str) -> Vec<String> {
+/// `identProd`, que o leiaute não aceita junto dos outros detalhes do produto.
+pub(super) fn build_ident_prod(
+    item: &InvoiceItemData,
+    data: &IdentProdData,
+) -> Result<String, FiscalError> {
+    let outro_detalhe = item.veic_prod.is_some()
+        || item.med.is_some()
+        || item.arma.is_some()
+        || item.comb.is_some()
+        || item.n_recopi.as_deref().is_some_and(|n| !n.is_empty());
+    if outro_detalhe {
+        return Err(FiscalError::InvalidTaxData(format!(
+            "Item {}: identProd não pode ir com veicProd, med, arma, comb ou nRECOPI",
+            item.item_number
+        )));
+    }
+    campo::ocorrencias("cIdentProd", data.c_ident_prod.len(), 500)?;
+    let mut children = Vec::new();
+    if let Some(ref tipo) = data.tp_ident_prod {
+        let aceitos = ["01", "02", "03", "04", "05", "90", "91", "99"];
+        children.push(campo::codigo("tpIdentProd", tipo, &aceitos)?);
+    }
+    for codigo in &data.c_ident_prod {
+        children.push(campo::texto("cIdentProd", codigo, 2, 50)?);
+    }
+    if let Some(automotor) = data.ind_automotor {
+        let valor = if automotor { "1" } else { "0" };
+        children.push(tag("indAutomotor", &[], TagContent::Text(valor)));
+    }
+    Ok(tag("identProd", &[], TagContent::Children(children)))
+}
+
+/// `nDPI`: ano a partir de 2000 e 15 dígitos ao todo.
+pub(super) fn build_n_dpi(numero: &str) -> Result<String, FiscalError> {
+    if !numero.starts_with("20") {
+        return Err(FiscalError::InvalidTaxData(format!(
+            "nDPI: \"{numero}\" não vale, deve começar pelo ano, 20AA"
+        )));
+    }
+    campo::digitos("nDPI", numero, &[15])
+}
+
+/// `gPagAntecipado` do item. O do cabeçalho tem outra estrutura.
+pub(super) fn build_pag_antecipado_item(data: &PagAntecipadoData) -> Result<String, FiscalError> {
+    if data.ref_nfe.is_empty() {
+        return Err(FiscalError::MissingRequiredField {
+            field: "gPagAntecipado/gRefNFe".to_string(),
+        });
+    }
+    campo::ocorrencias("gRefNFe", data.ref_nfe.len(), 99)?;
+    let mut children = Vec::with_capacity(data.ref_nfe.len());
+    for chave in &data.ref_nfe {
+        let referencia = campo::chave("refNFe", chave)?;
+        children.push(tag("gRefNFe", &[], TagContent::Children(vec![referencia])));
+    }
+    Ok(tag("gPagAntecipado", &[], TagContent::Children(children)))
+}
+
+pub(super) fn build_det_extras(
+    item: &InvoiceItemData,
+    v_item_xml: &str,
+    pl010: bool,
+) -> Result<Vec<String>, FiscalError> {
     let mut extras = Vec::new();
 
     if let Some(ref info) = item.inf_ad_prod {
@@ -271,10 +335,16 @@ pub(super) fn build_det_extras(item: &InvoiceItemData, v_item_xml: &str) -> Vec<
         extras.push(v_item_xml.to_string());
     }
 
-    if let Some(ref dfe) = item.dfe_referenciado {
+    let outros = item.dfe_referenciados.iter().filter(|_| pl010);
+    let referenciados: Vec<_> = item.dfe_referenciado.iter().chain(outros).collect();
+    campo::ocorrencias("DFeReferenciado", referenciados.len(), 99)?;
+    for dfe in referenciados {
         let mut dfe_children = vec![tag("chaveAcesso", &[], TagContent::Text(&dfe.chave_acesso))];
         if let Some(ref n) = dfe.n_item {
             dfe_children.push(tag("nItem", &[], TagContent::Text(n)));
+        }
+        if let Some(perda) = dfe.ind_ref_perda.as_deref().filter(|_| pl010) {
+            dfe_children.push(campo::codigo("indRefPerda", perda, &["1", "2", "3"])?);
         }
         extras.push(tag(
             "DFeReferenciado",
@@ -283,5 +353,5 @@ pub(super) fn build_det_extras(item: &InvoiceItemData, v_item_xml: &str) -> Vec<
         ));
     }
 
-    extras
+    Ok(extras)
 }

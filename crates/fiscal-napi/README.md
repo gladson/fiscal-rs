@@ -10,6 +10,7 @@ eletrônicos brasileiros: **NF-e** (modelo 55) e **NFC-e** (modelo 65).
 - **Assina o XML** com o certificado digital A1 (arquivo `.pfx`/`.p12`).
 - **Conversa com a SEFAZ**: autorização, consulta, cancelamento, carta de
   correção, inutilização, manifestação e distribuição de documentos.
+- **Calcula e confere o IBS e a CBS** da reforma tributária (experimental).
 - **Apoia a rotina de emissão**: contingência, QR Code da NFC-e, junção do
   protocolo de autorização e conversão de TXT para XML.
 
@@ -104,6 +105,17 @@ console.log(xml)
 Em CommonJS, troque o `import` por
 `const { buildInvoice } = require('@immensa3g/fiscalbr')`.
 
+Em TypeScript, declare `const nota: InvoiceBuildData = { ... }`. O editor mostra a descrição
+de cada campo e a tag do XML que ele preenche, e o compilador acusa nome ou valor errado.
+
+## Faturamento direto de veículo novo
+
+Por padrão, o `vNF` soma o ICMS-ST também no faturamento direto (`veicProd.tpOp` igual a
+`'2'`). Para seguir a exceção 1 da regra W16-10, informe `faturamentoDiretoSemSt: true` na
+nota: `vST`, `vFCPST`, `vICMSMonoReten` e `vIPIDevol` continuam no XML, mas ficam fora do
+`vNF`. A exceção vale para a nota toda se um item tiver `tpOp` `'2'`. Confira também os
+pagamentos e a cobrança, que a biblioteca não ajusta.
+
 ## Exemplo: assinar e transmitir
 
 Usando o mesmo objeto `nota`:
@@ -130,6 +142,90 @@ um `Error` com a descrição do problema.
 Comece sempre em homologação (`environment: 'homologation'`): as notas emitidas
 nesse ambiente não têm valor fiscal. Os códigos de imposto dos exemplos são
 ilustrativos; os corretos dependem da sua operação.
+
+## Reforma tributária: IBS e CBS
+
+Os grupos da reforma só saem com `schemaVersion: 'pL010'`. Sem ele, o XML continua igual e os
+campos abaixo são ignorados.
+
+```js
+import { buildInvoice, calcularIbsCbs, conferirNfe } from '@immensa3g/fiscalbr'
+
+// Data de emissão e, por item, CST, cClassTrib e base de cálculo em centavos.
+const { itens, total } = calcularIbsCbs('2027-03-01', [
+  { cst: '000', cClassTrib: '000001', base: 10000 },
+])
+
+const notaDaReforma = {
+  ...nota,
+  schemaVersion: 'pL010',
+  issuedAt: '2027-03-01T10:00:00-03:00',
+  calculationMethod: 'rtcByDate',
+  // Emitente do regime normal; o do Simples Nacional usa cAtivSn e gTribSn.
+  issuer: { ...nota.issuer, taxRegime: 'normal' },
+  items: nota.items.map((item, i) => ({ ...item, icmsCst: '41', ibsCbs: itens[i] })),
+  ibsCbsTot: total,
+}
+
+for (const d of conferirNfe(notaDaReforma, true)) {
+  console.log(d.item, d.regra, d.rejeicao, d.motivo)
+}
+const { xml } = buildInvoice(notaDaReforma)
+```
+
+> **Experimental.** `calcularIbsCbs`, `conferirNfe` e `conferirNfse` podem mudar em qualquer
+> versão. Uma lista vazia de divergências não garante a autorização da nota.
+
+- `calcularIbsCbs` tem as alíquotas de 2026 e 2027 e cobre alíquota padrão, redução e
+  diferimento. Se o código exige outro grupo, como `gTribRegular` ou o monofásico, lança um
+  erro. A base de cálculo é responsabilidade de quem chama, e compra governamental não é
+  tratada.
+- `calculationMethod: 'rtcByDate'` soma IBS, CBS e IS a `vItem` e `vNFTot` só a partir do
+  início da cobrança. Os outros métodos não cumprem as regras VB01-10, VB01-20 e W60-10, que
+  ainda vão entrar em vigor. `conferirNfe(nota, true)` confere as três.
+- `rejeicao` falta quando a nota técnica orienta sem publicar um código. Nesse caso, `regra`
+  pode ser um identificador da biblioteca, como `'fiscalbr:cAtivSN'`.
+- `conferirNfse(xml)` lê a NFS-e nacional 1.02 devolvida e confere o IBS e a CBS. **Não valida
+  a assinatura** nem o esquema e não consulta o Sistema Nacional.
+
+### MEI
+
+Com `issuer.taxRegime` igual a `'mei'`, a nota sai com `CRT` 4. Informe em `icmsCst` um CSOSN
+que o MEI pode usar: 102, 300, 400 ou 900 na NF-e, e 102 ou 300 na NFC-e.
+
+O MEI não informa IBS e CBS. `buildInvoice` lança um erro se a nota tiver `ibsCbs` ou
+`ibsCbsTot`, exceto em devolução e em retorno por recusa, que espelham a nota de origem. Deixe
+também `tpRegimeIbsCbs` e `cAtivSn` de fora. `conferirNfe` confere isso, o CSOSN e o CFOP.
+
+### Campos da NF-e e da NFC-e
+
+Todos são opcionais. A coluna "Onde" diz em que objeto da nota o campo vai.
+
+| Campo | Onde | Tag do XML |
+|---|---|---|
+| `tpNfDebito`, `tpNfCredito` | nota | `tpNFDebito`, `tpNFCredito` |
+| `cIndOp` | nota | `cIndOp` |
+| `compraGov` | nota | `gCompraGov` |
+| `pgtoVinc` | nota | `gPgtoVinc` |
+| `ibsCbsTot`, `isTot` | nota | `IBSCBSTot`, `ISTot` |
+| `tpRegimeIbsCbs` | `issuer` | `tpRegimeIBSCBS` |
+| `isufEmit` | `issuer` | `ISUFEmit` |
+| `idAdicional` | `issuer`, `recipient` | `gIdentificacaoAdicional` |
+| `cIndOpCn` | `issuer` | `gContranotaPR` |
+| `cCibObra` | `recipient` | `cCIBObra` |
+| `ibsCbs`, `isData` | item | `IBSCBS`, `IS` |
+| `ibsCbs.gTribSn` | item | `gTribSN` |
+| `nDpi` | item | `nDPI` |
+| `valorLiquido` | item | `vUnComLiq`, `vProdLiq` e o total `vProdLiqTot` |
+| `cAtivSn` | item | `cAtivSN` |
+| `identProd` | item | `identProd` |
+| `vIcmsPrevisto` | item | `ICMSPrevistoPagtoAntecip` |
+| `dfeReferenciado`, `dfeReferenciados` | item | `DFeReferenciado`, com `indRefPerda` |
+| `pagAntecipado` | item | `gPagAntecipado` |
+| `soIbsCbs` | item | tira ICMS, PIS e COFINS do item |
+
+O grupo `infPAA` depende do `Id` da nota, então entra depois: chame `addInfPaa(xml, dados)`
+entre `buildInvoice` e a assinatura.
 
 ## NFS-e Via (experimental)
 

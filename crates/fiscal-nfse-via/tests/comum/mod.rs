@@ -4,27 +4,6 @@
 use fiscal_core::newtypes::{Cents, Rate};
 use fiscal_nfse_via::nota::*;
 use fiscal_nfse_via::{ChaveAcesso, build_nfse_via_xml};
-use fiscal_xsd::XsdSchema;
-
-macro_rules! pacote {
-    ($($arquivo:literal),+ $(,)?) => {
-        &[$(($arquivo, include_bytes!(concat!("../../schemas/nfse_via_101/", $arquivo)) as &[u8])),+]
-    };
-}
-
-pub const PACOTE: &[(&str, &[u8])] = pacote![
-    "EventoVia_v1.01.xsd",
-    "NFSeVia_v1.01.xsd",
-    "ProcEventoVia_v1.01.xsd",
-    "ProcNFSeVia_v1.01.xsd",
-    "tiposComplexos_v1.01.xsd",
-    "tiposEventos_v1.01.xsd",
-    "tiposSimples_v1.01.xsd",
-    "xmldsig-core-schema_v1.00.xsd",
-];
-
-pub static XSD_NOTA: XsdSchema = XsdSchema::new("via-nota", PACOTE, "NFSeVia_v1.01.xsd");
-pub static XSD_EVENTO: XsdSchema = XsdSchema::new("via-evento", PACOTE, "EventoVia_v1.01.xsd");
 
 /// Nota fictícia: nenhum dado é de uma concessionária ou de uma passagem real.
 pub fn nota() -> NfseVia {

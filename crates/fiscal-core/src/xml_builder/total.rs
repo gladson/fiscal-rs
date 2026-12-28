@@ -105,7 +105,7 @@ pub(crate) fn rtc_is_collected(issued_at: FiscalDateTime) -> bool {
 /// Converte um decimal simples, como `"100.50"`, em centavos. O que passa de duas
 /// casas é arredondado, e a metade se afasta do zero. Devolve `None` se o texto não
 /// for um decimal simples ou não couber.
-fn decimal_to_cents(s: &str) -> Option<i64> {
+pub(crate) fn decimal_to_cents(s: &str) -> Option<i64> {
     let (negative, digits) = match s.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, s),
@@ -190,14 +190,20 @@ pub fn build_total(
         schema_version,
         v_nf,
         v_nf_tot,
+        None,
     )
 }
 
 /// Como [`build_total`], mas recusa valores fora do leiaute e aceita
 /// [`CalculationMethod::RtcByDate`].
 ///
-/// Com `RtcByDate`, `vNFTot = vNF + v_item_extra`, em que `v_item_extra` é quanto a
-/// soma dos `vItem` passa do `vNF`. Nos outros métodos ele é ignorado.
+/// Com `RtcByDate`, `vNFTot` é a soma dos `vItem`: `v_item_extra` é quanto ela passa do
+/// `vNF` calculado sem `v_nf_sem_st`. Nos outros métodos ele é ignorado.
+///
+/// `v_prod_liq_tot` é a soma dos `vProdLiq` e sai em `vProdLiqTot`, só no PL_010.
+///
+/// `v_nf_sem_st` deixa `vST`, `vFCPST`, `vICMSMonoReten` e `vIPIDevol` fora do `vNF`, como na
+/// exceção 1 da regra W16-10. Quem chama confere se há faturamento direto na nota.
 ///
 /// # Errors
 ///
@@ -216,8 +222,15 @@ pub fn try_build_total(
     calculation_method: CalculationMethod,
     v_nf_tot_override: Option<Cents>,
     v_item_extra: i64,
+    v_prod_liq_tot: Option<Cents>,
+    v_nf_sem_st: bool,
 ) -> Result<String, FiscalError> {
-    let v_nf = calculate_v_nf(total_products, icms, other, issqn_tot, calculation_method);
+    let v_nf_cheio = calculate_v_nf(total_products, icms, other, issqn_tot, calculation_method);
+    let v_nf = if v_nf_sem_st {
+        v_nf_cheio - (icms.v_st.0 + icms.v_fcp_st.0 + icms.v_icms_mono_reten.0 + other.v_ipi_devol)
+    } else {
+        v_nf_cheio
+    };
     let v_nf_tot = match (v_nf_tot_override, ibs_cbs_tot) {
         (Some(v), _) => v.0,
         (None, Some(t)) if schema_version.is_pl010() => {
@@ -225,7 +238,8 @@ pub fn try_build_total(
                 .map(|(name, value)| layout_cents(name, value))
                 .sum::<Result<i64, _>>()?;
             match calculation_method {
-                CalculationMethod::RtcByDate => v_nf + v_item_extra,
+                // A diferença dos vItem é medida contra o vNF com a ST.
+                CalculationMethod::RtcByDate => v_nf_cheio + v_item_extra,
                 CalculationMethod::V1 | CalculationMethod::V2 => v_nf + taxes,
             }
         }
@@ -243,6 +257,7 @@ pub fn try_build_total(
         schema_version,
         v_nf,
         v_nf_tot,
+        v_prod_liq_tot,
     ))
 }
 
@@ -276,6 +291,7 @@ fn render_total(
     schema_version: SchemaVersion,
     v_nf: i64,
     v_nf_tot: i64,
+    v_prod_liq_tot: Option<Cents>,
 ) -> String {
     let fc2 = |c: i64| Cents(c).to_string();
 
@@ -388,7 +404,11 @@ fn render_total(
 
     let icms_tot = tag("ICMSTot", &[], TagContent::Children(icms_children));
 
-    let mut total_children = vec![icms_tot];
+    let mut total_children = Vec::new();
+    if let Some(liquido) = v_prod_liq_tot.filter(|_| schema_version.is_pl010()) {
+        total_children.push(tag("vProdLiqTot", &[], TagContent::Text(&fc2(liquido.0))));
+    }
+    total_children.push(icms_tot);
 
     // ISSQNtot — emitted when the invoice has service items subject to ISSQN
     if let Some(iqt) = issqn_tot {
@@ -672,6 +692,45 @@ mod tests {
             None,
         );
         assert!(!xml.contains("<ISSQNtot>"));
+    }
+
+    /// A exceção 1 da W16-10 tira quatro valores do `vNF` e mantém PIS-ST e COFINS-ST.
+    #[test]
+    fn v_nf_sem_st() {
+        let icms = IcmsTotals {
+            v_st: Cents(1),
+            v_fcp_st: Cents(10),
+            v_icms_mono_reten: Cents(100),
+            ..zero_icms()
+        };
+        let other = OtherTotals {
+            v_ipi_devol: 1_000,
+            v_pis_st: 10_000,
+            v_cofins_st: 100_000,
+            ..zero_other()
+        };
+        let v_nf = |sem_st| {
+            let xml = try_build_total(
+                1_000_000,
+                &icms,
+                &other,
+                None,
+                None,
+                None,
+                None,
+                SchemaVersion::PL009,
+                default_method(),
+                None,
+                0,
+                None,
+                sem_st,
+            );
+            let xml = xml.unwrap();
+            let fim = xml.split_once("<vNF>").unwrap().1;
+            fim.split_once('<').unwrap().0.to_owned()
+        };
+        assert_eq!(v_nf(false), "11111.11");
+        assert_eq!(v_nf(true), "11100.00");
     }
 
     #[test]
