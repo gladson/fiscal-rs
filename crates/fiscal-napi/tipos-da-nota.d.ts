@@ -1377,9 +1377,13 @@ export type IbgeCode = string
 
 /**
  * Regime tributário do emitente (`CRT`): `'simplesNacional'` 1, `'simplesExcess'` 2 (Simples com
- * excesso de sublimite), `'normal'` 3.
+ * excesso de sublimite), `'normal'` 3, `'mei'` 4 (microempreendedor individual).
+ *
+ * O MEI usa CSOSN em `icmsCst`: 102, 300, 400 ou 900 na NF-e, e 102 ou 300 na NFC-e. Ele não
+ * informa `ibsCbs`, `ibsCbsTot`, `tpRegimeIbsCbs` nem `cAtivSn`. Com `ibsCbs` ou `ibsCbsTot`, a
+ * nota é recusada, exceto em devolução e em retorno por recusa.
  */
-export type TaxRegime = 'simplesNacional' | 'simplesExcess' | 'normal'
+export type TaxRegime = 'simplesNacional' | 'simplesExcess' | 'normal' | 'mei'
 
 /** Transportadora (`transporta`). */
 export interface CarrierData {

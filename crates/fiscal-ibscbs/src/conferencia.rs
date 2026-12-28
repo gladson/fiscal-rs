@@ -4,8 +4,9 @@
 //! [`conferir_nfe`] confere o grupo `gIBSCBS` de cada item (regras UB13 a UB82a) e o
 //! `IBSCBSTot` (regras W34 a W59j). [`conferir_campos_nfe`] confere os outros campos da
 //! reforma, como `tpNFDebito`, `cIndOp` e `DFeReferenciado`, e inclui as NTs 2026.001,
-//! 2026.005, 2026.006 e 2026.008. [`conferir_valor_total_nfe`] confere `vItem` e
-//! `vNFTot` (regras VB01-10, VB01-20 e W60-10). As três só leem a nota.
+//! 2026.005, 2026.006 e 2026.008, além do CSOSN e do CFOP do MEI (NT 2024.001 v1.20).
+//! [`conferir_valor_total_nfe`] confere `vItem` e `vNFTot` (regras VB01-10, VB01-20 e
+//! W60-10). As três só leem a nota.
 //!
 //! Nos valores calculados, a diferença de R$ 0,01 é aceita e a de R$ 0,02, não. Os
 //! totais, o `vIBS` do item e a alíquota efetiva devem ser exatos, porque a NT não

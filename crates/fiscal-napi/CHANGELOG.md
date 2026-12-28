@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Experimentais.
 - `faturamentoDiretoSemSt`: opção da nota que deixa a ST fora do `vNF` no faturamento direto
   de veículo novo. O padrão não muda.
+- `taxRegime: 'mei'`, o `CRT` 4. `conferirNfe` aponta CSOSN e CFOP que o MEI não pode usar.
 - `addInfPaa`: inclui o Provedor de Assinatura e Autorização no XML.
 
 ### Changed

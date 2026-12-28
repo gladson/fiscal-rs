@@ -10,7 +10,7 @@ use fiscal_core::xml_builder::access_key::calculate_mod11;
 use fiscal_ibscbs::conferencia::{
     ATIVIDADE_DO_SIMPLES, GRUPOS_DO_SIMPLES, IDENTIFICACAO_DO_PRODUTO, REGIME_DO_SIMPLES,
 };
-use fiscal_ibscbs::{Erro, conferir_campos_nfe};
+use fiscal_ibscbs::{Erro, conferir_campos_nfe, conferir_nfe, conferir_valor_total_nfe};
 
 type Nota = InvoiceBuildData;
 /// Nota de partida sem divergência, o que muda nela e as regras que passam a falhar.
@@ -911,6 +911,146 @@ fn orientacoes_sem_codigo_oficial() {
         texto.ends_with("(fiscalbr:cAtivSN, sem código oficial)"),
         "{texto}"
     );
+}
+
+/// Nota de MEI sem os grupos do IBS e da CBS.
+fn mei() -> Nota {
+    let mut nota = normal();
+    nota.issuer.tax_regime = TaxRegime::Mei;
+    nota.items[0].icms_cst = "102".into();
+    nota.items[0].ibs_cbs = None;
+    nota
+}
+
+fn mei_nfce() -> Nota {
+    let mut nota = mei();
+    nota.model = InvoiceModel::Nfce;
+    nota
+}
+
+fn mei_devolucao() -> Nota {
+    let mut nota = mei();
+    nota.purpose_code = Some(4);
+    nota.items[0].dfe_referenciado = Some(dfe("55", 1));
+    icms(&mut nota, "900", "5202");
+    nota
+}
+
+fn icms(nota: &mut Nota, csosn: &str, cfop: &str) {
+    nota.items[0].icms_cst = csosn.into();
+    nota.items[0].cfop = cfop.into();
+}
+
+/// CSOSN e CFOP do MEI, aceitos e recusados, dentro e fora do país.
+#[test]
+fn csosn_e_cfop_do_mei() {
+    conferir(&[
+        (mei, |n| icms(n, "", "6102"), &[]),
+        (mei, |n| icms(n, "300", "5101"), &[]),
+        (mei, |n| icms(n, "400", "5101"), &[]),
+        (mei, |n| icms(n, "900", "5904"), &[]),
+        (mei, |n| icms(n, "900", "6933"), &[]),
+        (mei, |n| icms(n, "101", "5102"), &[("N12a-80", 782)]),
+        (mei, |n| icms(n, "103", "5102"), &[("N12a-80", 782)]),
+        (mei, |n| icms(n, "500", "5405"), &[("N12a-80", 782)]),
+        (mei, |n| icms(n, "102", "5101"), &[("N12a-90", 337)]),
+        (mei, |n| icms(n, "", "5202"), &[("N12a-90", 337)]),
+        (mei, |n| icms(n, "900", "5102"), &[("N12a-90", 337)]),
+        (mei_nfce, |n| icms(n, "300", "5102"), &[]),
+        (mei_nfce, |n| icms(n, "400", "5102"), &[("N12a-81", 782)]),
+        (mei_nfce, |n| icms(n, "900", "5102"), &[("N12a-81", 782)]),
+        (mei_nfce, |n| icms(n, "102", "5101"), &[("N12a-91", 337)]),
+        (mei_devolucao, |n| icms(n, "900", "1553"), &[]),
+        (
+            mei_devolucao,
+            |n| icms(n, "900", "5904"),
+            &[("I08-141", 1179)],
+        ),
+        (
+            mei_devolucao,
+            |n| icms(n, "102", "5202"),
+            &[("N12a-90", 337)],
+        ),
+        // As regras não valem para o exterior.
+        (
+            mei,
+            |n| {
+                n.destination_indicator = Some("3".into());
+                icms(n, "103", "7102");
+            },
+            &[],
+        ),
+        (
+            mei_devolucao,
+            |n| {
+                n.destination_indicator = Some("3".into());
+                icms(n, "900", "7202");
+            },
+            &[],
+        ),
+        // Sem o grupo do ICMS, não há CSOSN para conferir.
+        (
+            mei,
+            |n| {
+                n.items[0].issqn = Some(IssqnData::new(0, 0, 0, "1302603", "01.01"));
+                icms(n, "", "5933");
+            },
+            &[],
+        ),
+        // Os outros regimes não têm essas restrições.
+        (
+            mei,
+            |n| {
+                n.issuer.tax_regime = TaxRegime::SimplesNacional;
+                n.items[0].c_ativ_sn = Some("01".into());
+                icms(n, "101", "5101");
+            },
+            &[],
+        ),
+    ]);
+}
+
+/// O MEI não informa `IBSCBS`, `tpRegimeIBSCBS` nem `cAtivSN`.
+#[test]
+fn campos_da_reforma_que_o_mei_nao_informa() {
+    type Orientacao = (fn() -> Nota, fn(&mut Nota), &'static [&'static str]);
+    let grupo = |n: &mut Nota| {
+        n.items[0].ibs_cbs = Some(IbsCbsData::new("000", "000001").g_trib_sn(grupo_sn(true)));
+    };
+    let casos: [Orientacao; 7] = [
+        (mei, |_| {}, &[]),
+        (mei, grupo, &[GRUPOS_DO_SIMPLES]),
+        (mei_nfce, grupo, &[GRUPOS_DO_SIMPLES]),
+        // A devolução espelha a nota de origem, que pode ter o grupo.
+        (mei_devolucao, grupo, &[]),
+        (
+            mei,
+            |n| n.items[0].c_ativ_sn = Some("01".into()),
+            &[ATIVIDADE_DO_SIMPLES],
+        ),
+        (
+            mei,
+            |n| n.issuer.tp_regime_ibs_cbs = Some("1".into()),
+            &[REGIME_DO_SIMPLES],
+        ),
+        (
+            mei,
+            |n| n.issuer.tp_regime_ibs_cbs = Some("2".into()),
+            &[REGIME_DO_SIMPLES],
+        ),
+    ];
+    for (n, (partida, alterar, esperadas)) in casos.iter().enumerate() {
+        let mut nota = partida();
+        alterar(&mut nota);
+        let esperadas: Vec<_> = esperadas.iter().map(|r| (*r, None)).collect();
+        assert_eq!(regras(&nota), esperadas, "caso {n}");
+    }
+
+    // As outras conferências aceitam a nota sem os grupos, e o XML sai.
+    for nota in [mei(), mei_nfce(), mei_devolucao()] {
+        assert_eq!(conferir_nfe(&nota).unwrap(), []);
+        assert_eq!(conferir_valor_total_nfe(&nota).unwrap(), []);
+    }
 }
 
 /// O optante sem regime regular não leva `gIBSCBS`, e o PL_009 não tem estes campos.

@@ -650,3 +650,108 @@ fn builder_leva_os_campos_ate_o_xml() {
         .unwrap();
     assert!(credito.xml().contains("<tpNFCredito>01</tpNFCredito>"));
 }
+
+/// Nota de MEI, no Amazonas, com um item no CSOSN informado.
+fn nota_de_mei(modelo: InvoiceModel, csosn: &str, cfop: &str) -> InvoiceBuildData {
+    let mut nota = nota();
+    nota.issuer.tax_regime = TaxRegime::Mei;
+    nota.model = modelo;
+    nota.items[0].icms_cst = csosn.into();
+    nota.items[0].cfop = cfop.into();
+    nota
+}
+
+/// O MEI sai com `CRT` 4 e CSOSN, sem os grupos do IBS e da CBS, e passa no XSD.
+#[test]
+fn mei_sai_com_crt_4_e_csosn() {
+    use InvoiceModel::{Nfce, Nfe};
+    for (modelo, csosn, cfop, grupo) in [
+        (Nfe, "102", "5102", "ICMSSN102"),
+        (Nfe, "", "5102", "ICMSSN102"),
+        (Nfe, "300", "5102", "ICMSSN102"),
+        (Nfe, "400", "5102", "ICMSSN102"),
+        (Nfe, "900", "5202", "ICMSSN900"),
+        (Nfce, "102", "5102", "ICMSSN102"),
+        (Nfce, "300", "5102", "ICMSSN102"),
+    ] {
+        let mut nota = nota_de_mei(modelo, csosn, cfop);
+        // Na operação interna, o MEI pode deixar o NCM zerado (I05-10).
+        nota.items[0].ncm = "00000000".into();
+        nota.items[0].icms_mod_bc = Some(3);
+        let xml = gerar(&nota);
+        validar(&xml);
+        assert!(xml.contains("<CRT>4</CRT></emit>"), "{xml}");
+        assert!(xml.contains(&format!("<{grupo}><orig>0</orig>")), "{xml}");
+        for vedado in ["IBSCBS", "vItem", "vNFTot", "tpRegimeIBSCBS", "cAtivSN"] {
+            assert!(!xml.contains(vedado), "{vedado}\n{xml}");
+        }
+    }
+}
+
+/// CST não vale para o MEI, e o grupo `IBSCBS` só entra nas notas que espelham outra.
+#[test]
+fn mei_recusa_cst_e_ibs_cbs() {
+    let mei = || nota_de_mei(InvoiceModel::Nfe, "102", "5102");
+    let erro = |nota: &InvoiceBuildData| build_from_data(nota).unwrap_err().to_string();
+
+    let com_cst = nota_de_mei(InvoiceModel::Nfe, "41", "5102");
+    assert!(erro(&com_cst).contains("41"), "{}", erro(&com_cst));
+
+    let mut com_grupo = mei();
+    com_grupo.items.push(item(2));
+    com_grupo.items[1].icms_cst = "102".into();
+    com_grupo.items[1].ibs_cbs = Some(IbsCbsData::new("410", "410999"));
+    let texto = erro(&com_grupo);
+    assert!(texto.contains("Item 2: o MEI (CRT 4) não informa o grupo IBSCBS"));
+
+    let mut com_total = mei();
+    com_total.ibs_cbs_tot = Some(IbsCbsTotData::new("0.00"));
+    let texto = erro(&com_total);
+    assert!(texto.contains("o MEI (CRT 4) não informa o grupo IBSCBSTot"));
+
+    // Os outros regimes continuam aceitando o grupo.
+    for regime in [TaxRegime::SimplesNacional, TaxRegime::SimplesExcess] {
+        com_grupo.issuer.tax_regime = regime;
+        validar(&gerar(&com_grupo));
+    }
+
+    // O leiaute anterior não tem o grupo e ignora o campo, como nos outros regimes.
+    com_grupo.issuer.tax_regime = TaxRegime::Mei;
+    com_grupo.schema_version = SchemaVersion::PL009;
+    assert!(!gerar(&com_grupo).contains("IBSCBS"));
+    com_grupo.schema_version = SchemaVersion::PL010;
+
+    type Espelho = fn(&mut InvoiceBuildData);
+    let espelhos: [Espelho; 4] = [
+        |n| n.purpose_code = Some(4),
+        |n| (n.purpose_code, n.tp_nf_credito) = (Some(5), Some("03".into())),
+        |n| (n.purpose_code, n.tp_nf_credito) = (Some(5), Some("06".into())),
+        |n| (n.purpose_code, n.tp_nf_debito) = (Some(6), Some("09".into())),
+    ];
+    for espelhar in espelhos {
+        let mut nota = com_grupo.clone();
+        espelhar(&mut nota);
+        let xml = gerar(&nota);
+        validar(&xml);
+        assert!(xml.contains("<IBSCBS>"), "{xml}");
+    }
+    let mut outro_credito = com_grupo;
+    (outro_credito.purpose_code, outro_credito.tp_nf_credito) = (Some(5), Some("01".into()));
+    assert!(erro(&outro_credito).contains("não informa o grupo IBSCBS"));
+}
+
+/// Os nomes do regime no JSON e o `CRT` de cada um.
+#[test]
+fn nomes_do_regime_no_json() {
+    for (nome, crt) in [
+        ("simplesNacional", 1),
+        ("simplesExcess", 2),
+        ("normal", 3),
+        ("mei", 4),
+    ] {
+        let regime: TaxRegime = serde_json::from_value(nome.into()).unwrap();
+        assert_eq!(regime as u8, crt);
+        assert_eq!(serde_json::to_value(regime).unwrap(), nome);
+    }
+    assert!(serde_json::from_value::<TaxRegime>("MEI".into()).is_err());
+}
