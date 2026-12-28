@@ -176,8 +176,10 @@ dela e só chegam aos pacotes na próxima publicação:
 - FCP-ST dos itens com CSOSN somado no `vFCPST` e no `vNF`
   ([#41](https://github.com/gladson/fiscal-rs/pull/41));
 - emitente MEI, `CRT` 4 ([#42](https://github.com/gladson/fiscal-rs/pull/42));
-- infraestrutura HTTP/mTLS nacional do `fiscalbr-nfse`, parcial e opcional, na feature
-  `national-client` ([#33](https://github.com/gladson/fiscal-rs/pull/33)).
+- cliente **experimental** da NFS-e Nacional, com emissão, consultas, eventos e distribuição
+  pelo ADN: no `fiscalbr-nfse`, na feature `national-client`
+  ([#45](https://github.com/gladson/fiscal-rs/pull/45)), e no pacote npm
+  ([#46](https://github.com/gladson/fiscal-rs/pull/46)).
 
 ## Migração para fiscalbr
 
@@ -265,9 +267,12 @@ O `fiscalbr-ibscbs` também é experimental: a API pode mudar entre versões 0.x
 O suporte a IBS/CBS documentado não equivale a apuração fiscal nem a garantia de
 vigência futura das alíquotas.
 
-A NFS-e Nacional usa o `fiscalbr-nfse`. A feature `national-client` traz só a
-infraestrutura HTTP/mTLS, não um cliente completo da Sefin ou do ADN; veja o
-[README do crate](crates/fiscal-nfse/README.md).
+A NFS-e Nacional usa o `fiscalbr-nfse`. A feature `national-client` emite a DPS, consulta
+notas, registra eventos e recebe documentos do ADN. É experimental: nunca foi testada com
+certificado real nem contra os servidores oficiais. A maior parte dos campos do JSON ainda
+precisa ser confirmada no Swagger, e rotas e campos podem ser trocados na configuração. Veja
+o [README do crate](crates/fiscal-nfse/README.md) e o
+[do pacote npm](crates/fiscal-napi/README.md).
 
 ## Convenções de valores
 
