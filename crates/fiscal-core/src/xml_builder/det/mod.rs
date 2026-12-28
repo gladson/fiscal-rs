@@ -445,8 +445,18 @@ pub(crate) fn build_det(
     } else {
         0
     };
+    // Faturamento direto de veículo novo: a VB01-20 não soma ST nem IPI devolvido.
+    let veiculo_direto = item.veic_prod.as_ref().is_some_and(|v| v.tp_op == "2");
+    let v_fora_da_soma = if rtc_by_date && veiculo_direto {
+        icms_totals.v_st.0 + icms_totals.v_icms_mono_reten.0 + icms_totals.v_fcp_st.0 + v_ipi_devol
+    } else {
+        0
+    };
     // User-supplied vItem takes precedence (matches PHP: $this->aVItem[$item]['vItem'])
-    let v_item = item.v_item.map(|c| c.0).unwrap_or(v_item_base + v_rtc);
+    let v_item = item
+        .v_item
+        .map(|c| c.0)
+        .unwrap_or(v_item_base - v_fora_da_soma + v_rtc);
     let v_item_extra = if rtc_by_date { v_item - v_item_base } else { 0 };
     // Emitted inside <det> when schema >= PL_010 and at least one item has IBS/CBS data.
     let v_item_xml =

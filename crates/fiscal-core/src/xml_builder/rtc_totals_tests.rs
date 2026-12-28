@@ -9,8 +9,8 @@ use crate::tax_ibs_cbs::{
 use crate::tax_is::IsData;
 use crate::tax_issqn::IssqnData;
 use crate::types::{
-    CalculationMethod, InvoiceItemData, InvoiceModel, IssqnTotData, IssuerData, PaymentData,
-    SchemaVersion, SefazEnvironment, TaxRegime,
+    CalculationMethod, ImpostoDevolData, InvoiceItemData, InvoiceModel, IssqnTotData, IssuerData,
+    PaymentData, SchemaVersion, SefazEnvironment, TaxRegime,
 };
 use crate::xml_builder::InvoiceBuilder;
 
@@ -264,4 +264,47 @@ fn leiaute_anterior_ignora_a_opcao() {
 fn opcao_tem_nome_estavel_no_json() {
     let json = serde_json::to_string(&RtcByDate).unwrap();
     assert_eq!(json, "\"rtcByDate\"");
+}
+
+/// No faturamento direto de veículo novo (`tpOp` 2), ICMS-ST e IPI devolvido ficam fora de
+/// `vItem` e de `vNFTot` (VB01-20). `V1`, `V2` e o `vNF` não mudam.
+#[test]
+fn faturamento_direto_de_veiculo_nao_soma_st() {
+    let com_veiculo = |dia: &str, metodo, tp_op: &str| {
+        let campos = serde_json::json!({
+            "tpOp": tp_op, "chassi": "9BWZZZ377VT004251", "cCor": "1", "xCor": "Azul",
+            "pot": "1", "cilin": "1", "pesoL": "1", "pesoB": "1", "nSerie": "1", "tpComb": "1",
+            "nMotor": "1", "cmt": "1", "dist": "1", "anoMod": "2027", "anoFab": "2027",
+            "tpPint": "1", "tpVeic": "1", "espVeic": "1", "vin": "N", "condVeic": "1",
+            "cMod": "1", "cCorDenatran": "1", "lota": "1", "tpRest": "0",
+        });
+        let mut veiculo = item(3, 1_000).ibs_cbs(ibs_cbs("0.01", "1.04"));
+        veiculo.icms_cst = "202".into();
+        veiculo.icms_mod_bc_st = Some(4);
+        veiculo.icms_v_bc_st = Some(Cents(1_000));
+        veiculo.icms_p_icms_st = Some(Rate(1_000));
+        veiculo.icms_v_icms_st = Some(Cents(300));
+        veiculo.veic_prod = Some(serde_json::from_value(campos).unwrap());
+        veiculo.imposto_devol = Some(ImpostoDevolData::new(Rate(10_000), Cents(50)));
+        let (v_item, v_nf, v_nf_tot) = totais_do_xml(nota(dia, metodo).add_item(veiculo));
+        [v_item[2].clone(), v_nf, v_nf_tot]
+    };
+    for metodo in [V1, V2] {
+        assert_eq!(
+            com_veiculo(DEPOIS, metodo, "2"),
+            ["13.50", "213.50", "239.50"]
+        );
+    }
+    assert_eq!(
+        com_veiculo(DEPOIS, RtcByDate, "1"),
+        ["14.55", "213.50", "240.55"]
+    );
+    assert_eq!(
+        com_veiculo(DEPOIS, RtcByDate, "2"),
+        ["11.05", "213.50", "237.05"]
+    );
+    assert_eq!(
+        com_veiculo("2027-02-28", RtcByDate, "2"),
+        ["10.00", "213.50", "210.00"]
+    );
 }

@@ -3,7 +3,7 @@
 //!
 //! [`conferir_nfe`] confere o grupo `gIBSCBS` de cada item (regras UB13 a UB82a) e o
 //! `IBSCBSTot` (regras W34 a W59g). [`conferir_valor_total_nfe`] confere `vItem` e
-//! `vNFTot` (regras VB01-10 e W60-10). As duas só leem a nota.
+//! `vNFTot` (regras VB01-10, VB01-20 e W60-10). As duas só leem a nota.
 //!
 //! Nos valores calculados, a diferença de R$ 0,01 é aceita e a de R$ 0,02, não. Os
 //! totais, o `vIBS` do item e a alíquota efetiva devem ser exatos, porque a NT não
@@ -14,7 +14,8 @@
 //! A conferência aplica todas desde já, e uma nota apontada aqui pode ainda ser
 //! autorizada. Em produção, começam em 22/03/2027 as regras de `gRedBC` (UB16a-20 a
 //! UB16c-10) e de `indTransicao408` (UB56a), e em 26/04/2027 as de alíquota em
-//! compra governamental (UB18-20 e UB37-20) e a W60-10. A VB01-10 não tem data.
+//! compra governamental (UB18-20 e UB37-20) e a W60-10. A VB01-10 e a VB01-20 não
+//! têm data.
 //!
 //! # O que não é conferido
 //!
@@ -130,8 +131,7 @@ pub fn conferir_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergencia>> {
 /// Os métodos `V1` e `V2` somam os tributos só no `vNFTot`, então uma nota com IBS e
 /// CBS costuma ser apontada aqui. Para corrigir, use `RtcByDate`.
 ///
-/// Não confere o `vItem` de importação (CFOP iniciado por 3), que a regra dispensa,
-/// nem o de faturamento direto de veículos (`tpOp` 2), que tem outra soma.
+/// Não confere o `vItem` de importação (CFOP iniciado por 3), que a regra dispensa.
 pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergencia>> {
     if !nota.schema_version.is_pl010() {
         return Err(Erro::LeiauteSemIbsCbs);
@@ -152,11 +152,10 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
             soma += informado;
         }
         let veiculo_direto = item.veic_prod.as_ref().is_some_and(|v| v.tp_op == "2");
-        let dispensado = item.cfop.starts_with('3') || veiculo_direto;
-        if informado != esperado && !dispensado {
+        if informado != esperado && !item.cfop.starts_with('3') {
             divergencias.push(Divergencia {
                 item: Some(item.item_number),
-                regra: "VB01-10",
+                regra: if veiculo_direto { "VB01-20" } else { "VB01-10" },
                 rejeicao: Some(1105),
                 motivo: diferenca("vItem", Cents(*informado), Cents(*esperado)),
             });
