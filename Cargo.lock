@@ -702,6 +702,8 @@ name = "fiscalbr-ibscbs"
 version = "0.1.0"
 dependencies = [
  "fiscalbr-core",
+ "fiscalbr-xsd",
+ "serde_json",
  "thiserror",
 ]
 

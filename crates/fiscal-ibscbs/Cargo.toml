@@ -17,3 +17,7 @@ thiserror = "2"
 
 [lib]
 name = "fiscal_ibscbs"
+
+[dev-dependencies]
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1", features = ["nfe"] }
+serde_json = "1"

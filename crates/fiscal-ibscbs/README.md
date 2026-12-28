@@ -14,8 +14,10 @@ acessa a rede, não gera XML e não usa ponto flutuante.
 | Alíquota efetiva, com redução e redutor de compras governamentais | Implementado |
 | Diferimento, valor do tributo e totais | Implementado |
 | Tabelas de CST, cClassTrib e cCredPres | Implementado; as exceções por finalidade, regime e compra governamental, não |
+| Preenchimento dos grupos da NF-e e da NFC-e | Implementado |
+| Conferência da NF-e e da NFC-e | Implementado para `gIBSCBS`, `IBSCBSTot`, `vItem` e `vNFTot` |
 | Base de cálculo de cada documento | Não implementado; quem chama informa a base |
-| Redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
+| Cálculo de redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
 
 ## Uso
 
@@ -35,6 +37,37 @@ let totais = totalizar(&[calculado, calculado])?;
 assert_eq!(totais.v_cbs, Cents(20_800));
 # Ok::<(), fiscal_ibscbs::Erro>(())
 ```
+
+## NF-e e NFC-e
+
+`adaptadores::nfe` converte o resultado para os tipos do `fiscalbr-core`. O XML de quem já
+informa os grupos prontos não muda.
+
+```rust
+use fiscal_core::{FiscalDate, newtypes::Cents, tax_ibs_cbs::IbsCbsData};
+use fiscal_ibscbs::{Aliquotas, Item, adaptadores::nfe, totalizar};
+
+let data = FiscalDate::new(2027, 3, 1).unwrap();
+let item = Item::new(Cents(100_000), Aliquotas::vigentes(data)?).calcular()?;
+let do_item = IbsCbsData::new("000", "000001").g_ibs_cbs(nfe::grupo(&item));
+let da_nota = nfe::total(&totalizar(&[item])?);
+# Ok::<(), fiscal_ibscbs::Erro>(())
+```
+
+`conferir_nfe` lê a nota pronta e devolve as regras da NT 2025.002 v1.62 que ela não cumpre,
+com o item, a rejeição e o valor esperado:
+
+```text
+item 1: vCBS é 104.02, mas o esperado é 104.00 (regra UB67-10, rejeição 1069)
+```
+
+- Nos valores calculados, R$ 0,01 de diferença é aceito e R$ 0,02, não. Totais, `vIBS` e
+  alíquota efetiva devem ser exatos, porque a NT não dá tolerância para eles.
+- `conferir_valor_total_nfe` confere `vItem` e `vNFTot`. É uma função separada porque essas
+  regras ainda não estão em vigor e o método de cálculo padrão do `fiscalbr-core` não as
+  cumpre. `CalculationMethod::RtcByDate` cumpre.
+- Uma nota sem divergências ainda pode ser rejeitada. A documentação do módulo `conferencia`
+  lista o que ele não confere.
 
 ## Alíquotas por data
 
