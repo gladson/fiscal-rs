@@ -86,6 +86,55 @@ e `+00:00` são emitidas canonicamente como `+00:00`, sem alegar preservar esse 
 
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 
+## Infraestrutura HTTP/mTLS nacional (parcial e opcional)
+
+O módulo `national_client` é habilitado pela feature opcional
+`national-client` e fornece infraestrutura HTTP/Rustls com autenticação mútua
+por uma identidade configurada. Ele não é um cliente Sefin/ADN completo e não
+anuncia operações ou rotas nacionais implementadas: os corpos JSON, XML
+assinado e regras fiscais continuam sob responsabilidade do chamador quando o
+contrato completo não está disponível; `POST` não é repetido automaticamente.
+
+Os manuais oficiais descrevem mensagens JSON que podem conter documentos XML
+assinados, mas os Swagger v2 estavam inacessíveis no levantamento desta
+versão. Por isso, os corpos são recebidos como `serde_json::Value` quando
+decodificáveis, ou como bytes, e nenhum campo de envelope é inventado. O
+pacote já fornece os XSD oficiais 1.02 e validação offline; esta camada de
+transporte não substitui a validação XSD nem as regras fiscais. Esta fase
+cobre apenas método HTTP configurável, timeout, mTLS, limites, status,
+headers e erros de transporte; não aplica regras fiscais durante o transporte
+nem fabrica campos, rotas ou operações nacionais.
+
+### Matriz de transporte coberta
+
+| Aspecto | Comportamento verificável |
+|---|---|
+| URL e rota | Prefixo da URL-base é preservado com ou sem barra final; request-target é exatamente a rota relativa oficial. |
+| Segurança | Somente `https://` é aceito; downgrade para HTTP é rejeitado, com Rustls/mTLS, CA adicional e hostname validados. |
+| Requisição | JSON UTF-8 quando há corpo, headers `Accept`/`Content-Type`, POST sem retry automático e redirect desativado. |
+| Resposta | Status e headers são preservados; corpo vazio vira `Vazio`, JSON válido vira `Json`, demais bytes viram `Bytes`; JSON de erro fiscal é estruturado. |
+| Limites e falhas | Leitura incremental aborta ao exceder `limite_resposta`, inclusive sem `Content-Length`, com chunked ou declaração de tamanho incompatível; timeout, CA/hostname/certificado inválidos e resposta malformada viram erro sem parse além do teto. |
+
+Os testes usam somente servidor TLS local e PKI sintética fixa em `tests/`; não
+representam certificados ou tráfego fiscal reais.
+
+| Serviço/documentação | Fonte/versão | Ambiente verificável | Escopo desta fase | Lacuna |
+|---|---|---|---|---|
+| Sefin Nacional | Manuais de contribuintes e NT009 | Produção v2 listada oficialmente | Infraestrutura HTTP/mTLS configurável | Envelope JSON, campos, respostas e regras de eventos não estão completos nas fontes acessíveis |
+| ADN contribuinte | Manual de contribuintes ADN e documentação atual | Produção e produção restrita listadas | Infraestrutura HTTP/mTLS configurável | Contrato HTTP completo, envelopes e regras fiscais não estão completos nas fontes acessíveis |
+
+Produção v2 usa `https://sefin.nfse.gov.br/v2` conforme a fonte oficial. A
+página de APIs registra produção restrita para a versão anterior, sem publicar
+um endpoint de homologação v2 equivalente; essa é uma lacuna explícita, não
+uma rota inferida. ADN v2 é serviço de compartilhamento municipal e não foi
+tratado como API de contribuinte.
+
+Fontes consultadas: Portal NFS-e, “APIs - Produção e Produção Restrita”,
+modificado em 18/12/2026; “Manual dos Contribuintes - Sistema Nacional NFS-e”,
+versão 1.0 de 17/03/2025; e o comunicado de Releases 1–3 da NT009, de
+08/12/2026. Os ambientes são sempre configuráveis para testes locais; nenhum
+teste deste crate transmite documento fiscal real.
+
 ## License
 
 MIT No Attribution (MIT-0) — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
