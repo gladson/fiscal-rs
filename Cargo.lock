@@ -653,13 +653,16 @@ dependencies = [
 name = "fiscalbr-nfse"
 version = "0.1.5"
 dependencies = [
+ "base64 0.22.1",
  "fiscalbr-core",
  "fiscalbr-crypto",
  "fiscalbr-xsd",
+ "flate2",
  "reqwest",
  "rustls",
  "serde",
  "serde_json",
+ "thiserror",
  "tokio",
 ]
 

@@ -1,4 +1,4 @@
-//! NFS-e Nacional — **DPS 1.01** (Declaração de Prestação de Serviço).
+//! NFS-e Nacional — **DPS 1.01 e 1.02** (Declaração de Prestação de Serviço).
 //!
 //! Implementa o leiaute nacional publicado pela RFB/SEFIN
 //! (`http://www.sped.fazenda.gov.br/nfse`). Diferente dos sistemas municipais
@@ -14,6 +14,10 @@
 //! `fiscal-nfse` cobre apenas o leiaute **nacional**. Para municípios com
 //! sistemas próprios (São Paulo PMSP, Sorocaba DSF, etc.) use `fiscal-nfse-mun`.
 //!
+//! O leiaute 1.02 (NT 009) fica em [`nfse_102`], e os eventos dele em
+//! [`evento_102`]. O envio é feito pelo módulo `national_client`, experimental,
+//! com a feature `national-client`.
+//!
 //! # Exemplo
 //!
 //! ```no_run
@@ -26,20 +30,14 @@
 
 /// String-based XML builder for the DPS document and events.
 pub mod builder;
-/// Infraestrutura HTTP/mTLS opcional para as APIs nacionais documentadas.
+/// Eventos da NFS-e Nacional, leiaute 1.02 (NT009).
+pub mod evento_102;
 #[cfg(feature = "national-client")]
 pub mod national_client;
 /// Public data structures and explicit XML builder for NFS-e Nacional 1.02 (NT009).
 pub mod nfse_102;
 /// Public data structures for the DPS XML blocks.
 pub mod types;
-
-#[cfg(feature = "national-client")]
-pub use national_client::{
-    Ambiente as NationalAmbiente, Cliente as NationalCliente, Configuracao as NationalConfiguracao,
-    CorpoResposta as NationalCorpoResposta, Erro as NationalErro, ErroFiscal as NationalErroFiscal,
-    Resposta as NationalResposta, Servico as NationalServico,
-};
 
 pub use builder::{build_dps_xml, build_nfse_cancelamento};
 pub use types::DpsBuildData;

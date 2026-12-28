@@ -8,6 +8,8 @@
 use fiscal_core::xml_utils::{TagContent, tag};
 use serde::{Deserialize, Serialize};
 
+use crate::evento_102::{chave_valida, motivo};
+
 pub const VERSION: &str = "1.02";
 pub const NAMESPACE: &str = "http://www.sped.fazenda.gov.br/nfse";
 
@@ -187,7 +189,58 @@ impl std::fmt::Display for BuildError {
 }
 impl std::error::Error for BuildError {}
 
+/// Nota que a DPS substitui (`subst`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Substituicao {
+    /// Chave da NFS-e substituída.
+    pub ch_substda: String,
+    /// 01 e 02 saída e entrada no Simples Nacional, 03 e 04 inclusão e exclusão
+    /// retroativa de imunidade ou isenção, 05 rejeição pelo tomador ou pelo
+    /// intermediário, 99 outros.
+    pub c_motivo: String,
+    /// Descrição do motivo, de 15 a 255 caracteres. Obrigatória no motivo 99
+    /// (erro E0078).
+    pub x_motivo: Option<String>,
+}
+
 pub fn build_dps_xml(data: &DpsBuildData) -> Result<String, BuildError> {
+    build(data, None)
+}
+
+/// Identificador da DPS (`infDPS@Id`), com 45 posições.
+///
+/// Guarde-o antes de enviar: é com ele que se consulta se a nota foi gerada.
+pub fn id_dps(data: &DpsBuildData) -> Result<String, BuildError> {
+    validate(data)?;
+    Ok(build_id(&data.ide, &data.prest.doc))
+}
+
+/// Gera a DPS da nota que substitui outra.
+///
+/// Ao receber esta DPS, o Sistema Nacional gera a nova NFS-e e cancela a
+/// substituída com o evento 105102. Não é preciso pedir o cancelamento.
+pub fn build_dps_substituta_xml(
+    data: &DpsBuildData,
+    subst: &Substituicao,
+) -> Result<String, BuildError> {
+    if !chave_valida(&subst.ch_substda) {
+        return Err(BuildError {
+            field: "subst.ch_substda",
+            rule: "padrão TSChaveNFSe",
+            value: subst.ch_substda.clone(),
+        });
+    }
+    let mut campos = vec![text("chSubstda", &subst.ch_substda)];
+    campos.extend(motivo(
+        &subst.c_motivo,
+        &["01", "02", "03", "04", "05", "99"],
+        "99",
+        subst.x_motivo.as_deref(),
+    )?);
+    build(data, Some(tag("subst", &[], TagContent::Children(campos))))
+}
+
+fn build(data: &DpsBuildData, subst: Option<String>) -> Result<String, BuildError> {
     validate(data)?;
     let mut c = vec![
         text("tpAmb", &data.ide.tp_amb),
@@ -203,6 +256,7 @@ pub fn build_dps_xml(data: &DpsBuildData) -> Result<String, BuildError> {
     }
     c.push(text("finNFSe", &data.ide.fin_nfse));
     c.push(text("cLocEmi", &data.ide.c_loc_emi));
+    c.extend(subst);
     c.push(build_prest(&data.prest));
     if let Some(v) = &data.toma {
         c.push(build_pessoa("toma", v));
@@ -380,7 +434,7 @@ fn validate_fixed_digits(field: &'static str, value: &str, width: usize) -> Resu
     }
 }
 
-fn valid_xsd_datetime(value: &str) -> bool {
+pub(crate) fn valid_xsd_datetime(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 25
         || !value.starts_with("20")
@@ -413,7 +467,7 @@ fn valid_xsd_datetime(value: &str) -> bool {
             || (bytes[19] == b'-' && bytes[20] == b'1' && bytes[21] <= b'1'))
 }
 
-fn format_xsd_datetime(value: fiscal_core::FiscalDateTime) -> String {
+pub(crate) fn format_xsd_datetime(value: fiscal_core::FiscalDateTime) -> String {
     let seconds = value.offset().seconds();
     let (sign, absolute) = if seconds < 0 {
         ('-', seconds.unsigned_abs())
@@ -433,7 +487,7 @@ fn format_xsd_datetime(value: fiscal_core::FiscalDateTime) -> String {
     )
 }
 
-fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> {
+pub(crate) fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> {
     let valid = match doc {
         Documento::Cnpj(v) => {
             v.len() == 14
@@ -454,7 +508,7 @@ fn validate_doc(field: &'static str, doc: &Documento) -> Result<(), BuildError> 
     }
     Ok(())
 }
-fn valid_id_dps(id: &str) -> bool {
+pub(crate) fn valid_id_dps(id: &str) -> bool {
     if id.len() != 45 || !id.starts_with("DPS") {
         return false;
     }
@@ -623,7 +677,7 @@ fn validate_ibscbs(i: &Ibscbs) -> Result<(), BuildError> {
     Ok(())
 }
 
-fn text(name: &str, value: &str) -> String {
+pub(crate) fn text(name: &str, value: &str) -> String {
     tag(name, &[], TagContent::Text(value))
 }
 fn build_id(ide: &IdeDps, doc: &Documento) -> String {
