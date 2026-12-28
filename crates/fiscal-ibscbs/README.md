@@ -16,7 +16,7 @@ acessa a rede, não gera XML e não usa ponto flutuante.
 | Tabelas de CST, cClassTrib e cCredPres | Implementado; as exceções por finalidade, regime e compra governamental, não |
 | Preenchimento dos grupos da NF-e e da NFC-e | Implementado |
 | Conferência da NF-e e da NFC-e | Implementado para `gIBSCBS`, `IBSCBSTot`, `vItem` e `vNFTot` |
-| Prévia e conferência da NFS-e nacional 1.02 | Implementado, sem compra governamental nem crédito presumido |
+| Prévia e conferência da NFS-e nacional 1.02 | Implementado; a prévia não calcula o crédito presumido |
 | Base de cálculo | Implementado só para a NFS-e nacional; nos outros documentos, quem chama informa a base |
 | Cálculo de redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
 
