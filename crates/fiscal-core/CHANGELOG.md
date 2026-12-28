@@ -10,7 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `CalculationMethod::RtcByDate`: opção em que `vItem` e `vNFTot` só somam IBS, CBS e IS a
-  partir de 01/03/2027, e os dois sempre batem entre si. O padrão não mudou.
+  partir de 01/03/2027, e os dois sempre batem entre si, como pedem as regras VB01-10,
+  VB01-20 e W60-10. Vale para quem usa `V1` ou `V2`, que calculam o mesmo `vNF`. O padrão não
+  mudou.
 - `try_build_total`, que recusa valores fora do leiaute.
 - Campos novos da NT 2025.002 no item: `gRedBC`, `indTransicao408`, `gALCZFMCBS`, `pDevTrib`,
   `dPerda`, `xDecPag` e `competApur` de `gTransfCred`. No cabeçalho, `refDFeAnt` de
@@ -50,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Os totais da nota não passam mais por ponto flutuante.
 - `vIBS`, `vCBS` ou `vIS` do total fora do leiaute agora é um erro. Antes contava como zero,
   sem aviso, no `vNFTot`.
+- O QR Code da NFC-e recusa versão, identificador do CSC, ambiente, tipo de emissão, data ou
+  valor total inválido. Antes, o texto inválido virava zero, dia 01 ou o valor padrão, e a
+  falta do `vNF` na emissão offline virava R$ 0,00.
 
 ## [0.7.2](https://github.com/gladson/fiscal-rs/compare/fiscal-core-v0.7.1...fiscal-core-v0.7.2) - 2026-07-04
 

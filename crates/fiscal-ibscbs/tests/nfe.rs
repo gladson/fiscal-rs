@@ -721,11 +721,11 @@ fn v_item_e_v_nf_tot() {
     nota.v_nf_tot_override = None;
     nota.items[0].v_item = Some(Cents(100_000));
     assert_eq!(regras(&nota), [item]);
-    // Importação e faturamento direto de veículos não seguem a regra.
+    // A importação não segue a regra, e o faturamento direto de veículos segue outra.
     let mut importacao = nota.clone();
     importacao.items[0].cfop = "3102".into();
     assert_eq!(regras(&importacao), []);
-    for (tp_op, esperadas) in [("1", vec![item]), ("2", vec![])] {
+    for (tp_op, esperadas) in [("1", vec![item]), ("2", vec![(Some(1), "VB01-20")])] {
         let mut veiculo = nota.clone();
         let campos = serde_json::json!({
             "tpOp": tp_op, "chassi": "", "cCor": "", "xCor": "", "pot": "", "cilin": "",

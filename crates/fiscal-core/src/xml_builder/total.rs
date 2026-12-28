@@ -105,7 +105,7 @@ pub(crate) fn rtc_is_collected(issued_at: FiscalDateTime) -> bool {
 /// Converte um decimal simples, como `"100.50"`, em centavos. O que passa de duas
 /// casas é arredondado, e a metade se afasta do zero. Devolve `None` se o texto não
 /// for um decimal simples ou não couber.
-fn decimal_to_cents(s: &str) -> Option<i64> {
+pub(crate) fn decimal_to_cents(s: &str) -> Option<i64> {
     let (negative, digits) = match s.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, s),
