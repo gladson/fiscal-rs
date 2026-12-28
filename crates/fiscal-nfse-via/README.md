@@ -104,7 +104,7 @@ Nacional aceita esses eventos.
 ## Fontes oficiais
 
 - [Documentação técnica da NFS-e Via](https://www.gov.br/nfse/pt-br/nfs-e-via/documentacao-tecnica)
-- [Pacote XSD 1.01 atualizado](https://github.com/gladson/fiscal-rs/blob/master/crates/fiscal-nfse-via/schemas/README.md)
+- [Pacote XSD 1.01 atualizado](https://github.com/gladson/fiscal-rs/blob/master/crates/fiscal-xsd/schemas/README.md#nfs-e-via)
 - Anexo IV, leiautes e regras de negócio, versão 1.00.05
 - Anexo II, guia das APIs, versões 1.0 e 1.1 (substituídas) e 1.02 (vigente, sem rotas)
 - Anexos V e VI, versão 1.02
