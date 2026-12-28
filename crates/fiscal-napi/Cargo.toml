@@ -16,6 +16,7 @@ crate-type = ["cdylib"]
 fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.5" }
 fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.3" }
 fiscal_ibscbs = { package = "fiscalbr-ibscbs", path = "../fiscal-ibscbs", version = "0.1.0" }
+fiscal_nfse = { package = "fiscalbr-nfse", path = "../fiscal-nfse", version = "0.1.5", features = ["national-client"] }
 fiscal_nfse_via = { package = "fiscalbr-nfse-via", path = "../fiscal-nfse-via", version = "0.1.1", features = ["client"] }
 fiscal_sefaz = { package = "fiscalbr-sefaz", path = "../fiscal-sefaz", version = "0.7.4" }
 

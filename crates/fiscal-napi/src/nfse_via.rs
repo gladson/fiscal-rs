@@ -11,12 +11,13 @@ use fiscal_nfse_via::cliente::{
     ClienteVia, Configuracao, Contrato, EnvioSubstituicao, Recebimento, ResultadoConsulta,
 };
 use fiscal_nfse_via::{ChaveAcesso, Notificacao, ViaError};
-use napi::bindgen_prelude::{Buffer, JsObjectValue, Object, ToNapiValue};
-use napi::{Env, JsError, JsValue, sys};
+use napi::Env;
+use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
+
+use crate::retorno::{Falha, Retorno, camel, converter, ler, para_json};
 
 // ── Nota ────────────────────────────────────────────────────────────────────
 
@@ -469,7 +470,7 @@ pub fn calcular_nfse_via(
     let calcular = || {
         let entrada: EntradaCalculo = converter::<NfseViaEntradaCalculo, _>(entrada)?;
         let valores = entrada.calcular(ler("dhCompet", dh_compet.into())?)?;
-        Ok(para_camel(interno(serde_json::to_value(valores))?))
+        Ok(para_camel(para_json(valores)?))
     };
     Retorno(calcular())
 }
@@ -802,7 +803,7 @@ impl NfseViaClient {
     }
 }
 
-fn criar_cliente(pfx: &[u8], senha: &str, configuracao: Value) -> Result<ClienteVia, Erro> {
+fn criar_cliente(pfx: &[u8], senha: &str, configuracao: Value) -> Result<ClienteVia, Falha> {
     let dados: NfseViaConfiguracao = ler("", configuracao)?;
     let certificado = fiscal_crypto::certificate::load_certificate(pfx, senha)
         .map_err(|e| ViaError::Certificado(e.to_string()))?;
@@ -870,51 +871,6 @@ impl From<ResultadoConsulta> for NfseViaResultadoConsulta {
     }
 }
 
-/// Lê um valor vindo do JavaScript. O erro diz em qual campo está o problema.
-fn ler<T: DeserializeOwned>(nome: &str, valor: Value) -> Result<T, Erro> {
-    serde_path_to_error::deserialize(valor).map_err(|e| {
-        let campo = match e.path().to_string() {
-            p if p == "." => nome.to_owned(),
-            p => camel(&p),
-        };
-        Erro::Entrada {
-            campo,
-            motivo: e.into_inner().to_string(),
-        }
-    })
-}
-
-/// Passa pelo tipo `T`, do `index.d.ts`, e chega ao tipo `U`, do crate.
-fn converter<T: DeserializeOwned + Serialize, U: DeserializeOwned>(
-    valor: Value,
-) -> Result<U, Erro> {
-    let conferido: T = ler("", valor)?;
-    ler("", interno(serde_json::to_value(conferido))?)
-}
-
-fn interno<T>(resultado: serde_json::Result<T>) -> Result<T, Erro> {
-    resultado.map_err(|e| Erro::Entrada {
-        campo: String::new(),
-        motivo: e.to_string(),
-    })
-}
-
-/// `v_bc_pis_cofins` vira `vBcPisCofins`.
-fn camel(nome: &str) -> String {
-    let mut maiuscula = false;
-    let mut saida = String::with_capacity(nome.len());
-    for c in nome.chars() {
-        if c == '_' {
-            maiuscula = true;
-        } else if std::mem::take(&mut maiuscula) {
-            saida.push(c.to_ascii_uppercase());
-        } else {
-            saida.push(c);
-        }
-    }
-    saida
-}
-
 /// Passa as chaves para camelCase e retira os campos sem valor.
 fn para_camel(valor: Value) -> Value {
     match valor {
@@ -929,118 +885,32 @@ fn para_camel(valor: Value) -> Value {
 
 // ── Erros ───────────────────────────────────────────────────────────────────
 
-/// Erro deste módulo, antes de virar um `Error` do JavaScript.
-pub enum Erro {
-    /// Dado com formato errado.
-    Entrada {
-        /// Caminho do campo; vazio quando o problema é o objeto inteiro.
-        campo: String,
-        /// O que está errado.
-        motivo: String,
-    },
-    /// Erro do crate.
-    Via(ViaError),
-}
-
-impl From<ViaError> for Erro {
-    fn from(e: ViaError) -> Self {
-        Self::Via(e)
-    }
-}
-
-impl Erro {
-    fn dados(self) -> NfseViaErro {
-        let mut dados = NfseViaErro {
-            code: "ENTRADA_INVALIDA".into(),
-            message: String::new(),
-            campo: None,
-            identificador: None,
-            http: None,
-            notificacoes: None,
-        };
-        let erro = match self {
-            Self::Entrada { campo, motivo } if campo.is_empty() => {
-                dados.message = format!("dados inválidos: {motivo}");
-                return dados;
-            }
-            Self::Entrada { campo, motivo } => {
-                dados.message = format!("campo {campo} inválido: {motivo}");
-                dados.campo = Some(campo);
-                return dados;
-            }
-            Self::Via(erro) => erro,
-        };
-        dados.message = erro.to_string();
-        let code = match erro {
+impl From<ViaError> for Falha {
+    /// As propriedades são as de [`NfseViaErro`].
+    fn from(erro: ViaError) -> Self {
+        let falha = |code| Self::nova(code, erro.to_string());
+        match &erro {
             ViaError::EntradaInvalida { campo, .. } => {
-                dados.campo = Some(campo.into());
-                "ENTRADA_INVALIDA"
+                falha("ENTRADA_INVALIDA").com("campo", *campo)
             }
-            ViaError::Certificado(_) => "CERTIFICADO",
-            ViaError::SemConexao(_) => "SEM_CONEXAO",
+            ViaError::Certificado(_) => falha("CERTIFICADO"),
+            ViaError::SemConexao(_) => falha("SEM_CONEXAO"),
             ViaError::EnvioIncerto { identificador, .. } => {
-                dados.identificador = Some(identificador);
-                "ENVIO_INCERTO"
+                falha("ENVIO_INCERTO").com("identificador", identificador.as_str())
             }
-            ViaError::Rejeicao {
-                http,
-                notificacoes: lista,
-            } => {
-                dados.http = Some(http.into());
-                dados.notificacoes = Some(notificacoes(lista));
-                "REJEICAO"
+            ViaError::Rejeicao { http, notificacoes } => {
+                let lista: Vec<Value> = notificacoes
+                    .iter()
+                    .map(|n| json!({"codigo": n.codigo, "mensagem": n.mensagem}))
+                    .collect();
+                falha("REJEICAO")
+                    .com("http", *http)
+                    .com("notificacoes", lista)
             }
-            ViaError::SemResposta(_) => "SEM_RESPOSTA",
-            ViaError::RespostaIlegivel(_) => "RESPOSTA_ILEGIVEL",
-            ViaError::HttpInesperado(http) => {
-                dados.http = Some(http.into());
-                "HTTP_INESPERADO"
-            }
-            _ => "DESCONHECIDO",
-        };
-        dados.code = code.into();
-        dados
-    }
-
-    /// Cria o `Error` do JavaScript com as propriedades de [`NfseViaErro`].
-    fn para_js(self, env: sys::napi_env) -> napi::Error {
-        let dados = self.dados();
-        let montar = || -> napi::Result<napi::Error> {
-            let erro = napi::Error::new(dados.code, dados.message);
-            // SAFETY: `env` é o da chamada em curso, na thread do JavaScript, e
-            // `into_value` devolve um objeto dele.
-            let mut objeto = unsafe {
-                let valor = JsError::from(erro).into_value(env);
-                Object::from_raw(env, valor)
-            };
-            if let Some(campo) = dados.campo {
-                objeto.set_named_property("campo", campo)?;
-            }
-            if let Some(identificador) = dados.identificador {
-                objeto.set_named_property("identificador", identificador)?;
-            }
-            if let Some(http) = dados.http {
-                objeto.set_named_property("http", http)?;
-            }
-            if let Some(notificacoes) = dados.notificacoes {
-                objeto.set_named_property("notificacoes", notificacoes)?;
-            }
-            Ok(napi::Error::from(objeto.to_unknown()))
-        };
-        montar().unwrap_or_else(|e| e)
-    }
-}
-
-/// Resultado de uma função exportada. Diferente de `napi::Result`, leva ao
-/// JavaScript um erro com propriedades, inclusive nas funções assíncronas.
-pub struct Retorno<T>(Result<T, Erro>);
-
-impl<T: ToNapiValue> ToNapiValue for Retorno<T> {
-    unsafe fn to_napi_value(env: sys::napi_env, valor: Self) -> napi::Result<sys::napi_value> {
-        match valor.0 {
-            // SAFETY: repassa o `env` recebido.
-            Ok(v) => unsafe { T::to_napi_value(env, v) },
-            Err(e) => Err(e.para_js(env)),
+            ViaError::SemResposta(_) => falha("SEM_RESPOSTA"),
+            ViaError::RespostaIlegivel(_) => falha("RESPOSTA_ILEGIVEL"),
+            ViaError::HttpInesperado(http) => falha("HTTP_INESPERADO").com("http", *http),
+            _ => falha("DESCONHECIDO"),
         }
     }
 }

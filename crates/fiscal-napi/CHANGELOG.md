@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- NFS-e Nacional 1.02, **experimental**: `buildNfseNacionalDpsXml`,
+  `buildNfseNacionalEventoXml`, as funções de assinatura e os clientes `NfseNacionalClient`
+  (Sefin) e `NfseAdnClient` (ADN). Nada foi enviado aos servidores do governo, e a maior parte
+  dos campos do JSON ainda precisa ser confirmada no Swagger.
 - `index.d.ts` traz o tipo `InvoiceBuildData` e os dos grupos dela, com a descrição de cada
   campo em português. O pacote publicado mantém os comentários.
 - `calcularIbsCbs`, `conferirNfe` e `conferirNfse`: cálculo e conferência do IBS e da CBS.

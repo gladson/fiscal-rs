@@ -51,6 +51,9 @@ jobs:
       - name: Test the NFS-e Via binding against a local fake server
         working-directory: crates/fiscal-napi
         run: node --test test/nfse-via.test.js
+      - name: Test the national NFS-e binding against a local fake server
+        working-directory: crates/fiscal-napi
+        run: node --test test/nfse-nacional.test.js
       - name: Test the tax reform fields and checks
         working-directory: crates/fiscal-napi
         run: node --test test/reforma.test.js
@@ -86,7 +89,7 @@ jobs:
         run: |
           ./../../scripts/verify-artifacts.sh artifacts 3
           cp artifacts/index.js artifacts/index.d.ts .
-          npx --yes --package=typescript@5.9.3 tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext test/nfse-via.tipos.ts test/nota.tipos.ts
+          npx --yes --package=typescript@5.9.3 tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext test/nfse-via.tipos.ts test/nfse-nacional.tipos.ts test/nota.tipos.ts
           npx --yes --package=@napi-rs/cli@${{ env.NAPI_CLI_VERSION }} napi artifacts --output-dir . --npm-dir npm
           mkdir -p artifacts/tarballs
           for d in ./npm/*; do npm pack --ignore-scripts --pack-destination artifacts/tarballs "$d"; done
