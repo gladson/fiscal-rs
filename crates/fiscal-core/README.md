@@ -1,5 +1,7 @@
 # fiscalbr-core
 
+Versão publicada: `0.7.5`.
+
 Base da biblioteca fiscalbr: tipos de dados, cálculo de impostos e geração do XML
 da NF-e e da NFC-e, além de contingência, QR Code e junção de protocolos.
 

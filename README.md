@@ -25,7 +25,10 @@
 
 ---
 
-Port completo do [sped-nfe](https://github.com/nfephp-org/sped-nfe) (PHP) — a biblioteca fiscal brasileira mais usada (2.400+ stars) — reescrito em Rust com tipos algébricos, typestate pattern e 1834 testes.
+Port em Rust do [sped-nfe](https://github.com/nfephp-org/sped-nfe), com tipos
+algébricos, typestate pattern e suporte a documentos fiscais brasileiros. Os
+números de testes e benchmarks variam com o commit; consulte os checks do commit
+usado em vez de tratar esta página como uma contagem permanente.
 
 Durante o desenvolvimento, [contribuímos 370 testes de volta ao sped-nfe](https://github.com/nfephp-org/sped-nfe/pull/1313) (PR #1313, mergeado).
 
@@ -160,6 +163,9 @@ binding Node e monta quatro tarballs completos (a fachada e os três pacotes
 opcionais); isso cobre os artefatos npm, enquanto o suporte Rust permanece
 mais amplo e não é reduzido por essa matriz inicial.
 
+A versão npm publicada verificada é 0.8.4. O pacote raiz é
+`@immensa3g/fiscalbr`; não existe pacote npm sem escopo chamado `fiscalbr`.
+
 ## Migração para fiscalbr
 
 Os pacotes Rust agora usam o prefixo `fiscalbr-` e mantêm os nomes de biblioteca
@@ -229,7 +235,7 @@ Reproduza você mesmo:
 | [`fiscalbr`](.) | Fachada que reexporta core, crypto e sefaz | [![](https://img.shields.io/crates/v/fiscalbr.svg)](https://crates.io/crates/fiscalbr) |
 | [`fiscalbr-core`](crates/fiscal-core) | Tipos, cálculos, builder XML | [![](https://img.shields.io/crates/v/fiscalbr-core.svg)](https://crates.io/crates/fiscalbr-core) |
 | [`fiscalbr-crypto`](crates/fiscal-crypto) | Certificados e assinatura XML | [![](https://img.shields.io/crates/v/fiscalbr-crypto.svg)](https://crates.io/crates/fiscalbr-crypto) |
-| [`fiscalbr-sefaz`](crates/fiscal-sefaz) | URLs SEFAZ, SOAP, client HTTP | [![](https://img.shields.io/crates/v/fiscalbr-sefaz.svg)](https://crates.io/crates/fiscalbr-sefaz) |
+| [`fiscalbr-sefaz`](crates/fiscal-sefaz) | URLs SEFAZ, builders, respostas e cliente assíncrono | [![](https://img.shields.io/crates/v/fiscalbr-sefaz.svg)](https://crates.io/crates/fiscalbr-sefaz) |
 | [`fiscalbr-xsd`](crates/fiscal-xsd) | Validação contra os schemas XSD oficiais | [![](https://img.shields.io/crates/v/fiscalbr-xsd.svg)](https://crates.io/crates/fiscalbr-xsd) |
 | [`fiscalbr-cte`](crates/fiscal-cte) | CT-e, CT-e OS, GTV-e e BP-e | [![](https://img.shields.io/crates/v/fiscalbr-cte.svg)](https://crates.io/crates/fiscalbr-cte) |
 | [`fiscalbr-mdfe`](crates/fiscal-mdfe) | MDF-e | [![](https://img.shields.io/crates/v/fiscalbr-mdfe.svg)](https://crates.io/crates/fiscalbr-mdfe) |
@@ -243,6 +249,9 @@ O `fiscalbr-nfse-via` é experimental: não foi validado no Ambiente Nacional, e
 os campos da API REST ainda precisam ser confirmados no Swagger. Não use em produção.
 
 O `fiscalbr-ibscbs` também é experimental: a API pode mudar entre versões 0.x.
+O suporte a IBS/CBS documentado não equivale a apuração fiscal nem a garantia de
+vigência futura das alíquotas. A NFS-e Nacional usa o crate próprio e a
+infraestrutura HTTP/mTLS parcial permanece opcional no PR correspondente.
 
 ## Convenções de valores
 

@@ -1,5 +1,7 @@
 # @immensa3g/fiscalbr
 
+Versão npm publicada: `0.8.4` (o crate Rust `fiscal-napi` do workspace é `0.2.0`).
+
 Biblioteca para Node.js que monta, assina e transmite documentos fiscais
 eletrônicos brasileiros: **NF-e** (modelo 55) e **NFC-e** (modelo 65).
 
@@ -31,6 +33,8 @@ automaticamente só o da sua máquina. Plataformas suportadas hoje:
 
 Ainda não há binário para macOS nem para Alpine Linux (musl). Não instale com
 `--omit=optional`: sem o pacote da plataforma, a biblioteca não carrega.
+O binding N-API não altera o MSRV da biblioteca Rust; requisitos de compilação e
+artefatos publicados são matrizes distintas.
 
 ## Instalação
 

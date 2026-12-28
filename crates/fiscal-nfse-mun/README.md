@@ -1,5 +1,7 @@
 # fiscalbr-nfse-mun
 
+Versão publicada: `0.1.4`.
+
 NFS-e de municípios com sistema próprio, com uma interface única para todos os
 provedores e roteamento pelo código IBGE. Para NF-e e NFC-e, o ponto de entrada é o
 crate [`fiscalbr`](https://crates.io/crates/fiscalbr).
