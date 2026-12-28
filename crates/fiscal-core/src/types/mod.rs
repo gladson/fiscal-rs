@@ -79,7 +79,7 @@ pub use product::{
 pub use totals::IssqnTotData;
 
 // ── Re-exports: item ───────────────────────────────────────────────────────
-pub use item::InvoiceItemData;
+pub use item::{BemCapitalUsado, InvoiceItemData};
 
 // ── Re-exports: build ──────────────────────────────────────────────────────
 pub use build::{AuthorizedXml, InvoiceBuildData, InvoiceXmlResult};

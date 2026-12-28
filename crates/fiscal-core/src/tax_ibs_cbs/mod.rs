@@ -293,6 +293,9 @@ fn validate_compet(path: &str, value: &str) -> Result<(), crate::FiscalError> {
 impl GIbsCbsData {
     pub fn validate(&self) -> Result<(), crate::FiscalError> {
         validate_decimal("gIBSCBS.vBC", &self.v_bc, 13, 2)?;
+        if let Some(value) = &self.g_red_bc {
+            value.validate()?;
+        }
         self.g_ibs_uf.validate()?;
         self.g_ibs_mun.validate()?;
         if let Some(value) = &self.v_ibs {
@@ -346,7 +349,43 @@ impl GCbsData {
         if let Some(value) = &self.g_red {
             value.validate()?;
         }
+        if let Some(value) = &self.g_alc_zfm_cbs {
+            value.validate()?;
+        }
         validate_decimal("gIBSCBS.gCBS.vCBS", &self.v_cbs, 13, 2)
+    }
+}
+
+impl GRedBcData {
+    pub fn validate(&self) -> Result<(), crate::FiscalError> {
+        if self.v_red_bc_ibs.is_none() && self.v_red_bc_cbs.is_none() {
+            return invalid("gIBSCBS.gRedBC", "informe vRedBCIBS ou vRedBCCBS");
+        }
+        if let Some(value) = &self.v_red_bc_ibs {
+            validate_decimal("gIBSCBS.gRedBC.vRedBCIBS", value, 13, 2)?;
+        }
+        if let Some(value) = &self.v_red_bc_cbs {
+            validate_decimal("gIBSCBS.gRedBC.vRedBCCBS", value, 13, 2)?;
+        }
+        Ok(())
+    }
+}
+
+impl GAlcZfmCbsData {
+    pub fn validate(&self) -> Result<(), crate::FiscalError> {
+        if !matches!(self.tp_alc_zfm_cbs.as_str(), "1" | "2") {
+            return invalid("gCBS.gALCZFMCBS.tpALCZFMCBS", "deve ser 1 ou 2");
+        }
+        if let Some(value) = &self.n_proc_suframa {
+            if !(8..=12).contains(&value.chars().count()) || value.trim() != value {
+                return invalid(
+                    "gCBS.gALCZFMCBS.nProcSuframa",
+                    "deve ter de 8 a 12 caracteres, sem espaço nas pontas",
+                );
+            }
+        }
+        validate_rate("gCBS.gALCZFMCBS.pAliqEfetRegCBS", &self.p_aliq_efet_reg_cbs)?;
+        validate_decimal("gCBS.gALCZFMCBS.vTribRegCBS", &self.v_trib_reg_cbs, 13, 2)
     }
 }
 
@@ -358,6 +397,9 @@ impl GDifData {
 }
 impl GDevTribData {
     pub fn validate(&self) -> Result<(), crate::FiscalError> {
+        if let Some(value) = &self.p_dev_trib {
+            validate_rate("gDevTrib.pDevTrib", value)?;
+        }
         validate_decimal("gDevTrib.vDevTrib", &self.v_dev_trib, 13, 2)
     }
 }
@@ -438,6 +480,12 @@ impl GCredPresIbsZfmData {
 
 impl GTransfCredData {
     pub fn validate(&self) -> Result<(), crate::FiscalError> {
+        let Some(compet_apur) = &self.compet_apur else {
+            return Err(crate::FiscalError::MissingRequiredField {
+                field: "gTransfCred.competApur".into(),
+            });
+        };
+        validate_compet("gTransfCred.competApur", compet_apur)?;
         validate_decimal("gTransfCred.vIBS", &self.v_ibs, 13, 2)?;
         validate_decimal("gTransfCred.vCBS", &self.v_cbs, 13, 2)
     }
@@ -452,7 +500,16 @@ impl GAjusteCompetData {
 impl GEstornoCredData {
     pub fn validate(&self) -> Result<(), crate::FiscalError> {
         validate_decimal("gEstornoCred.vIBSEstCred", &self.v_ibs_est_cred, 13, 2)?;
-        validate_decimal("gEstornoCred.vCBSEstCred", &self.v_cbs_est_cred, 13, 2)
+        validate_decimal("gEstornoCred.vCBSEstCred", &self.v_cbs_est_cred, 13, 2)?;
+        if let Some(value) = &self.d_perda {
+            let valid = value.starts_with("20")
+                && value.len() == 10
+                && value.parse::<crate::FiscalDate>().is_ok();
+            if !valid {
+                return invalid("gEstornoCred.dPerda", "deve ser uma data AAAA-MM-DD");
+            }
+        }
+        Ok(())
     }
 }
 
@@ -550,6 +607,12 @@ impl GCredPresOperData {
     pub fn validate(&self) -> Result<(), crate::FiscalError> {
         validate_decimal("gCredPresOper.vBCCredPres", &self.v_bc_cred_pres, 13, 2)?;
         validate_code("gCredPresOper.cCredPres", &self.c_cred_pres, 2)?;
+        if let Some(value) = &self.x_dec_pag {
+            let official = [DECLARACAO_PAGAMENTO, DECLARACAO_PAGAMENTO_SEM_ACENTOS];
+            if !official.contains(&value.as_str()) {
+                return invalid("gCredPresOper.xDecPag", "deve ser um dos textos oficiais");
+            }
+        }
         for value in [&self.g_ibs_cred_pres, &self.g_cbs_cred_pres]
             .into_iter()
             .flatten()

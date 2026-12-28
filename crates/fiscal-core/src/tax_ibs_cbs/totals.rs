@@ -15,7 +15,8 @@ use crate::xml_utils::{TagContent, tag};
 #[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct IbsCbsTotData {
-    /// Base de calculo total (`vBCIBSCBS`).
+    /// Base de calculo total (`vBCIBSCBS`). Vazia, a tag não sai: o leiaute atual a
+    /// tornou opcional.
     pub v_bc_ibs_cbs: String,
     // gIBS
     /// Total IBS UF diferimento (`gIBSUF/vDif`).
@@ -106,7 +107,10 @@ pub fn build_is_tot_xml(data: &IsTotData) -> String {
 
 /// Build the `<IBSCBSTot>` XML element.
 pub fn build_ibs_cbs_tot_xml(data: &IbsCbsTotData) -> String {
-    let mut children = vec![tag("vBCIBSCBS", &[], TagContent::Text(&data.v_bc_ibs_cbs))];
+    let mut children = Vec::new();
+    if !data.v_bc_ibs_cbs.is_empty() {
+        children.push(tag("vBCIBSCBS", &[], TagContent::Text(&data.v_bc_ibs_cbs)));
+    }
 
     // gIBS block
     if let Some(ref v_ibs) = data.g_ibs_v_ibs {
