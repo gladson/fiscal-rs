@@ -412,6 +412,47 @@ fn item_so_de_ibs_e_cbs_nao_tem_os_outros_tributos() {
     assert!(sem.contains("<vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS>"));
 }
 
+/// II e ISSQN vêm antes de PIS e COFINS no leiaute.
+#[test]
+fn ii_e_issqn_passam_no_xsd() {
+    let mut importada = nota();
+    importada.items[0].ipi_cst = Some("53".into());
+    importada.items[0].ii_v_bc = Some(Cents(100_000));
+    let mut servico = nota();
+    let issqn = crate::tax_issqn::IssqnData::new(100_000, 500, 5_000, "1302603", "01.01");
+    servico.items[0].issqn = Some(issqn.ind_iss("1").ind_incentivo("2"));
+    for (nota, grupo) in [(importada, "</II><PIS>"), (servico, "</ISSQN><PIS>")] {
+        let xml = gerar(&nota);
+        validar(&xml);
+        assert!(xml.contains(grupo), "{xml}");
+    }
+}
+
+/// Na internação, o II do item fica fora do total e do `vNF` (W11-10 e W16-10).
+#[test]
+fn ii_da_internacao_nao_entra_no_total() {
+    let mut nota = nota();
+    nota.calculation_method = CalculationMethod::RtcByDate;
+    nota.items.push(item(2));
+    nota.items[0].ii_v_bc = Some(Cents(100_000));
+    nota.items[0].ii_v_ii = Some(Cents(5_000));
+    nota.items[0].ibs_cbs = Some(IbsCbsData::new("000", "000001"));
+    nota.ibs_cbs_tot = Some(IbsCbsTotData::new(""));
+    let vendida = gerar(&nota);
+    assert!(vendida.contains("<vII>50.00</vII><vIPI>0.00</vIPI>"));
+    assert!(vendida.contains("<vNF>2050.00</vNF>"));
+    assert!(vendida.contains("<vNFTot>2050.00</vNFTot>"));
+
+    // O nDPI de um item vale para a nota toda. O vItem continua com o II.
+    nota.items[1].n_dpi = Some("202700000000017".into());
+    let internada = gerar(&nota);
+    validar(&internada);
+    assert!(internada.contains("<vII>0.00</vII><vIPI>0.00</vIPI>"));
+    assert!(internada.contains("<vNF>2000.00</vNF>"));
+    assert!(internada.contains("<vItem>1050.00</vItem>"));
+    assert!(internada.contains("<vNFTot>2050.00</vNFTot>"));
+}
+
 #[test]
 fn grupos_que_nao_podem_ir_juntos_ou_vazios() {
     let erro = |alterar: fn(&mut InvoiceBuildData)| {

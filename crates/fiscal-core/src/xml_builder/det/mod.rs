@@ -46,7 +46,8 @@ pub struct DetResult {
     pub v_pis: i64,
     /// COFINS value in cents contributed by this item.
     pub v_cofins: i64,
-    /// II (import tax) value in cents contributed by this item.
+    /// II (import tax) value in cents contributed by this item. Zero quando algum item
+    /// da nota tem `nDPI`.
     pub v_ii: i64,
     /// Freight value in cents for this item.
     pub v_frete: i64,
@@ -234,6 +235,13 @@ pub(crate) fn build_det(
     if !ipi_xml.is_empty() {
         imposto_children.push(ipi_xml);
     }
+    // No leiaute, II e ISSQN vêm antes de PIS e COFINS.
+    if !ii_xml.is_empty() {
+        imposto_children.push(ii_xml);
+    }
+    if !issqn_xml.is_empty() {
+        imposto_children.push(issqn_xml);
+    }
     // PIS or PISST (mutually exclusive per PHP sped-nfe)
     if so_ibs_cbs {
         // Nem PIS nem COFINS.
@@ -249,12 +257,6 @@ pub(crate) fn build_det(
         imposto_children.push(tax_pis_cofins_ipi::build_cofins_st_xml(cofins_st));
     } else {
         imposto_children.push(cofins_xml);
-    }
-    if !ii_xml.is_empty() {
-        imposto_children.push(ii_xml);
-    }
-    if !issqn_xml.is_empty() {
-        imposto_children.push(issqn_xml);
     }
 
     // Build IS (Imposto Seletivo) -- optional, inside <imposto>
@@ -489,7 +491,15 @@ pub(crate) fn build_det(
     };
     // User-supplied vItem takes precedence (matches PHP: $this->aVItem[$item]['vItem'])
     let v_item = item.v_item.map(|c| c.0).unwrap_or(v_item_base + v_rtc);
-    let v_item_extra = if rtc_by_date { v_item - v_item_base } else { 0 };
+    // Na internação de mercadoria da Zona Franca, o II fica no item, mas não entra no
+    // total nem no vNF (W11-10 e W16-10). Basta um item com nDPI para a nota toda.
+    let internacao = pl010 && data.items.iter().any(|i| i.n_dpi.is_some());
+    let v_ii_no_total = if internacao { 0 } else { v_ii };
+    let v_item_extra = if rtc_by_date {
+        v_item - (v_item_base - v_ii + v_ii_no_total)
+    } else {
+        0
+    };
     // Emitted inside <det> when schema >= PL_010 and at least one item has IBS/CBS data.
     let v_item_xml =
         if data.schema_version.is_pl010() && data.items.iter().any(|i| i.ibs_cbs.is_some()) {
@@ -530,7 +540,7 @@ pub(crate) fn build_det(
             .cofins_v_cofins
             .filter(|_| !so_ibs_cbs)
             .map_or(0, |c| c.0),
-        v_ii,
+        v_ii: v_ii_no_total,
         v_frete: item.v_frete.map(|c| c.0).unwrap_or(0),
         v_seg: item.v_seg.map(|c| c.0).unwrap_or(0),
         v_desc: item.v_desc.map(|c| c.0).unwrap_or(0),

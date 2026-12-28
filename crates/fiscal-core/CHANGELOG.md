@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `ICMSPrevistoPagtoAntecip`, `gTribSN`, `gPagAntecipado`, `indRefPerda` e mais de um
     `DFeReferenciado` (`dfe_referenciados`);
   - nos totais: `vProdLiqTot`, somado pela biblioteca, e `gTribSN`.
+- Com `nDPI` em algum item, o II não entra em `vII` nem em `vNF` dos totais, como nas
+  regras W11-10 e W16-10.
 - Um valor fora do leiaute nesses campos é um erro com o nome do campo.
 - `so_ibs_cbs`, que deixa ICMS, PIS e COFINS fora do item, como pedem as notas de crédito
   e de débito.
@@ -39,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `II` e `ISSQN` saem antes de `PIS` e `COFINS`. Na ordem antiga, o esquema recusava toda
+  nota com um desses grupos.
 - `vUnCom` e `vUnTrib` saem exatos. Desde R$ 524.288,06, alguns valores saíam com erro nas
   últimas casas: R$ 1.234.567,89 virava `1234567.8899999999`.
 - `format_cents`, `format_rate` e `format_rate4` só usam inteiros. Com menos de 2 casas, a

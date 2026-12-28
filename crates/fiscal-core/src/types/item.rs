@@ -249,7 +249,8 @@ pub struct InvoiceItemData {
     /// COFINS-ST (substituição tributária) data for this item. Optional.
     pub cofins_st: Option<crate::tax_pis_cofins_ipi::CofinsStData>,
     // ── Reforma tributária (PL_010) ─────────────────────────────────────────
-    /// Número do Demonstrativo de Produto Internado (`nDPI`), 15 dígitos. Só no PL_010.
+    /// Número do Demonstrativo de Produto Internado (`nDPI`), 15 dígitos. Quando um item
+    /// o informa, o II da nota não entra em `vII` nem em `vNF` dos totais. Só no PL_010.
     pub n_dpi: Option<String>,
     /// Valor sem tributos (`vUnComLiq` e `vProdLiq`). Quando um item o informa, o total
     /// da nota sai em `vProdLiqTot`. Só no PL_010.
