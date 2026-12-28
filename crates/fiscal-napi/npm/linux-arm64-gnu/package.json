@@ -1,6 +1,6 @@
 {
   "name": "@immensa3g/fiscalbr-linux-arm64-gnu",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "cpu": [
     "arm64"
   ],
