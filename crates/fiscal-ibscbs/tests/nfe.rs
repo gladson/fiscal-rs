@@ -1,7 +1,10 @@
 //! Adaptador e conferência da NF-e e da NFC-e. Os valores esperados foram
 //! calculados à mão pelas fórmulas da NT 2025.002-RTC v1.62.
 
-use fiscal_core::newtypes::{Cents, IbgeCode, Rate, Rate4};
+mod comum;
+
+use comum::{nota, produto};
+use fiscal_core::newtypes::{Cents, IbgeCode, Rate4};
 use fiscal_core::tax_ibs_cbs::*;
 use fiscal_core::types::*;
 use fiscal_ibscbs::adaptadores::nfe;
@@ -9,62 +12,6 @@ use fiscal_ibscbs::classificacao::{CCLASSTRIB, Grupo, Regra};
 use fiscal_ibscbs::{
     Aliquotas, Erro, Item, ItemCalculado, conferir_nfe, conferir_valor_total_nfe, totalizar,
 };
-
-/// Nota do regime normal, sem itens, em produção.
-fn nota(data: &str) -> InvoiceBuildData {
-    let emitente = IssuerData::new(
-        "12345678000199",
-        "123456789",
-        "Empresa de Teste",
-        TaxRegime::Normal,
-        "AM",
-        IbgeCode("1302603".into()),
-        "Manaus",
-        "Rua Um",
-        "1",
-        "Centro",
-        "69000000",
-    );
-    let mut nota: InvoiceBuildData = serde_json::from_value(serde_json::json!({
-        "schemaVersion": SchemaVersion::PL010,
-        "model": InvoiceModel::Nfe,
-        "environment": SefazEnvironment::Production,
-        "issuedAt": format!("{data}T10:00:00-03:00"),
-        "issuer": emitente,
-    }))
-    .unwrap();
-    let mut destino = RecipientData::new("98765432000198", "Cliente de Teste")
-        .state_code("AM")
-        .city_code(IbgeCode("1302603".into()));
-    destino.city_name = Some("Manaus".into());
-    destino.street = Some("Rua Dois".into());
-    destino.street_number = Some("2".into());
-    destino.district = Some("Centro".into());
-    destino.zip_code = Some("69000000".into());
-    nota.recipient = Some(destino);
-    nota.payments.push(PaymentData::new("01", Cents(100_000)));
-    nota
-}
-
-fn produto(numero: u32, ibs_cbs: IbsCbsData) -> InvoiceItemData {
-    InvoiceItemData::new(
-        numero,
-        "001",
-        "Produto",
-        "84713012",
-        "5102",
-        "UN",
-        1.0,
-        Cents(100_000),
-        Cents(100_000),
-        "41",
-        Rate(0),
-        Cents(0),
-        "07",
-        "07",
-    )
-    .ibs_cbs(ibs_cbs)
-}
 
 /// Nota com itens calculados pelo crate, montada pelo adaptador.
 fn nota_calculada(
@@ -484,30 +431,47 @@ fn excecoes_da_aliquota() {
     };
     let nenhuma: [&str; 0] = [];
 
-    // Devolução, complementar, crédito e débito dispensam a regra.
-    for finalidade in [2, 4, 5, 6] {
-        let achadas = regras_do_item(nota_de_2027(), |n| {
-            com_aliquotas_zero(n);
-            n.purpose_code = Some(finalidade);
-        });
-        assert_eq!(achadas, nenhuma, "finalidade {finalidade}");
-    }
-    // Em 2026 a CBS só é dispensada na nota de crédito.
-    let de_2026 = || nota_calculada("2026-12-31", "000001", 1, |_| {});
-    for (finalidade, esperadas) in [(4, vec!["UB56-10"]), (5, vec![])] {
-        let achadas = regras_do_item(de_2026(), |n| {
+    let todas = ["UB18-10", "UB37-10", "UB56-20"];
+    let com_tipo = |nota: InvoiceBuildData, finalidade, tipo: &str| {
+        regras_do_item(nota, |n| {
             com_aliquotas_zero(n);
             n.purpose_code = Some(finalidade);
             n.recipient = None;
-        });
-        assert_eq!(achadas, esperadas, "finalidade {finalidade}");
+            match finalidade {
+                5 => n.tp_nf_credito = Some(tipo.into()),
+                6 => n.tp_nf_debito = Some(tipo.into()),
+                _ => {}
+            }
+        })
+    };
+
+    // Devolução, complementar e alguns tipos de crédito e de débito dispensam a regra.
+    let dispensadas = [(2, ""), (4, ""), (5, "01"), (5, "03"), (5, "04"), (5, "06")];
+    for (finalidade, tipo) in dispensadas.into_iter().chain([(6, "04"), (6, "09")]) {
+        let achadas = com_tipo(nota_de_2027(), finalidade, tipo);
+        assert_eq!(achadas, nenhuma, "{finalidade} {tipo}");
     }
-    // O Simples com excesso dispensa só a CBS.
-    let achadas = regras_do_item(nota_de_2027(), |n| {
-        com_aliquotas_zero(n);
-        n.issuer.tax_regime = TaxRegime::SimplesExcess;
-    });
-    assert_eq!(achadas, ["UB18-10", "UB37-10"]);
+    for (finalidade, tipo) in [(5, "02"), (5, "05"), (6, "01"), (6, "06"), (6, "07")] {
+        let achadas = com_tipo(nota_de_2027(), finalidade, tipo);
+        assert_eq!(achadas, todas, "{finalidade} {tipo}");
+    }
+    // Em 2026 a CBS só é dispensada na redução de valores.
+    let de_2026 = || nota_calculada("2026-12-31", "000001", 1, |_| {});
+    for (finalidade, tipo) in [(4, ""), (5, "01"), (6, "04")] {
+        let achadas = com_tipo(de_2026(), finalidade, tipo);
+        assert_eq!(achadas, ["UB56-10"], "{finalidade} {tipo}");
+    }
+    assert_eq!(com_tipo(de_2026(), 5, "04"), nenhuma);
+    // O Simples com excesso dispensa só a CBS, e só sem tpRegimeIBSCBS.
+    let excesso = |regime: Option<&str>| {
+        regras_do_item(nota_de_2027(), |n| {
+            com_aliquotas_zero(n);
+            n.issuer.tax_regime = TaxRegime::SimplesExcess;
+            n.issuer.tp_regime_ibs_cbs = regime.map(Into::into);
+        })
+    };
+    assert_eq!(excesso(None), ["UB18-10", "UB37-10"]);
+    assert_eq!(excesso(Some("1")), todas);
     // A transição do art. 408 permite a CBS zerada.
     let achadas = regras_do_item(nota_de_2027(), |n| {
         com_aliquotas_zero(n);
@@ -632,6 +596,7 @@ fn compra_governamental() {
 fn area_incentivada() {
     let incentivada = || {
         let mut nota = nota_calculada("2027-03-01", "000001", 1, |i| i.cbs.aliquota = Rate4(0));
+        nota.issuer.isuf_emit = Some("100000001".into());
         grupo(&mut nota).g_cbs.g_alc_zfm_cbs = Some(GAlcZfmCbsData::new("1", "10.40", "104.00"));
         nota
     };
@@ -640,8 +605,9 @@ fn area_incentivada() {
     }
     let nenhuma: &[&str] = &[];
     type Caso = (&'static [&'static str], fn(&mut InvoiceBuildData));
-    let casos: [Caso; 9] = [
+    let casos: [Caso; 10] = [
         (nenhuma, |_| {}),
+        (&["UB66a-10"], |n| n.issuer.isuf_emit = None),
         (&["UB66a-20"], |n| {
             n.issuer.city_code = IbgeCode("1400100".into())
         }),
@@ -665,6 +631,7 @@ fn area_incentivada() {
     assert_eq!(regras(&nota), [("UB56-10", 1037)]);
     // Em 2026, gALCZFMCBS não obriga a alíquota zero.
     let mut nota = nota_calculada("2026-12-31", "000001", 1, |_| {});
+    nota.issuer.isuf_emit = Some("100000001".into());
     grupo(&mut nota).g_cbs.g_alc_zfm_cbs = Some(GAlcZfmCbsData::new("1", "0.90", "9.00"));
     assert_eq!(regras(&nota), []);
 }
@@ -834,4 +801,27 @@ fn conferir_nao_altera_a_nota() {
     conferir_nfe(&nota).unwrap();
     conferir_valor_total_nfe(&nota).unwrap();
     assert_eq!(serde_json::to_string(&nota).unwrap(), antes);
+}
+
+/// O total do Simples Nacional existe se algum item tem `gTribSN` (W59h a W59j).
+#[test]
+fn totais_do_simples_nacional() {
+    let mut nota = nota_calculada("2027-03-01", "000001", 2, |_| {});
+    nota.issuer.tax_regime = TaxRegime::SimplesNacional;
+    for item in &mut nota.items {
+        let ibs_cbs = item.ibs_cbs.as_mut().unwrap();
+        let simples = GTribSnData::new(GTributoSnData::new("1.20", "12.00"));
+        ibs_cbs.g_trib_sn = Some(simples.g_ibs_sn(GTributoSnData::new("0.20", "2.00")));
+    }
+    assert_eq!(regras(&nota), [("W59h-10", 1275)]);
+    total(&mut nota).g_trib_sn_v_ibs_sn = Some("4.00".into());
+    total(&mut nota).g_trib_sn_v_cbs_sn = Some("24.00".into());
+    assert_eq!(regras(&nota), []);
+    total(&mut nota).g_trib_sn_v_ibs_sn = Some("4.01".into());
+    total(&mut nota).g_trib_sn_v_cbs_sn = Some("23.99".into());
+    assert_eq!(regras(&nota), [("W59i-10", 1277), ("W59j-10", 1284)]);
+    for item in &mut nota.items {
+        item.ibs_cbs.as_mut().unwrap().g_trib_sn = None;
+    }
+    assert_eq!(regras(&nota), [("W59h-20", 1276)]);
 }

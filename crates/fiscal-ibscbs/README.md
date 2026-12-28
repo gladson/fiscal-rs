@@ -67,6 +67,11 @@ item 1: vCBS é 104.02, mas o esperado é 104.00 (regra UB67-10, rejeição 1069
 - `conferir_valor_total_nfe` confere `vItem` e `vNFTot`. É uma função separada porque essas
   regras ainda não estão em vigor e o método de cálculo padrão do `fiscalbr-core` não as
   cumpre. `CalculationMethod::RtcByDate` cumpre.
+- `conferir_campos_nfe` confere os outros campos da reforma: tipo da nota de crédito ou de
+  débito, `cIndOp`, `ISUFEmit`, `gIdentificacaoAdicional`, `gContranotaPR`, `nDPI`, valor
+  líquido, `DFeReferenciado`, `gPagAntecipado`, `ICMSPrevistoPagtoAntecip`, `gPgtoVinc` e
+  Simples Nacional. O que a NT só orienta, sem rejeição publicada, sai com `rejeicao` igual a
+  `None`.
 - Uma nota sem divergências ainda pode ser rejeitada. A documentação do módulo `conferencia`
   lista o que ele não confere.
 

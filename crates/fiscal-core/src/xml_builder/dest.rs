@@ -1,6 +1,8 @@
 //! Build the `<dest>` (recipient) group of the NF-e XML.
 
+use super::campo;
 use super::tax_id::TaxId;
+use crate::FiscalError;
 use crate::types::{InvoiceBuildData, InvoiceModel, SefazEnvironment};
 use crate::xml_utils::{TagContent, tag};
 
@@ -9,8 +11,10 @@ const HOMOLOGATION_NAME: &str = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM V
 
 /// Build the `<dest>` element. Falls back to issuer address when
 /// recipient address fields are empty (SEFAZ requires address for model 55).
-pub(crate) fn build_dest(data: &InvoiceBuildData) -> Option<String> {
-    let r = data.recipient.as_ref()?;
+pub(crate) fn build_dest(data: &InvoiceBuildData) -> Result<Option<String>, FiscalError> {
+    let Some(r) = data.recipient.as_ref() else {
+        return Ok(None);
+    };
 
     let is_nfce = data.model == InvoiceModel::Nfce;
     let is_homologation = data.environment == SefazEnvironment::Homologation;
@@ -131,5 +135,14 @@ pub(crate) fn build_dest(data: &InvoiceBuildData) -> Option<String> {
         children.push(tag("email", &[], TagContent::Text(email)));
     }
 
-    Some(tag("dest", &[], TagContent::Children(children)))
+    if data.schema_version.is_pl010() {
+        if let Some(ref obra) = r.c_cib_obra {
+            children.push(campo::texto("cCIBObra", obra, 12, 12)?);
+        }
+        if let Some(ref id) = r.id_adicional {
+            children.push(campo::identificacao_adicional(id)?);
+        }
+    }
+
+    Ok(Some(tag("dest", &[], TagContent::Children(children))))
 }

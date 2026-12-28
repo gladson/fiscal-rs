@@ -1,6 +1,8 @@
 //! Build the `<ide>` (identification) group of the NF-e XML.
 
+use super::campo;
 use super::tax_id::TaxId;
+use crate::FiscalError;
 use crate::types::{InvoiceBuildData, InvoiceModel, ReferenceDoc};
 use crate::xml_utils::{TagContent, tag};
 
@@ -23,7 +25,7 @@ pub(crate) fn build_ide(
     state_ibge: &str,
     numeric_code: &str,
     access_key: &str,
-) -> String {
+) -> Result<String, FiscalError> {
     let ref_elements = build_references(data.references.as_deref());
 
     let dh_emi = format_datetime_nfe(&data.issued_at, &data.issuer.state_code);
@@ -67,6 +69,17 @@ pub(crate) fn build_ide(
         tag("cDV", &[], TagContent::Text(&access_key[43..44])),
         tag("tpAmb", &[], TagContent::Text(data.environment.as_str())),
         tag("finNFe", &[], TagContent::Text(&fin_nfe)),
+    ]);
+    let pl010 = data.schema_version.is_pl010();
+    if let Some(tipo) = data.tp_nf_debito.as_deref().filter(|_| pl010) {
+        let aceitos = ["01", "02", "03", "04", "05", "06", "07", "08", "09"];
+        children.push(campo::codigo("tpNFDebito", tipo, &aceitos)?);
+    }
+    if let Some(tipo) = data.tp_nf_credito.as_deref().filter(|_| pl010) {
+        let aceitos = ["01", "02", "03", "04", "05", "06"];
+        children.push(campo::codigo("tpNFCredito", tipo, &aceitos)?);
+    }
+    children.extend([
         tag(
             "indFinal",
             &[],
@@ -83,6 +96,9 @@ pub(crate) fn build_ide(
     // meaning null/empty values are omitted)
     if let Some(ref ind) = data.intermediary_indicator {
         children.push(tag("indIntermed", &[], TagContent::Text(ind)));
+    }
+    if let Some(local) = data.c_ind_op.as_deref().filter(|_| pl010) {
+        children.push(campo::digitos("cIndOp", local, &[6])?);
     }
 
     children.extend([
@@ -109,7 +125,7 @@ pub(crate) fn build_ide(
 
     // gCompraGov and gPagAntecipado (PL_010+) go inside <ide> after NFref
     // Only emitted when schema is PL_010 or later (matching PHP: $this->schema > 9)
-    if data.schema_version.is_pl010() {
+    if pl010 {
         if let Some(ref cg) = data.compra_gov {
             children.push(super::optional::build_compra_gov(cg));
         }
@@ -118,7 +134,7 @@ pub(crate) fn build_ide(
         }
     }
 
-    tag("ide", &[], TagContent::Children(children))
+    Ok(tag("ide", &[], TagContent::Children(children)))
 }
 
 /// Build referenced document elements (`<NFref>` inside `<ide>`).

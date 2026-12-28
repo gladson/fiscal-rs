@@ -66,6 +66,11 @@ pub struct IbsCbsTotData {
     pub g_estorno_cred_v_ibs_est_cred: Option<String>,
     /// Total CBS estornada (`gEstornoCred/vCBSEstCred`).
     pub g_estorno_cred_v_cbs_est_cred: Option<String>,
+    // gTribSN
+    /// Total do IBS dos optantes do Simples Nacional (`gTribSN/vIBSSN`).
+    pub g_trib_sn_v_ibs_sn: Option<String>,
+    /// Total da CBS dos optantes do Simples Nacional (`gTribSN/vCBSSN`).
+    pub g_trib_sn_v_cbs_sn: Option<String>,
 }
 
 impl IbsCbsTotData {
@@ -266,6 +271,19 @@ pub fn build_ibs_cbs_tot_xml(data: &IbsCbsTotData) -> String {
             "gEstornoCred",
             &[],
             TagContent::Children(g_est_children),
+        ));
+    }
+
+    // gTribSN
+    let (ibs_sn, cbs_sn) = (&data.g_trib_sn_v_ibs_sn, &data.g_trib_sn_v_cbs_sn);
+    if ibs_sn.is_some() || cbs_sn.is_some() {
+        let valor = |nome, v: &Option<String>| {
+            tag(nome, &[], TagContent::Text(v.as_deref().unwrap_or("0.00")))
+        };
+        children.push(tag(
+            "gTribSN",
+            &[],
+            TagContent::Children(vec![valor("vIBSSN", ibs_sn), valor("vCBSSN", cbs_sn)]),
         ));
     }
 

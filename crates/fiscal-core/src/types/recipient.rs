@@ -51,6 +51,10 @@ pub struct RecipientData {
     pub country_code: Option<String>,
     /// Country name (`xPais`). Optional — defaults to "Brasil".
     pub country_name: Option<String>,
+    /// Código da obra no CIB ou no CNO (`cCIBObra`), 12 caracteres. Só no PL_010.
+    pub c_cib_obra: Option<String>,
+    /// CPF ou CNPJ adicional do destinatário (`gIdentificacaoAdicional`). Só no PL_010.
+    pub id_adicional: Option<String>,
 }
 
 impl RecipientData {
@@ -157,6 +161,18 @@ impl RecipientData {
     /// Set the country name (xPais) for foreign recipients.
     pub fn country_name(mut self, name: impl Into<String>) -> Self {
         self.country_name = Some(name.into());
+        self
+    }
+
+    /// Define o código da obra (`cCIBObra`).
+    pub fn c_cib_obra(mut self, v: impl Into<String>) -> Self {
+        self.c_cib_obra = Some(v.into());
+        self
+    }
+
+    /// Define o CPF ou CNPJ adicional (`gIdentificacaoAdicional`).
+    pub fn id_adicional(mut self, v: impl Into<String>) -> Self {
+        self.id_adicional = Some(v.into());
         self
     }
 }
