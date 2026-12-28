@@ -4,9 +4,8 @@ root=$(git rev-parse --show-toplevel)
 while read -r local_ref local_oid remote_ref remote_oid; do
   [ "$local_oid" = "0000000000000000000000000000000000000000" ] && continue
   if [ "$remote_oid" = "0000000000000000000000000000000000000000" ]; then
-    first=$(git rev-list --max-parents=0 "$local_oid" | tail -n 1)
+    "$root/.githooks/rtc-path-guard.sh" --new-ref "${2-}" "$local_oid"
   else
-    first=$remote_oid
+    "$root/.githooks/rtc-path-guard.sh" "$remote_oid" "$local_oid"
   fi
-  "$root/.githooks/rtc-path-guard.sh" "$first" "$local_oid"
 done
