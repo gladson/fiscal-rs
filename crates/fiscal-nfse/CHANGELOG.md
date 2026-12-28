@@ -23,5 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - adiciona infraestrutura HTTP/mTLS nacional parcial e opcional, sem tráfego fiscal por padrão;
 - registra explicitamente a lacuna de contrato Swagger v2 quando o endpoint
   oficial não está acessível.
-- adiciona teste local de mTLS com PKI sintética, sem tráfego fiscal real;
-- fixa `rcgen` de testes em 0.13.2 para manter MSRV 1.85.
+- adiciona teste local de mTLS com PKI sintética fixa, sem tráfego fiscal real;
+- preserva prefixo da URL, exige HTTPS, desativa redirects e não repete POST;
+- limita a leitura incremental das respostas e expõe status, headers, JSON,
+  bytes e erros sem alegar cliente Sefin/ADN completo.

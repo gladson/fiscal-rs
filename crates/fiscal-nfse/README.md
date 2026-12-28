@@ -86,37 +86,24 @@ e `+00:00` são emitidas canonicamente como `+00:00`, sem alegar preservar esse 
 
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 
-## License
+## Infraestrutura HTTP/mTLS nacional (parcial e opcional)
 
-MIT No Attribution (MIT-0) — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
-# Infraestrutura HTTP/mTLS nacional (parcial e opcional)
+O módulo `national_client` é habilitado pela feature opcional
+`national-client` e fornece infraestrutura HTTP/Rustls com autenticação mútua
+por uma identidade configurada. Ele não é um cliente Sefin/ADN completo e não
+anuncia operações ou rotas nacionais implementadas: os corpos JSON, XML
+assinado e regras fiscais continuam sob responsabilidade do chamador quando o
+contrato completo não está disponível; `POST` não é repetido automaticamente.
 
-O módulo `national_client` será habilitado pela feature `national-client` e
-fornece infraestrutura HTTP/Rustls com autenticação mútua configurável. Ele
-não é um cliente Sefin/ADN completo: os corpos JSON cujos campos não foram
-publicados nas fontes acessíveis ainda são responsabilidade do chamador; não
-repete `POST` automaticamente.
-
-Os manuais oficiais descrevem corpos JSON contendo documentos XML assinados,
-mas os Swagger v2 estavam inacessíveis no levantamento desta versão. Por isso,
-os corpos são recebidos como `serde_json::Value` e nenhum nome de campo é
-inventado. A matriz de contratos registrada para esta fase é:
-
-| Serviço | Método e rota | Observação |
-|---|---|---|
-| Sefin | `POST /nfse` | Emissão de DPS; substituição ocorre quando a DPS oficial contém a chave prevista no leiaute. |
-| Sefin | `GET /nfse/{chaveAcesso}` | Consulta da NFS-e. |
-| Sefin | `GET /dps/{id}` e `HEAD /dps/{id}` | Recuperação de chave e teste de existência da NFS-e. |
-| Sefin | `POST /nfse/{chaveAcesso}/eventos` | Cancelamento, substituição e demais eventos cujo leiaute oficial seja fornecido. |
-| Sefin | `GET /nfse/{chaveAcesso}/eventos[/tipo[/sequencial]]` | Consulta de eventos. |
-| ADN contribuinte | `GET /DFe/{NSU}` | Distribuição de DF-e do contribuinte. |
-| ADN contribuinte | `GET /NFSe/{ChaveAcesso}/Eventos` | Consulta de eventos por chave. |
-
-Todas as operações acima usam UTF-8/JSON na mensagem HTTP quando há corpo e
-preservam respostas não-JSON como bytes; a emissão/evento deve conter o XML
-assinado e o envelope de codificação exigidos pelo contrato vigente. O código
-implementa método, rota, timeout, mTLS, limites, status e erros, mas não
-valida o schema fiscal nem fabrica os campos do envelope.
+Os manuais oficiais descrevem mensagens JSON que podem conter documentos XML
+assinados, mas os Swagger v2 estavam inacessíveis no levantamento desta
+versão. Por isso, os corpos são recebidos como `serde_json::Value` quando
+decodificáveis, ou como bytes, e nenhum campo de envelope é inventado. O
+pacote já fornece os XSD oficiais 1.02 e validação offline; esta camada de
+transporte não substitui a validação XSD nem as regras fiscais. Esta fase
+cobre apenas método HTTP configurável, timeout, mTLS, limites, status,
+headers e erros de transporte; não aplica regras fiscais durante o transporte
+nem fabrica campos, rotas ou operações nacionais.
 
 ### Matriz de transporte coberta
 
@@ -131,20 +118,23 @@ valida o schema fiscal nem fabrica os campos do envelope.
 Os testes usam somente servidor TLS local e PKI sintética fixa em `tests/`; não
 representam certificados ou tráfego fiscal reais.
 
-| Operação | Fonte/versão | Ambiente verificável | Implementação | Lacuna |
+| Serviço/documentação | Fonte/versão | Ambiente verificável | Escopo desta fase | Lacuna |
 |---|---|---|---|---|
-| Sefin `POST /nfse` | Manual Contribuintes v1.0 (17/03/2025); NT009 Releases 1–3 (08/12/2026) | Produção v2; homologação v2 não publicada na tabela oficial | Método/rota/JSON configurável | Campos do envelope e schema 1.02 dependem do Swagger/XSD vigente |
-| Sefin consultas DPS/NFS-e/eventos | Manual Contribuintes v1.0 (17/03/2025) | Produção v2; restrita oficial listada como legado | Métodos/rotas e erros estruturados | Modelos de resposta e códigos fiscais completos |
-| ADN `GET /DFe/{NSU}` e `/NFSe/{ChaveAcesso}/Eventos` | Manual Contribuintes ADN, documentação atual | Produção e produção restrita `/contribuintes` | Métodos/rotas | ADN v2 `/v2` é compartilhamento municipal, não API contribuinte |
+| Sefin Nacional | Manuais de contribuintes e NT009 | Produção v2 listada oficialmente | Infraestrutura HTTP/mTLS configurável | Envelope JSON, campos, respostas e regras de eventos não estão completos nas fontes acessíveis |
+| ADN contribuinte | Manual de contribuintes ADN e documentação atual | Produção e produção restrita listadas | Infraestrutura HTTP/mTLS configurável | Contrato HTTP completo, envelopes e regras fiscais não estão completos nas fontes acessíveis |
 
-Produção v2 usa `https://sefin.nfse.gov.br/v2`. A página oficial de APIs
-registra produção restrita para a versão anterior, sem publicar um endpoint
-homologação v2 equivalente; essa é uma lacuna explícita, não uma rota inferida.
-ADN contribuinte mantém as consultas em `/contribuintes`; ADN v2 é serviço de
-compartilhamento municipal e não foi tratado como API de contribuinte.
+Produção v2 usa `https://sefin.nfse.gov.br/v2` conforme a fonte oficial. A
+página de APIs registra produção restrita para a versão anterior, sem publicar
+um endpoint de homologação v2 equivalente; essa é uma lacuna explícita, não
+uma rota inferida. ADN v2 é serviço de compartilhamento municipal e não foi
+tratado como API de contribuinte.
 
 Fontes consultadas: Portal NFS-e, “APIs - Produção e Produção Restrita”,
 modificado em 18/12/2026; “Manual dos Contribuintes - Sistema Nacional NFS-e”,
 versão 1.0 de 17/03/2025; e o comunicado de Releases 1–3 da NT009, de
 08/12/2026. Os ambientes são sempre configuráveis para testes locais; nenhum
 teste deste crate transmite documento fiscal real.
+
+## License
+
+MIT No Attribution (MIT-0) — see [LICENSE](https://github.com/gladson/fiscal-rs/blob/master/LICENSE).
