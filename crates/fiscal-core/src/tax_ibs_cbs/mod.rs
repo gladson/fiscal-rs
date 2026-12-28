@@ -69,6 +69,9 @@ pub struct IbsCbsData {
     pub g_estorno_cred: Option<GEstornoCredData>,
     /// Credito presumido por operacao (`gCredPresOper`). Optional.
     pub g_cred_pres_oper: Option<GCredPresOperData>,
+    /// IBS e CBS que compõem o valor pago pelo optante do Simples Nacional (`gTribSN`,
+    /// NT 2026.005).
+    pub g_trib_sn: Option<GTribSnData>,
 }
 
 impl IbsCbsData {
@@ -130,6 +133,11 @@ impl IbsCbsData {
         self.g_cred_pres_oper = Some(v);
         self
     }
+    /// Define a composição do Simples Nacional.
+    pub fn g_trib_sn(mut self, v: GTribSnData) -> Self {
+        self.g_trib_sn = Some(v);
+        self
+    }
 
     /// Validate this IBS/CBS data against the PL_010 structural restrictions.
     ///
@@ -186,6 +194,9 @@ impl IbsCbsData {
             value.validate()?;
         }
         if let Some(value) = &self.g_cred_pres_oper {
+            value.validate()?;
+        }
+        if let Some(value) = &self.g_trib_sn {
             value.validate()?;
         }
         Ok(())
@@ -353,6 +364,17 @@ impl GCbsData {
             value.validate()?;
         }
         validate_decimal("gIBSCBS.gCBS.vCBS", &self.v_cbs, 13, 2)
+    }
+}
+
+impl GTribSnData {
+    pub fn validate(&self) -> Result<(), crate::FiscalError> {
+        if let Some(ibs) = &self.g_ibs_sn {
+            validate_rate("gTribSN.gIBSSN.pIBSSN", &ibs.aliquota)?;
+            validate_decimal("gTribSN.gIBSSN.vIBSSN", &ibs.valor, 13, 2)?;
+        }
+        validate_rate("gTribSN.gCBSSN.pCBSSN", &self.g_cbs_sn.aliquota)?;
+        validate_decimal("gTribSN.gCBSSN.vCBSSN", &self.g_cbs_sn.valor, 13, 2)
     }
 }
 

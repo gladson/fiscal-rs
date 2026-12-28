@@ -190,6 +190,7 @@ pub fn build_total(
         schema_version,
         v_nf,
         v_nf_tot,
+        None,
     )
 }
 
@@ -198,6 +199,8 @@ pub fn build_total(
 ///
 /// Com `RtcByDate`, `vNFTot = vNF + v_item_extra`, em que `v_item_extra` é quanto a
 /// soma dos `vItem` passa do `vNF`. Nos outros métodos ele é ignorado.
+///
+/// `v_prod_liq_tot` é a soma dos `vProdLiq` e sai em `vProdLiqTot`, só no PL_010.
 ///
 /// # Errors
 ///
@@ -216,6 +219,7 @@ pub fn try_build_total(
     calculation_method: CalculationMethod,
     v_nf_tot_override: Option<Cents>,
     v_item_extra: i64,
+    v_prod_liq_tot: Option<Cents>,
 ) -> Result<String, FiscalError> {
     let v_nf = calculate_v_nf(total_products, icms, other, issqn_tot, calculation_method);
     let v_nf_tot = match (v_nf_tot_override, ibs_cbs_tot) {
@@ -243,6 +247,7 @@ pub fn try_build_total(
         schema_version,
         v_nf,
         v_nf_tot,
+        v_prod_liq_tot,
     ))
 }
 
@@ -276,6 +281,7 @@ fn render_total(
     schema_version: SchemaVersion,
     v_nf: i64,
     v_nf_tot: i64,
+    v_prod_liq_tot: Option<Cents>,
 ) -> String {
     let fc2 = |c: i64| Cents(c).to_string();
 
@@ -388,7 +394,11 @@ fn render_total(
 
     let icms_tot = tag("ICMSTot", &[], TagContent::Children(icms_children));
 
-    let mut total_children = vec![icms_tot];
+    let mut total_children = Vec::new();
+    if let Some(liquido) = v_prod_liq_tot.filter(|_| schema_version.is_pl010()) {
+        total_children.push(tag("vProdLiqTot", &[], TagContent::Text(&fc2(liquido.0))));
+    }
+    total_children.push(icms_tot);
 
     // ISSQNtot — emitted when the invoice has service items subject to ISSQN
     if let Some(iqt) = issqn_tot {

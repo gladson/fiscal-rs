@@ -4,7 +4,7 @@ mod icms_variant;
 mod prod;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use crate::FiscalError;
 use crate::format_utils::{format_cents, format_decimal, format_rate, format_rate4};
@@ -18,13 +18,16 @@ use crate::types::{
     BemCapitalUsado, CalculationMethod, InvoiceBuildData, InvoiceItemData, InvoiceModel,
     SefazEnvironment, TaxRegime,
 };
-use crate::xml_builder::total;
+use crate::xml_builder::{campo, total};
 use crate::xml_utils::{TagContent, tag};
 
 use icms_variant::build_icms_variant;
 #[cfg(test)]
 use prod::build_comb_xml;
-use prod::{build_det_export_xml, build_det_extras, build_di_xml, build_prod_options};
+use prod::{
+    build_det_export_xml, build_det_extras, build_di_xml, build_ident_prod, build_n_dpi,
+    build_pag_antecipado_item, build_prod_options,
+};
 
 /// Constant used when emitting NFC-e in homologation environment (first item only).
 const HOMOLOGATION_XPROD: &str =
@@ -43,7 +46,8 @@ pub struct DetResult {
     pub v_pis: i64,
     /// COFINS value in cents contributed by this item.
     pub v_cofins: i64,
-    /// II (import tax) value in cents contributed by this item.
+    /// II (import tax) value in cents contributed by this item. Zero quando algum item
+    /// da nota tem `nDPI`.
     pub v_ii: i64,
     /// Freight value in cents for this item.
     pub v_frete: i64,
@@ -70,6 +74,8 @@ pub struct DetResult {
     /// Quanto o `vItem` passa da parcela do item no `vNF`. Só é preenchido com
     /// [`CalculationMethod::RtcByDate`]; o `vNFTot` soma este valor ao `vNF`.
     pub v_item_extra: i64,
+    /// `vProdLiq` do item, se informado.
+    pub v_prod_liq: Option<i64>,
 }
 
 /// Build a `<det nItem="N">` element for one invoice item.
@@ -92,10 +98,27 @@ pub(crate) fn build_det(
     );
 
     let has_issqn = item.issqn.is_some();
+    let pl010 = data.schema_version.is_pl010();
+    let so_ibs_cbs = item.so_ibs_cbs && pl010;
+    let icms_previsto = item.v_icms_previsto.filter(|_| pl010);
+    if has_issqn && icms_previsto.is_some() {
+        return Err(FiscalError::InvalidTaxData(format!(
+            "Item {}: ISSQN e ICMSPrevistoPagtoAntecip não podem ir juntos",
+            item.item_number
+        )));
+    }
 
     // Build ICMS (skipped when item has ISSQN)
     let mut icms_totals = IcmsTotals::default();
-    let icms_xml = if has_issqn {
+    let icms_xml = if let Some(previsto) = icms_previsto {
+        let valor = campo::valor("vICMSPrevisto", previsto)?;
+        let grupo = tag(
+            "ICMSPrevistoPagtoAntecip",
+            &[],
+            TagContent::Children(vec![valor]),
+        );
+        tag("ICMS", &[], TagContent::Children(vec![grupo]))
+    } else if has_issqn || so_ibs_cbs {
         String::new()
     } else {
         let icms_variant = build_icms_variant(item, is_simples)?;
@@ -160,11 +183,14 @@ pub(crate) fn build_det(
     }
 
     // Build prod options (rastro, veicProd, med, arma, comb, nRECOPI)
-    let prod_options = build_prod_options(item);
+    let mut prod_options = build_prod_options(item);
+    if let Some(ident) = item.ident_prod.as_ref().filter(|_| pl010) {
+        prod_options.push(build_ident_prod(item, ident)?);
+    }
 
     // Build PIS-ST (optional)
     let mut v_pis_st = 0i64;
-    if let Some(ref pis_st_data) = item.pis_st {
+    if let Some(pis_st_data) = item.pis_st.as_ref().filter(|_| !so_ibs_cbs) {
         // Accumulate only when indSomaPISST == 1 (matches PHP)
         if pis_st_data.ind_soma_pis_st == Some(1) {
             v_pis_st = pis_st_data.v_pis.0;
@@ -173,7 +199,7 @@ pub(crate) fn build_det(
 
     // Build COFINS-ST (optional)
     let mut v_cofins_st = 0i64;
-    if let Some(ref cofins_st_data) = item.cofins_st {
+    if let Some(cofins_st_data) = item.cofins_st.as_ref().filter(|_| !so_ibs_cbs) {
         // Accumulate only when indSomaCOFINSST == 1 (matches PHP)
         if cofins_st_data.ind_soma_cofins_st == Some(1) {
             v_cofins_st = cofins_st_data.v_cofins.0;
@@ -184,8 +210,9 @@ pub(crate) fn build_det(
     let item_ind_deduz_deson = item
         .icms_ind_deduz_deson
         .as_deref()
-        .map(|v| v == "1")
-        .unwrap_or(false);
+        .is_some_and(|v| v == "1")
+        && !so_ibs_cbs
+        && icms_previsto.is_none();
 
     // Build det-level extras (infAdProd, obsItem, vItem, DFeReferenciado)
     // Deferred to after imposto assembly so we have access to computed values.
@@ -208,23 +235,28 @@ pub(crate) fn build_det(
     if !ipi_xml.is_empty() {
         imposto_children.push(ipi_xml);
     }
-    // PIS or PISST (mutually exclusive per PHP sped-nfe)
-    if let Some(ref pis_st) = item.pis_st {
-        imposto_children.push(tax_pis_cofins_ipi::build_pis_st_xml(pis_st));
-    } else {
-        imposto_children.push(pis_xml);
-    }
-    // COFINS or COFINSST (mutually exclusive per PHP sped-nfe)
-    if let Some(ref cofins_st) = item.cofins_st {
-        imposto_children.push(tax_pis_cofins_ipi::build_cofins_st_xml(cofins_st));
-    } else {
-        imposto_children.push(cofins_xml);
-    }
+    // No leiaute, II e ISSQN vêm antes de PIS e COFINS.
     if !ii_xml.is_empty() {
         imposto_children.push(ii_xml);
     }
     if !issqn_xml.is_empty() {
         imposto_children.push(issqn_xml);
+    }
+    // PIS or PISST (mutually exclusive per PHP sped-nfe)
+    if so_ibs_cbs {
+        // Nem PIS nem COFINS.
+    } else if let Some(ref pis_st) = item.pis_st {
+        imposto_children.push(tax_pis_cofins_ipi::build_pis_st_xml(pis_st));
+    } else {
+        imposto_children.push(pis_xml);
+    }
+    // COFINS or COFINSST (mutually exclusive per PHP sped-nfe)
+    if so_ibs_cbs {
+        // Nem PIS nem COFINS.
+    } else if let Some(ref cofins_st) = item.cofins_st {
+        imposto_children.push(tax_pis_cofins_ipi::build_cofins_st_xml(cofins_st));
+    } else {
+        imposto_children.push(cofins_xml);
     }
 
     // Build IS (Imposto Seletivo) -- optional, inside <imposto>
@@ -314,18 +346,26 @@ pub(crate) fn build_det(
     if let Some(ref ex) = item.extipi {
         prod_children.push(tag("EXTIPI", &[], TagContent::Text(ex)));
     }
+    if let Some(dpi) = item.n_dpi.as_deref().filter(|_| pl010) {
+        prod_children.push(build_n_dpi(dpi)?);
+    }
     prod_children.extend([
         tag("CFOP", &[], TagContent::Text(&item.cfop)),
         tag("uCom", &[], TagContent::Text(&item.unit_of_measure)),
         tag("qCom", &[], TagContent::Text(&fd4(item.quantity))),
         tag("vUnCom", &[], TagContent::Text(&fc10(item.unit_price.0))),
         tag("vProd", &[], TagContent::Text(&fc2(item.total_price.0))),
-        tag(
-            "cEANTrib",
-            &[],
-            TagContent::Text(item.c_ean_trib.as_deref().unwrap_or("SEM GTIN")),
-        ),
     ]);
+    let v_prod_liq = item.valor_liquido.as_ref().filter(|_| pl010);
+    if let Some(liquido) = v_prod_liq {
+        prod_children.push(campo::decimal_1110("vUnComLiq", &liquido.v_un_com_liq)?);
+        prod_children.push(campo::valor("vProdLiq", liquido.v_prod_liq)?);
+    }
+    prod_children.push(tag(
+        "cEANTrib",
+        &[],
+        TagContent::Text(item.c_ean_trib.as_deref().unwrap_or("SEM GTIN")),
+    ));
     if let Some(ref cbt) = item.c_barra_trib {
         prod_children.push(tag("cBarraTrib", &[], TagContent::Text(cbt)));
     }
@@ -368,6 +408,10 @@ pub(crate) fn build_det(
     };
     if let Some(ind) = ind_bem_movel_usado {
         prod_children.push(tag("indBemMovelUsado", &[], TagContent::Text(ind)));
+    }
+    if let Some(atividade) = item.c_ativ_sn.as_deref().filter(|_| pl010) {
+        let aceitos = ["01", "02", "03", "04", "90"];
+        prod_children.push(campo::codigo("cAtivSN", atividade, &aceitos)?);
     }
     // DI (Declaração de Importação) — after indTot, before detExport
     if let Some(ref dis) = item.di {
@@ -447,7 +491,15 @@ pub(crate) fn build_det(
     };
     // User-supplied vItem takes precedence (matches PHP: $this->aVItem[$item]['vItem'])
     let v_item = item.v_item.map(|c| c.0).unwrap_or(v_item_base + v_rtc);
-    let v_item_extra = if rtc_by_date { v_item - v_item_base } else { 0 };
+    // Na internação de mercadoria da Zona Franca, o II fica no item, mas não entra no
+    // total nem no vNF (W11-10 e W16-10). Basta um item com nDPI para a nota toda.
+    let internacao = pl010 && data.items.iter().any(|i| i.n_dpi.is_some());
+    let v_ii_no_total = if internacao { 0 } else { v_ii };
+    let v_item_extra = if rtc_by_date {
+        v_item - (v_item_base - v_ii + v_ii_no_total)
+    } else {
+        0
+    };
     // Emitted inside <det> when schema >= PL_010 and at least one item has IBS/CBS data.
     let v_item_xml =
         if data.schema_version.is_pl010() && data.items.iter().any(|i| i.ibs_cbs.is_some()) {
@@ -457,7 +509,10 @@ pub(crate) fn build_det(
         };
 
     // Build det-level extras (infAdProd, obsItem, vItem, DFeReferenciado)
-    let det_extras = build_det_extras(item, &v_item_xml);
+    let mut det_extras = build_det_extras(item, &v_item_xml, pl010)?;
+    if let Some(antecipado) = item.pag_antecipado.as_ref().filter(|_| pl010) {
+        det_extras.push(build_pag_antecipado_item(antecipado)?);
+    }
 
     // Assemble det
     let nitem = item.item_number.to_string();
@@ -480,9 +535,12 @@ pub(crate) fn build_det(
         xml,
         icms_totals,
         v_ipi,
-        v_pis: item.pis_v_pis.map(|c| c.0).unwrap_or(0),
-        v_cofins: item.cofins_v_cofins.map(|c| c.0).unwrap_or(0),
-        v_ii,
+        v_pis: item.pis_v_pis.filter(|_| !so_ibs_cbs).map_or(0, |c| c.0),
+        v_cofins: item
+            .cofins_v_cofins
+            .filter(|_| !so_ibs_cbs)
+            .map_or(0, |c| c.0),
+        v_ii: v_ii_no_total,
         v_frete: item.v_frete.map(|c| c.0).unwrap_or(0),
         v_seg: item.v_seg.map(|c| c.0).unwrap_or(0),
         v_desc: item.v_desc.map(|c| c.0).unwrap_or(0),
@@ -495,6 +553,7 @@ pub(crate) fn build_det(
         ind_deduz_deson: item_ind_deduz_deson,
         has_issqn,
         v_item_extra,
+        v_prod_liq: v_prod_liq.map(|l| l.v_prod_liq.0),
     })
 }
 

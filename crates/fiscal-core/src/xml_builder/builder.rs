@@ -97,6 +97,10 @@ pub struct InvoiceBuilder<State = Draft> {
     agropecuario: Option<AgropecuarioData>,
     compra_gov: Option<CompraGovData>,
     pag_antecipado: Option<PagAntecipadoData>,
+    tp_nf_debito: Option<String>,
+    tp_nf_credito: Option<String>,
+    c_ind_op: Option<String>,
+    pgto_vinc: Vec<PgtoVincData>,
     is_tot: Option<crate::tax_ibs_cbs::IsTotData>,
     ibs_cbs_tot: Option<crate::tax_ibs_cbs::IbsCbsTotData>,
     v_nf_tot_override: Option<Cents>,
@@ -168,6 +172,10 @@ impl InvoiceBuilder<Draft> {
             agropecuario: None,
             compra_gov: None,
             pag_antecipado: None,
+            tp_nf_debito: None,
+            tp_nf_credito: None,
+            c_ind_op: None,
+            pgto_vinc: Vec::new(),
             is_tot: None,
             ibs_cbs_tot: None,
             v_nf_tot_override: None,
@@ -429,6 +437,30 @@ impl InvoiceBuilder<Draft> {
         self
     }
 
+    /// Define o tipo da nota de débito (`tpNFDebito`), que pede finalidade 6.
+    pub fn tp_nf_debito(mut self, v: impl Into<String>) -> Self {
+        self.tp_nf_debito = Some(v.into());
+        self
+    }
+
+    /// Define o tipo da nota de crédito (`tpNFCredito`), que pede finalidade 5.
+    pub fn tp_nf_credito(mut self, v: impl Into<String>) -> Self {
+        self.tp_nf_credito = Some(v.into());
+        self
+    }
+
+    /// Define o local da operação de fornecimento (`cIndOp`).
+    pub fn c_ind_op(mut self, v: impl Into<String>) -> Self {
+        self.c_ind_op = Some(v.into());
+        self
+    }
+
+    /// Define as transações de pagamento vinculadas à nota (`gPgtoVinc`).
+    pub fn pgto_vinc(mut self, v: Vec<PgtoVincData>) -> Self {
+        self.pgto_vinc = v;
+        self
+    }
+
     /// Set IS (Imposto Seletivo) total data.
     pub fn is_tot(mut self, t: crate::tax_ibs_cbs::IsTotData) -> Self {
         self.is_tot = Some(t);
@@ -530,6 +562,10 @@ impl InvoiceBuilder<Draft> {
             agropecuario: self.agropecuario,
             compra_gov: self.compra_gov,
             pag_antecipado: self.pag_antecipado,
+            tp_nf_debito: self.tp_nf_debito,
+            tp_nf_credito: self.tp_nf_credito,
+            c_ind_op: self.c_ind_op,
+            pgto_vinc: self.pgto_vinc,
             is_tot: self.is_tot,
             ibs_cbs_tot: self.ibs_cbs_tot,
             v_nf_tot_override: self.v_nf_tot_override,
@@ -582,6 +618,10 @@ impl InvoiceBuilder<Draft> {
             agropecuario: data.agropecuario,
             compra_gov: data.compra_gov,
             pag_antecipado: data.pag_antecipado,
+            tp_nf_debito: data.tp_nf_debito,
+            tp_nf_credito: data.tp_nf_credito,
+            c_ind_op: data.c_ind_op,
+            pgto_vinc: data.pgto_vinc,
             is_tot: data.is_tot,
             ibs_cbs_tot: data.ibs_cbs_tot,
             v_nf_tot_override: data.v_nf_tot_override,
@@ -610,6 +650,20 @@ impl InvoiceBuilder<Built> {
         self.result_access_key
             .as_deref()
             .expect("Built state always has access key")
+    }
+
+    /// Inclui o provedor de assinatura (`infPAA`) no XML.
+    ///
+    /// Vem depois do `build` porque a assinatura do provedor é do `Id` da nota, que
+    /// tem a chave de acesso. Veja [`add_inf_paa`](super::add_inf_paa).
+    ///
+    /// # Errors
+    ///
+    /// [`FiscalError::InvalidTaxData`] se um campo não seguir o leiaute ou se a nota já
+    /// tiver o grupo.
+    pub fn inf_paa(mut self, data: &InfPaaData) -> Result<Self, FiscalError> {
+        self.result_xml = Some(super::add_inf_paa(self.xml(), data)?);
+        Ok(self)
     }
 
     /// Sign the XML using the provided signing function.
@@ -691,6 +745,10 @@ impl InvoiceBuilder<Built> {
             agropecuario: self.agropecuario,
             compra_gov: self.compra_gov,
             pag_antecipado: self.pag_antecipado,
+            tp_nf_debito: self.tp_nf_debito,
+            tp_nf_credito: self.tp_nf_credito,
+            c_ind_op: self.c_ind_op,
+            pgto_vinc: self.pgto_vinc,
             is_tot: self.is_tot,
             ibs_cbs_tot: self.ibs_cbs_tot,
             v_nf_tot_override: self.v_nf_tot_override,

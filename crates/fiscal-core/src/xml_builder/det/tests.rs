@@ -66,6 +66,10 @@ fn sample_build_data() -> InvoiceBuildData {
         agropecuario: None,
         compra_gov: None,
         pag_antecipado: None,
+        tp_nf_debito: None,
+        tp_nf_credito: None,
+        c_ind_op: None,
+        pgto_vinc: Vec::new(),
         is_tot: None,
         ibs_cbs_tot: None,
         v_nf_tot_override: None,
@@ -1961,7 +1965,7 @@ fn ibs_cbs_data_emitted_with_pl010_schema() {
     assert!(result.xml.contains("<IBSCBS>"));
 }
 
-fn validate_pl010_lote(nfe_xml: &str) -> Result<(), Vec<String>> {
+pub(in crate::xml_builder) fn validate_pl010_lote(nfe_xml: &str) -> Result<(), Vec<String>> {
     let nfe = nfe_xml
         .strip_prefix("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
         .unwrap_or(nfe_xml);

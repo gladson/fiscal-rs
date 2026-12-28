@@ -2,8 +2,8 @@ use super::{
     AdditionalInfo, AgropecuarioData, BillingData, CalculationMethod, CanaData, CompraGovData,
     ContingencyData, EmissionType, ExportData, IntermediaryData, InvoiceItemData, InvoiceModel,
     IssqnTotData, IssuerData, LocationData, PagAntecipadoData, PaymentCardDetail, PaymentData,
-    PurchaseData, RecipientData, ReferenceDoc, RetTribData, SchemaVersion, SefazEnvironment,
-    TechResponsibleData, TransportData,
+    PgtoVincData, PurchaseData, RecipientData, ReferenceDoc, RetTribData, SchemaVersion,
+    SefazEnvironment, TechResponsibleData, TransportData,
 };
 use crate::datetime::{FiscalDateTime, FiscalOffset};
 use crate::newtypes::Cents;
@@ -71,7 +71,18 @@ pub struct InvoiceBuildData {
     pub cana: Option<CanaData>,
     pub agropecuario: Option<AgropecuarioData>,
     pub compra_gov: Option<CompraGovData>,
+    /// `gPagAntecipado` do cabeçalho, que a regra BC01-10 da NT 2025.002 v1.62 não
+    /// aceita mais. Use o do item.
     pub pag_antecipado: Option<PagAntecipadoData>,
+    /// Tipo da nota de débito (`tpNFDebito`), de `"01"` a `"09"`. Só no PL_010.
+    pub tp_nf_debito: Option<String>,
+    /// Tipo da nota de crédito (`tpNFCredito`), de `"01"` a `"06"`. Só no PL_010.
+    pub tp_nf_credito: Option<String>,
+    /// Local da operação de fornecimento (`cIndOp`), 6 dígitos. Só no PL_010.
+    pub c_ind_op: Option<String>,
+    /// Transações de pagamento vinculadas (`gPgtoVinc`), até 99. Só no PL_010.
+    #[serde(default)]
+    pub pgto_vinc: Vec<PgtoVincData>,
     pub is_tot: Option<crate::tax_ibs_cbs::IsTotData>,
     pub ibs_cbs_tot: Option<crate::tax_ibs_cbs::IbsCbsTotData>,
     // vNFTot override (PL_010 only)

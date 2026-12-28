@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ArmaData, CombData, DFeReferenciadoData, DetExportData, DiData, GCredData, ImpostoDevolData,
-    MedData, ObsItemData, RastroData, VeicProdData,
+    ArmaData, CombData, DFeReferenciadoData, DetExportData, DiData, GCredData, IdentProdData,
+    ImpostoDevolData, MedData, ObsItemData, PagAntecipadoData, RastroData, ValorLiquidoData,
+    VeicProdData,
 };
 use crate::newtypes::{Cents, Rate, Rate4};
 
@@ -247,6 +248,31 @@ pub struct InvoiceItemData {
     pub pis_st: Option<crate::tax_pis_cofins_ipi::PisStData>,
     /// COFINS-ST (substituição tributária) data for this item. Optional.
     pub cofins_st: Option<crate::tax_pis_cofins_ipi::CofinsStData>,
+    // ── Reforma tributária (PL_010) ─────────────────────────────────────────
+    /// Número do Demonstrativo de Produto Internado (`nDPI`), 15 dígitos. Quando um item
+    /// o informa, o II da nota não entra em `vII` nem em `vNF` dos totais. Só no PL_010.
+    pub n_dpi: Option<String>,
+    /// Valor sem tributos (`vUnComLiq` e `vProdLiq`). Quando um item o informa, o total
+    /// da nota sai em `vProdLiqTot`. Só no PL_010.
+    pub valor_liquido: Option<ValorLiquidoData>,
+    /// Atividade do Simples Nacional (`cAtivSN`): `"01"` a `"04"` ou `"90"`. Só no PL_010.
+    pub c_ativ_sn: Option<String>,
+    /// Identificação do produto (`identProd`). Só no PL_010.
+    pub ident_prod: Option<IdentProdData>,
+    /// ICMS previsto no pagamento antecipado (`ICMSPrevistoPagtoAntecip`). Ocupa o lugar
+    /// do ICMS do item e não entra nos totais. Só no PL_010.
+    pub v_icms_previsto: Option<Cents>,
+    /// Deixa ICMS, PIS e COFINS fora do XML e dos totais. As notas de crédito e de
+    /// débito só de IBS e CBS exigem isso (regra B25-80). O ICMS previsto continua
+    /// saindo. Só no PL_010.
+    #[serde(default)]
+    pub so_ibs_cbs: bool,
+    /// Outros documentos referenciados pelo item, depois do de `dfe_referenciado`. São
+    /// até 99 no total. Só no PL_010.
+    #[serde(default)]
+    pub dfe_referenciados: Vec<DFeReferenciadoData>,
+    /// Notas de pagamento antecipado do item (`gPagAntecipado`), até 99. Só no PL_010.
+    pub pag_antecipado: Option<PagAntecipadoData>,
 }
 
 impl InvoiceItemData {
@@ -370,6 +396,14 @@ impl InvoiceItemData {
             v_item: None,
             pis_st: None,
             cofins_st: None,
+            n_dpi: None,
+            valor_liquido: None,
+            c_ativ_sn: None,
+            ident_prod: None,
+            v_icms_previsto: None,
+            so_ibs_cbs: false,
+            dfe_referenciados: Vec::new(),
+            pag_antecipado: None,
         }
     }
 
@@ -806,6 +840,46 @@ impl InvoiceItemData {
     /// Set COFINS-ST (substituição tributária) data.
     pub fn cofins_st(mut self, v: crate::tax_pis_cofins_ipi::CofinsStData) -> Self {
         self.cofins_st = Some(v);
+        self
+    }
+    /// Define o número do DPI (`nDPI`).
+    pub fn n_dpi(mut self, v: impl Into<String>) -> Self {
+        self.n_dpi = Some(v.into());
+        self
+    }
+    /// Define o valor sem tributos (`vUnComLiq` e `vProdLiq`).
+    pub fn valor_liquido(mut self, v: ValorLiquidoData) -> Self {
+        self.valor_liquido = Some(v);
+        self
+    }
+    /// Define a atividade do Simples Nacional (`cAtivSN`).
+    pub fn c_ativ_sn(mut self, v: impl Into<String>) -> Self {
+        self.c_ativ_sn = Some(v.into());
+        self
+    }
+    /// Define a identificação do produto (`identProd`).
+    pub fn ident_prod(mut self, v: IdentProdData) -> Self {
+        self.ident_prod = Some(v);
+        self
+    }
+    /// Define o ICMS previsto no pagamento antecipado (`vICMSPrevisto`).
+    pub fn v_icms_previsto(mut self, v: Cents) -> Self {
+        self.v_icms_previsto = Some(v);
+        self
+    }
+    /// Deixa ICMS, PIS e COFINS fora do item.
+    pub fn so_ibs_cbs(mut self, v: bool) -> Self {
+        self.so_ibs_cbs = v;
+        self
+    }
+    /// Define os outros documentos referenciados (`DFeReferenciado`).
+    pub fn dfe_referenciados(mut self, v: Vec<DFeReferenciadoData>) -> Self {
+        self.dfe_referenciados = v;
+        self
+    }
+    /// Define as notas de pagamento antecipado (`gPagAntecipado`).
+    pub fn pag_antecipado(mut self, v: PagAntecipadoData) -> Self {
+        self.pag_antecipado = Some(v);
         self
     }
 }

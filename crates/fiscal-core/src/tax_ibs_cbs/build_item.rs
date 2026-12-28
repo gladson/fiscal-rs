@@ -306,6 +306,26 @@ fn build_g_ajuste_compet(data: &GAjusteCompetData) -> String {
     )
 }
 
+fn build_g_trib_sn(data: &GTribSnData) -> String {
+    let grupo = |grupo: &str, p: &str, v: &str, d: &GTributoSnData| {
+        tag(
+            grupo,
+            &[],
+            TagContent::Children(vec![
+                tag(p, &[], TagContent::Text(&d.aliquota)),
+                tag(v, &[], TagContent::Text(&d.valor)),
+            ]),
+        )
+    };
+    let ibs = data.g_ibs_sn.as_ref();
+    let mut children: Vec<_> = ibs
+        .map(|d| grupo("gIBSSN", "pIBSSN", "vIBSSN", d))
+        .into_iter()
+        .collect();
+    children.push(grupo("gCBSSN", "pCBSSN", "vCBSSN", &data.g_cbs_sn));
+    tag("gTribSN", &[], TagContent::Children(children))
+}
+
 fn build_g_estorno_cred(data: &GEstornoCredData) -> String {
     let mut children = vec![
         tag("vIBSEstCred", &[], TagContent::Text(&data.v_ibs_est_cred)),
@@ -384,6 +404,14 @@ pub(super) fn serialize_ibs_cbs_xml(data: &IbsCbsData) -> String {
     if let Some(ref g) = data.g_transf_cred {
         children.push(build_g_transf_cred(g));
     }
+    // gTribSN vem depois de gAjusteCompet, que por isso sai antes da posição histórica.
+    let ajuste = data.g_ajuste_compet.as_ref().map(build_g_ajuste_compet);
+    let (ajuste_antes, ajuste_depois) = match data.g_trib_sn {
+        Some(_) => (ajuste, None),
+        None => (None, ajuste),
+    };
+    children.extend(ajuste_antes);
+    children.extend(data.g_trib_sn.as_ref().map(build_g_trib_sn));
     // gEstornoCred
     if let Some(ref g) = data.g_estorno_cred {
         children.push(build_g_estorno_cred(g));
@@ -394,9 +422,7 @@ pub(super) fn serialize_ibs_cbs_xml(data: &IbsCbsData) -> String {
     }
     // gAjusteCompet is another schema choice alternative and remains in its
     // historical position for legacy serialization.
-    if let Some(ref g) = data.g_ajuste_compet {
-        children.push(build_g_ajuste_compet(g));
-    }
+    children.extend(ajuste_depois);
     // gCredPresOper
     if let Some(ref g) = data.g_cred_pres_oper {
         children.push(build_g_cred_pres_oper(g));
