@@ -613,6 +613,7 @@ version = "0.2.0"
 dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-ibscbs",
  "fiscalbr-nfse-via",
  "fiscalbr-sefaz",
  "napi",
@@ -621,6 +622,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "ts-rs",
 ]
 
 [[package]]
@@ -702,6 +704,9 @@ name = "fiscalbr-ibscbs"
 version = "0.1.0"
 dependencies = [
  "fiscalbr-core",
+ "fiscalbr-xsd",
+ "quick-xml",
+ "serde_json",
  "thiserror",
 ]
 
@@ -752,6 +757,7 @@ dependencies = [
  "base64 0.22.1",
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-ibscbs",
  "fiscalbr-xsd",
  "flate2",
  "rcgen",

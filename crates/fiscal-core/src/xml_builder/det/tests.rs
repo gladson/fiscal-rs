@@ -1,9 +1,6 @@
 use super::*;
 use crate::newtypes::{Cents, IbgeCode, Rate, Rate4};
-use crate::tax_ibs_cbs::{
-    GCbsData, GCredPresIbsZfmData, GEstornoCredData, GIbsCbsData, GIbsMunData, GIbsUfData,
-    GTribCompraGovData, GTribRegularData, IbsCbsData,
-};
+use crate::tax_ibs_cbs::*;
 use crate::tax_is::IsData;
 use crate::tax_issqn::IssqnData as TaxIssqnData;
 use crate::types::{
@@ -69,6 +66,10 @@ fn sample_build_data() -> InvoiceBuildData {
         agropecuario: None,
         compra_gov: None,
         pag_antecipado: None,
+        tp_nf_debito: None,
+        tp_nf_credito: None,
+        c_ind_op: None,
+        pgto_vinc: Vec::new(),
         is_tot: None,
         ibs_cbs_tot: None,
         v_nf_tot_override: None,
@@ -76,6 +77,7 @@ fn sample_build_data() -> InvoiceBuildData {
         ver_proc: None,
         only_ascii: false,
         calculation_method: crate::types::CalculationMethod::V2,
+        faturamento_direto_sem_st: false,
     }
 }
 
@@ -1964,7 +1966,7 @@ fn ibs_cbs_data_emitted_with_pl010_schema() {
     assert!(result.xml.contains("<IBSCBS>"));
 }
 
-fn validate_pl010_lote(nfe_xml: &str) -> Result<(), Vec<String>> {
+pub(in crate::xml_builder) fn validate_pl010_lote(nfe_xml: &str) -> Result<(), Vec<String>> {
     let nfe = nfe_xml
         .strip_prefix("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
         .unwrap_or(nfe_xml);
@@ -2851,5 +2853,233 @@ fn v_item_emitted_for_item_without_ibs_cbs_when_another_item_has_it() {
     assert!(
         result.xml.contains("<vItem>"),
         "vItem must be emitted even for items without IBS/CBS when another item has it"
+    );
+}
+
+// ── Leiaute do pacote 010i v1.03 (NT 2025.002) ──────────────────────
+
+/// Gera a nota com um item e a confere com o XSD oficial.
+fn conferir_no_xsd(item: InvoiceItemData) -> (String, Result<(), Vec<String>>) {
+    let mut data = pl010_build_data();
+    data.items.push(item);
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let xml = crate::xml_builder::build_from_data(&data).unwrap().xml;
+    let resultado = validate_pl010_lote(&xml);
+    (xml, resultado)
+}
+
+/// Item com todos os campos ad valorem novos.
+fn ibs_cbs_com_campos_novos() -> IbsCbsData {
+    let mut ibs_cbs = rtc_ad_valorem()
+        .g_estorno_cred(GEstornoCredData::new("10.00", "5.00").d_perda("2027-03-01"))
+        .g_cred_pres_oper(
+            GCredPresOperData::new("100.00", "01")
+                .x_dec_pag(DECLARACAO_PAGAMENTO)
+                .g_cbs_cred_pres(GCbsCredPresData::with_cred_pres("1.00", "1.00")),
+        );
+    let g = ibs_cbs.g_ibs_cbs.as_mut().unwrap();
+    let reducao = GRedBcData::new()
+        .v_red_bc_ibs("100.00")
+        .v_red_bc_cbs("50.00");
+    g.g_red_bc = Some(reducao);
+    let devolucao = || GDevTribData::new("1.00").p_dev_trib("20.0000");
+    g.g_ibs_uf.g_dev_trib = Some(devolucao());
+    g.g_ibs_mun.g_dev_trib = Some(devolucao());
+    g.g_cbs = GCbsData::new("9.00", "90.00")
+        .ind_transicao_408(true)
+        .g_dif(GDifData::new("10.00", "9.00"))
+        .g_dev_trib(devolucao())
+        .g_red(GRedData::new("60.00", "3.60"))
+        .g_alc_zfm_cbs(GAlcZfmCbsData::new("2", "9.00", "90.00").n_proc_suframa("1234/2026"));
+    ibs_cbs
+}
+
+#[test]
+fn campos_ad_valorem_novos_sao_aceitos_pelo_xsd() {
+    let item = sample_item().bem_capital_usado(BemCapitalUsado::Venda);
+    let (xml, resultado) = conferir_no_xsd(item.ibs_cbs(ibs_cbs_com_campos_novos()));
+    assert_eq!(resultado, Ok(()));
+    for trecho in [
+        "<indBemMovelUsado>2</indBemMovelUsado>",
+        "<vBC>1000.00</vBC><gRedBC><vRedBCIBS>100.00</vRedBCIBS><vRedBCCBS>50.00</vRedBCCBS></gRedBC><gIBSUF>",
+        "<gDevTrib><pDevTrib>20.0000</pDevTrib><vDevTrib>1.00</vDevTrib></gDevTrib>",
+        "<pCBS>9.00</pCBS><indTransicao408>1</indTransicao408><gDif>",
+        "</gRed><gALCZFMCBS><tpALCZFMCBS>2</tpALCZFMCBS><nProcSuframa>1234/2026</nProcSuframa>\
+         <pAliqEfetRegCBS>9.00</pAliqEfetRegCBS><vTribRegCBS>90.00</vTribRegCBS></gALCZFMCBS><vCBS>",
+        "<vCBSEstCred>5.00</vCBSEstCred><dPerda>2027-03-01</dPerda>",
+        "<cCredPres>01</cCredPres><xDecPag>Declaro, ",
+    ] {
+        assert!(xml.contains(trecho), "falta {trecho} em {xml}");
+    }
+
+    // Um negativo por campo, a partir da mesma nota.
+    for (de, para, campo) in [
+        ("<vRedBCIBS>100.00", "<vRedBCIBS>100.0", "vRedBCIBS"),
+        ("<vRedBCCBS>50.00", "<vRedBCCBS>-1.00", "vRedBCCBS"),
+        ("<pDevTrib>20.0000", "<pDevTrib>20.0", "pDevTrib"),
+        (
+            "<indTransicao408>1",
+            "<indTransicao408>0",
+            "indTransicao408",
+        ),
+        ("<tpALCZFMCBS>2", "<tpALCZFMCBS>3", "tpALCZFMCBS"),
+        (
+            "<nProcSuframa>1234/2026",
+            "<nProcSuframa>1234",
+            "nProcSuframa",
+        ),
+        ("<dPerda>2027-03-01", "<dPerda>01/03/2027", "dPerda"),
+        ("<xDecPag>Declaro, ", "<xDecPag>Declaro ", "xDecPag"),
+        (
+            "<indBemMovelUsado>2",
+            "<indBemMovelUsado>4",
+            "indBemMovelUsado",
+        ),
+    ] {
+        let erros = validate_pl010_lote(&xml.replace(de, para)).unwrap_err();
+        assert!(
+            erros.iter().any(|e| e.contains(campo)),
+            "{campo}: {erros:?}"
+        );
+    }
+}
+
+#[test]
+fn campos_novos_invalidos_viram_erro_antes_do_xml() {
+    let recusa = |alterar: fn(&mut IbsCbsData)| {
+        let mut ibs_cbs = ibs_cbs_com_campos_novos();
+        assert_eq!(ibs_cbs.validate(), Ok(()));
+        alterar(&mut ibs_cbs);
+        match ibs_cbs.validate() {
+            Err(crate::FiscalError::InvalidTaxData(m)) => m,
+            outro => panic!("esperada recusa, veio {outro:?}"),
+        }
+    };
+    type Caso = (&'static str, fn(&mut IbsCbsData));
+    let casos: [Caso; 9] = [
+        ("gRedBC", |i| {
+            i.g_ibs_cbs.as_mut().unwrap().g_red_bc = Some(GRedBcData::new())
+        }),
+        ("vRedBCIBS", |i| {
+            i.g_ibs_cbs.as_mut().unwrap().g_red_bc = Some(GRedBcData::new().v_red_bc_ibs("1,00"))
+        }),
+        ("vRedBCCBS", |i| {
+            i.g_ibs_cbs.as_mut().unwrap().g_red_bc = Some(GRedBcData::new().v_red_bc_cbs("abc"))
+        }),
+        ("pDevTrib", |i| {
+            i.g_ibs_cbs.as_mut().unwrap().g_cbs.g_dev_trib =
+                Some(GDevTribData::new("1.00").p_dev_trib("20.0"))
+        }),
+        ("tpALCZFMCBS", |i| {
+            i.g_ibs_cbs.as_mut().unwrap().g_cbs.g_alc_zfm_cbs =
+                Some(GAlcZfmCbsData::new("3", "9.00", "90.00"))
+        }),
+        ("nProcSuframa", |i| {
+            i.g_ibs_cbs.as_mut().unwrap().g_cbs.g_alc_zfm_cbs =
+                Some(GAlcZfmCbsData::new("1", "9.00", "90.00").n_proc_suframa("1234567"))
+        }),
+        ("vTribRegCBS", |i| {
+            i.g_ibs_cbs.as_mut().unwrap().g_cbs.g_alc_zfm_cbs =
+                Some(GAlcZfmCbsData::new("1", "9.00", "90.0"))
+        }),
+        ("dPerda", |i| {
+            i.g_estorno_cred.as_mut().unwrap().d_perda = Some("2027-02-29".into())
+        }),
+        ("xDecPag", |i| {
+            i.g_cred_pres_oper.as_mut().unwrap().x_dec_pag = Some("sim".into())
+        }),
+    ];
+    for (campo, alterar) in casos {
+        let mensagem = recusa(alterar);
+        assert!(mensagem.contains(campo), "{campo}: {mensagem}");
+    }
+}
+
+#[test]
+fn transferencia_de_credito_exige_o_periodo() {
+    let com = |g| IbsCbsData::new("800", "800001").g_transf_cred(g);
+    let (_, resultado) = conferir_no_xsd(sample_item().ibs_cbs(com(
+        GTransfCredData::new("50.00", "30.00").compet_apur("2027-01"),
+    )));
+    assert_eq!(resultado, Ok(()));
+    assert_eq!(
+        com(GTransfCredData::new("50.00", "30.00")).validate(),
+        Err(crate::FiscalError::MissingRequiredField {
+            field: "gTransfCred.competApur".into()
+        })
+    );
+}
+
+#[test]
+fn compra_governamental_leva_os_documentos_anteriores() {
+    let chave = "41260304123456000190550010000001231123456780";
+    let mut data = pl010_build_data();
+    data.items.push(sample_item().ibs_cbs(rtc_ad_valorem()));
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let compra = crate::types::CompraGovData::new("1", "39.7000", "2");
+    data.compra_gov = Some(compra.ref_dfe_ant(vec![chave.into(), chave.into()]));
+    let xml = crate::xml_builder::build_from_data(&data).unwrap().xml;
+    let esperado = format!("<refDFeAnt>{chave}</refDFeAnt>").repeat(2);
+    assert!(
+        xml.contains(&format!("</tpOperGov>{esperado}</gCompraGov>")),
+        "{xml}"
+    );
+    assert_eq!(validate_pl010_lote(&xml), Ok(()));
+}
+
+/// O leiaute atual deixou de exigir a base total. Sem ela, a tag não sai.
+#[test]
+fn total_sem_base_e_aceito_pelo_xsd() {
+    let mut data = pl010_build_data();
+    data.items.push(sample_item().ibs_cbs(rtc_ad_valorem()));
+    data.payments
+        .push(crate::types::PaymentData::new("01", Cents(29950)));
+    let mut total = IbsCbsTotData::new("");
+    total.g_ibs_v_ibs = Some("230.00".into());
+    total.g_cbs_v_cbs = Some("90.00".into());
+    data.ibs_cbs_tot = Some(total);
+    let xml = crate::xml_builder::build_from_data(&data).unwrap().xml;
+    assert!(xml.contains("<IBSCBSTot><gIBS>"), "{xml}");
+    assert_eq!(validate_pl010_lote(&xml), Ok(()));
+}
+
+/// Registra o que o leiaute atual não aceita mais e o crate ainda gera. Quando os
+/// grupos novos entrarem, este teste muda.
+#[test]
+fn grupos_do_leiaute_antigo_sao_recusados_pelo_xsd() {
+    let mono = GIbsCbsMonoData::new("1.00", "1.00");
+    let so_totais = IbsCbsData::new("620", "620001").g_ibs_cbs_mono(mono.clone());
+    let (_, resultado) = conferir_no_xsd(sample_item().ibs_cbs(so_totais));
+    assert_eq!(resultado, Ok(()));
+
+    let padrao = GMonoPadraoData::new("1.0000", "1.00", "1.00", "1.00", "1.00");
+    let antigo = IbsCbsData::new("620", "620001").g_ibs_cbs_mono(mono.g_mono_padrao(padrao));
+    let is = IsData::new("000", "000001", "5.00")
+        .v_bc_is("100.00")
+        .p_is("5.00");
+    for (item, campo) in [
+        (sample_item().ibs_cbs(antigo), "gMonoPadrao"),
+        (sample_item().is_data(is.p_is_espec("1.5000")), "pISEspec"),
+    ] {
+        let erros = conferir_no_xsd(item).1.unwrap_err();
+        assert!(
+            erros.iter().any(|e| e.contains(campo)),
+            "{campo}: {erros:?}"
+        );
+    }
+}
+
+/// Em `f64`, o primeiro preço saía como `1234567.8899999999`.
+#[test]
+fn preco_unitario_grande_sai_exato() {
+    let mut item = sample_item().taxable_unit_price(Cents(12_345_678_901));
+    item.unit_price = Cents(123_456_789);
+    let xml = build_det(&item, &sample_build_data()).unwrap().xml;
+    assert!(xml.contains("<vUnCom>1234567.8900000000</vUnCom>"), "{xml}");
+    assert!(
+        xml.contains("<vUnTrib>123456789.0100000000</vUnTrib>"),
+        "{xml}"
     );
 }

@@ -12,7 +12,7 @@ for name in $names; do
   printf 'npm payload %s\n' "$name" > "$d/package/index.js"
   tar -czf "$root/npm/$name-0.8.1.tgz" -C "$d" package
 done
-for name in fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr; do
+for name in fiscalbr-core fiscalbr-ibscbs fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr; do
   printf 'crate payload %s\n' "$name" > "$root/crate/$name-0.8.1.crate"
   printf '{"name":"%s","vers":"0.8.1"}\n' "$name" > "$root/meta/$name.json"
 done
@@ -33,7 +33,7 @@ crate_url="http://127.0.0.1:$(cat "$port")"
 CRATE_PUBLISH_ENDPOINT="$crate_url" CRATE_INDEX_ENDPOINT="$crate_url" CARGO_REGISTRY_TOKEN=test-token \
   ./scripts/publish-crate-archives.sh "$root/crate" "$root/meta"
 kill "$crate_server"; wait "$crate_server" 2>/dev/null || :; crate_server=''
-test "$(wc -l < "$digests" | tr -d ' ')" = 10
+test "$(wc -l < "$digests" | tr -d ' ')" = 11
 
 npm_port="$root/npm-port"; npm_digests="$root/npm-digests"
 ruby scripts/fake-npm-registry.rb "$npm_port" "$npm_digests" 4 & npm_server=$!
@@ -52,4 +52,4 @@ for tarball in *.tgz; do
 done
 wait "$npm_server"
 test "$(wc -l < "$npm_digests" | tr -d ' ')" = 4
-echo 'workflow publish entrypoint integration passed: 14 uploads and pre-upload mutation rejection'
+echo 'workflow publish entrypoint integration passed: 15 uploads and pre-upload mutation rejection'

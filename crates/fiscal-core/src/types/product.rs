@@ -519,6 +519,9 @@ pub struct DFeReferenciadoData {
     pub chave_acesso: String,
     /// Item number within the referenced DFe (`nItemRef`). Optional.
     pub n_item: Option<String>,
+    /// Tributo a estornar do documento referenciado (`indRefPerda`): `"1"` IBS e CBS,
+    /// `"2"` ICMS, `"3"` os dois.
+    pub ind_ref_perda: Option<String>,
 }
 
 impl DFeReferenciadoData {
@@ -527,12 +530,19 @@ impl DFeReferenciadoData {
         Self {
             chave_acesso: chave_acesso.into(),
             n_item: None,
+            ind_ref_perda: None,
         }
     }
 
     /// Set the item number.
     pub fn n_item(mut self, v: impl Into<String>) -> Self {
         self.n_item = Some(v.into());
+        self
+    }
+
+    /// Define o tributo a estornar (`indRefPerda`).
+    pub fn ind_ref_perda(mut self, v: impl Into<String>) -> Self {
+        self.ind_ref_perda = Some(v.into());
         self
     }
 }

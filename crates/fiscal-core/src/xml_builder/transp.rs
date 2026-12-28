@@ -1,7 +1,7 @@
 //! Build the `<transp>` (transport) group of the NF-e XML.
 
 use super::tax_id::TaxId;
-use crate::format_utils::{format_cents, format_decimal};
+use crate::format_utils::{format_cents, format_decimal, format_rate};
 use crate::types::InvoiceBuildData;
 use crate::xml_utils::{TagContent, tag};
 
@@ -63,7 +63,7 @@ pub(crate) fn build_transp(data: &InvoiceBuildData) -> String {
                 tag(
                     "pICMSRet",
                     &[],
-                    TagContent::Text(&format_decimal(r.p_icms_ret.0 as f64 / 100.0, 4)),
+                    TagContent::Text(&format_rate(r.p_icms_ret.0, 4)),
                 ),
                 tag(
                     "vICMSRet",
@@ -222,6 +222,10 @@ mod tests {
             agropecuario: None,
             compra_gov: None,
             pag_antecipado: None,
+            tp_nf_debito: None,
+            tp_nf_credito: None,
+            c_ind_op: None,
+            pgto_vinc: Vec::new(),
             is_tot: None,
             ibs_cbs_tot: None,
             v_nf_tot_override: None,
@@ -230,6 +234,7 @@ mod tests {
             ver_proc: None,
             only_ascii: false,
             calculation_method: crate::types::CalculationMethod::V2,
+            faturamento_direto_sem_st: false,
         }
     }
 

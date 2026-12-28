@@ -32,6 +32,16 @@ fn cobranca_comeca_em_marco_de_2027() {
     assert!(vigencia_em(dia("2027-03-01")).unwrap().cobranca);
 }
 
+/// O `fiscalbr-core` tem a sua própria constante, porque não depende deste crate.
+#[test]
+fn inicio_da_cobranca_e_o_mesmo_do_core() {
+    let primeira = TABELA.iter().find(|v| v.cobranca).unwrap();
+    assert_eq!(
+        primeira.inicio,
+        fiscal_core::xml_builder::total::RTC_COLLECTION_START
+    );
+}
+
 #[test]
 fn aliquota_nao_publicada_e_recusada() {
     let data = dia("2028-01-01");

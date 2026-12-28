@@ -15,7 +15,8 @@ use crate::xml_utils::{TagContent, tag};
 #[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct IbsCbsTotData {
-    /// Base de calculo total (`vBCIBSCBS`).
+    /// Base de calculo total (`vBCIBSCBS`). Vazia, a tag não sai: o leiaute atual a
+    /// tornou opcional.
     pub v_bc_ibs_cbs: String,
     // gIBS
     /// Total IBS UF diferimento (`gIBSUF/vDif`).
@@ -65,6 +66,11 @@ pub struct IbsCbsTotData {
     pub g_estorno_cred_v_ibs_est_cred: Option<String>,
     /// Total CBS estornada (`gEstornoCred/vCBSEstCred`).
     pub g_estorno_cred_v_cbs_est_cred: Option<String>,
+    // gTribSN
+    /// Total do IBS dos optantes do Simples Nacional (`gTribSN/vIBSSN`).
+    pub g_trib_sn_v_ibs_sn: Option<String>,
+    /// Total da CBS dos optantes do Simples Nacional (`gTribSN/vCBSSN`).
+    pub g_trib_sn_v_cbs_sn: Option<String>,
 }
 
 impl IbsCbsTotData {
@@ -106,7 +112,10 @@ pub fn build_is_tot_xml(data: &IsTotData) -> String {
 
 /// Build the `<IBSCBSTot>` XML element.
 pub fn build_ibs_cbs_tot_xml(data: &IbsCbsTotData) -> String {
-    let mut children = vec![tag("vBCIBSCBS", &[], TagContent::Text(&data.v_bc_ibs_cbs))];
+    let mut children = Vec::new();
+    if !data.v_bc_ibs_cbs.is_empty() {
+        children.push(tag("vBCIBSCBS", &[], TagContent::Text(&data.v_bc_ibs_cbs)));
+    }
 
     // gIBS block
     if let Some(ref v_ibs) = data.g_ibs_v_ibs {
@@ -262,6 +271,19 @@ pub fn build_ibs_cbs_tot_xml(data: &IbsCbsTotData) -> String {
             "gEstornoCred",
             &[],
             TagContent::Children(g_est_children),
+        ));
+    }
+
+    // gTribSN
+    let (ibs_sn, cbs_sn) = (&data.g_trib_sn_v_ibs_sn, &data.g_trib_sn_v_cbs_sn);
+    if ibs_sn.is_some() || cbs_sn.is_some() {
+        let valor = |nome, v: &Option<String>| {
+            tag(nome, &[], TagContent::Text(v.as_deref().unwrap_or("0.00")))
+        };
+        children.push(tag(
+            "gTribSN",
+            &[],
+            TagContent::Children(vec![valor("vIBSSN", ibs_sn), valor("vCBSSN", cbs_sn)]),
         ));
     }
 

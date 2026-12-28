@@ -69,6 +69,17 @@ pub struct IssuerData {
     pub im: Option<String>,
     /// CNAE fiscal code (`CNAE`). Optional — required when `im` is present.
     pub cnae: Option<String>,
+    /// Regime de apuração do IBS e da CBS (`tpRegimeIBSCBS`), de `"1"` a `"4"`: `"1"` é
+    /// o optante do Simples que apura IBS e CBS pelo regime regular, e os outros são de
+    /// quem espera a opção pelo Simples. Só no PL_010.
+    pub tp_regime_ibs_cbs: Option<String>,
+    /// Inscrição do emitente na Suframa (`ISUFEmit`), 8 ou 9 dígitos. Só no PL_010.
+    pub isuf_emit: Option<String>,
+    /// CPF ou CNPJ adicional do emitente (`gIdentificacaoAdicional`). Só no PL_010.
+    pub id_adicional: Option<String>,
+    /// Tipo da contranota de produtor rural (`gContranotaPR/cIndOpCN`), de `"1"` a
+    /// `"5"`. Só no PL_010.
+    pub c_ind_op_cn: Option<String>,
 }
 
 impl IssuerData {
@@ -106,6 +117,10 @@ impl IssuerData {
             iest: None,
             im: None,
             cnae: None,
+            tp_regime_ibs_cbs: None,
+            isuf_emit: None,
+            id_adicional: None,
+            c_ind_op_cn: None,
         }
     }
 
@@ -148,6 +163,30 @@ impl IssuerData {
     /// Set the CNAE fiscal code.
     pub fn cnae(mut self, cnae: impl Into<String>) -> Self {
         self.cnae = Some(cnae.into());
+        self
+    }
+
+    /// Define o regime de apuração do IBS e da CBS (`tpRegimeIBSCBS`).
+    pub fn tp_regime_ibs_cbs(mut self, v: impl Into<String>) -> Self {
+        self.tp_regime_ibs_cbs = Some(v.into());
+        self
+    }
+
+    /// Define a inscrição do emitente na Suframa (`ISUFEmit`).
+    pub fn isuf_emit(mut self, v: impl Into<String>) -> Self {
+        self.isuf_emit = Some(v.into());
+        self
+    }
+
+    /// Define o CPF ou CNPJ adicional (`gIdentificacaoAdicional`).
+    pub fn id_adicional(mut self, v: impl Into<String>) -> Self {
+        self.id_adicional = Some(v.into());
+        self
+    }
+
+    /// Define o tipo da contranota de produtor rural (`cIndOpCN`).
+    pub fn c_ind_op_cn(mut self, v: impl Into<String>) -> Self {
+        self.c_ind_op_cn = Some(v.into());
         self
     }
 }

@@ -60,7 +60,7 @@ pub struct Vigencia {
 }
 
 /// Alíquotas de 2026, também aceitas na conferência até 28/02/2027.
-const DE_2026: Aliquotas = Aliquotas {
+pub(crate) const DE_2026: Aliquotas = Aliquotas {
     ibs_uf: Rate4(1_000),
     ibs_mun: Rate4(0),
     cbs: Rate4(9_000),
@@ -125,11 +125,16 @@ pub const TABELA: &[Vigencia] = &[
 ///
 /// Use a data local do documento, sem converter para UTC.
 pub fn vigencia_em(data: FiscalDate) -> Result<&'static Vigencia> {
-    let dia = (data.year(), data.month(), data.day());
+    let dia = dia(data);
     TABELA
         .iter()
         .find(|v| v.inicio <= dia && dia <= v.fim)
         .ok_or(Erro::DataSemVigencia(data))
+}
+
+/// A data como as tabelas a escrevem: (ano, mês, dia).
+pub(crate) fn dia(data: FiscalDate) -> (i16, i8, i8) {
+    (data.year(), data.month(), data.day())
 }
 
 impl Aliquotas {

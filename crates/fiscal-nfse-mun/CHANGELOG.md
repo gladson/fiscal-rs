@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Incompatível:** `build_lote_rps` e `build_lote_rps_v2` devolvem `Result`.
+
+### Fixed
+
+- Alíquota do ISS que não é percentual de 0 a 100 com até duas casas agora é um erro. Antes,
+  um texto inválido saía como zero no lote de São Paulo, sem aviso.
+
 ## [0.1.1](https://github.com/gladson/fiscal-rs/compare/fiscal-nfse-mun-v0.1.0...fiscal-nfse-mun-v0.1.1) - 2026-07-06
 
 ### Other

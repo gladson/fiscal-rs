@@ -16,6 +16,7 @@ use fiscal_nfse_via::nota::*;
 use fiscal_nfse_via::{
     ChaveAcesso, Notificacao, Result, ViaError, build_evento_via_xml, build_nfse_via_xml,
 };
+use fiscal_xsd::schemas::{nfse_via, nfse_via_evento};
 use serde_json::{Value, json};
 use servidor::*;
 
@@ -138,10 +139,10 @@ fn assert_incerto(resultado: Result<Recebimento>, trecho: &str) {
 fn documentos_assinados_passam_no_xsd_oficial() {
     let (_, _, substituta, evento) = substituicao();
     for xml in [assinar_nota(&nota()), substituta] {
-        assert_eq!(XSD_NOTA.validate(&xml), Ok(()));
+        assert_eq!(nfse_via().validate(&xml), Ok(()));
     }
     for xml in [cancelamento(&chave(&nota())), evento] {
-        assert_eq!(XSD_EVENTO.validate(&xml), Ok(()));
+        assert_eq!(nfse_via_evento().validate(&xml), Ok(()));
     }
 }
 

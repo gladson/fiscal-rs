@@ -17,18 +17,25 @@
 
 pub mod access_key;
 mod builder;
+mod campo;
 pub mod dest;
 pub mod det;
 pub mod emit;
 pub mod ide;
 pub mod optional;
+mod paa;
 pub mod pag;
+#[cfg(test)]
+mod reforma_tests;
+#[cfg(test)]
+mod rtc_totals_tests;
 pub mod tax_id;
 pub mod total;
 pub mod transp;
 
 pub use access_key::build_access_key;
 pub use builder::{Built, Draft, InvoiceBuilder, Signed};
+pub use paa::add_inf_paa;
 
 /// Build an NF-e/NFC-e XML directly from a fully populated [`InvoiceBuildData`].
 ///
@@ -50,7 +57,7 @@ pub fn build_from_data(
 
 use crate::FiscalError;
 use crate::constants::{NFE_NAMESPACE, NFE_VERSION};
-use crate::newtypes::IbgeCode;
+use crate::newtypes::{Cents, IbgeCode};
 use crate::state_codes::STATE_IBGE_CODES;
 use crate::tax_icms::{create_icms_totals, merge_icms_totals};
 use crate::types::{AccessKeyParams, InvoiceBuildData, InvoiceXmlResult};
@@ -97,6 +104,8 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
     let mut total_ipi_devol: i64 = 0;
     let mut total_pis_st: i64 = 0;
     let mut total_cofins_st: i64 = 0;
+    let mut total_v_item_extra: i64 = 0;
+    let mut total_prod_liq: Option<i64> = None;
     let mut any_ind_deduz_deson = false;
 
     let mut det_elements = Vec::with_capacity(data.items.len());
@@ -123,16 +132,24 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
             total_cofins_st += det_result.v_cofins_st;
             merge_icms_totals(&mut icms_totals, &det_result.icms_totals);
         }
+        // Serviço entra no vNF pelo vServ, e não pelo indTot.
+        if det_result.ind_tot == 1 || det_result.has_issqn {
+            total_v_item_extra += det_result.v_item_extra;
+        }
+        // A regra W01a-20 soma o vProdLiq de todos os itens, sem olhar o indTot.
+        if let Some(liquido) = det_result.v_prod_liq {
+            total_prod_liq = Some(total_prod_liq.unwrap_or(0) + liquido);
+        }
         det_elements.push(det_result.xml);
     }
 
     // Assemble infNFe children in schema order
     let mut inf_children = vec![
-        ide::build_ide(data, state_ibge, &numeric_code, &access_key),
-        emit::build_emit(data),
+        ide::build_ide(data, state_ibge, &numeric_code, &access_key)?,
+        emit::build_emit(data)?,
     ];
 
-    if let Some(dest_xml) = dest::build_dest(data) {
+    if let Some(dest_xml) = dest::build_dest(data)? {
         inf_children.push(dest_xml);
     }
 
@@ -155,7 +172,7 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
         icms_totals.ind_deduz_deson = true;
     }
 
-    inf_children.push(total::build_total(
+    inf_children.push(total::try_build_total(
         total_products,
         &icms_totals,
         &total::OtherTotals {
@@ -179,7 +196,10 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
         data.schema_version,
         data.calculation_method,
         data.v_nf_tot_override,
-    ));
+        total_v_item_extra,
+        total_prod_liq.map(Cents),
+        data.faturamento_direto_sem_st && data.items.iter().any(det::faturamento_direto),
+    )?);
 
     inf_children.push(transp::build_transp(data));
 
@@ -195,6 +215,10 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
 
     if let Some(ref intermed) = data.intermediary {
         inf_children.push(optional::build_intermediary(intermed));
+    }
+
+    if data.schema_version.is_pl010() && !data.pgto_vinc.is_empty() {
+        inf_children.push(pag::build_pgto_vinc(&data.pgto_vinc)?);
     }
 
     let inf_adic = optional::build_inf_adic(data);

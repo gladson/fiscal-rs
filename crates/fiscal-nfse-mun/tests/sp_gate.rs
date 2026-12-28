@@ -66,7 +66,7 @@ fn lote_assinado_valida_no_xsd_sp() {
         &cert.private_key,
     )
     .expect("ass rps");
-    let lote = build_lote_rps(&sample(), &assinatura);
+    let lote = build_lote_rps(&sample(), &assinatura).expect("lote");
     let signed = fiscal_crypto::certificate::sign_sp_lote_xml(
         &lote,
         SP_LOTE_ROOT,
@@ -92,7 +92,7 @@ fn lote_v2_assinado_valida_no_xsd_sp() {
         &cert.private_key,
     )
     .expect("ass rps");
-    let lote = build_lote_rps_v2(&sample(), &assinatura);
+    let lote = build_lote_rps_v2(&sample(), &assinatura).expect("lote");
     let signed = fiscal_crypto::certificate::sign_sp_lote_xml(
         &lote,
         SP_LOTE_ROOT,

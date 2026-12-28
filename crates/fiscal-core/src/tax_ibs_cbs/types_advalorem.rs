@@ -33,6 +33,8 @@ impl GDifData {
 #[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct GDevTribData {
+    /// Percentual de devolução (`pDevTrib`), por exemplo `"20.0000"`. Opcional.
+    pub p_dev_trib: Option<String>,
     /// Valor do tributo devolvido (`vDevTrib`), e.g. `"3.00"`.
     pub v_dev_trib: String,
 }
@@ -41,8 +43,14 @@ impl GDevTribData {
     /// Create a new `GDevTribData`.
     pub fn new(v_dev_trib: impl Into<String>) -> Self {
         Self {
+            p_dev_trib: None,
             v_dev_trib: v_dev_trib.into(),
         }
+    }
+    /// Define o percentual de devolução.
+    pub fn p_dev_trib(mut self, v: impl Into<String>) -> Self {
+        self.p_dev_trib = Some(v.into());
+        self
     }
 }
 
@@ -170,12 +178,18 @@ impl GIbsMunData {
 pub struct GCbsData {
     /// Aliquota da CBS (`pCBS`), e.g. `"9.0000"`.
     pub p_cbs: String,
+    /// Fornecimento ainda tributado por PIS e COFINS, art. 408 da LC 214/2025
+    /// (`indTransicao408`). Se `true`, sai `<indTransicao408>1</indTransicao408>`.
+    #[serde(default)]
+    pub ind_transicao_408: bool,
     /// Diferimento (`gDif`). Optional.
     pub g_dif: Option<GDifData>,
     /// Devolucao de tributos (`gDevTrib`). Optional.
     pub g_dev_trib: Option<GDevTribData>,
     /// Reducao de aliquota (`gRed`). Optional.
     pub g_red: Option<GRedData>,
+    /// Alíquota zero da CBS em área incentivada (`gALCZFMCBS`). Opcional.
+    pub g_alc_zfm_cbs: Option<GAlcZfmCbsData>,
     /// Valor da CBS (`vCBS`), e.g. `"90.00"`.
     pub v_cbs: String,
 }
@@ -188,6 +202,16 @@ impl GCbsData {
             v_cbs: v_cbs.into(),
             ..Default::default()
         }
+    }
+    /// Marca o fornecimento do art. 408 da LC 214/2025.
+    pub fn ind_transicao_408(mut self, v: bool) -> Self {
+        self.ind_transicao_408 = v;
+        self
+    }
+    /// Define o grupo de operação em área incentivada.
+    pub fn g_alc_zfm_cbs(mut self, v: GAlcZfmCbsData) -> Self {
+        self.g_alc_zfm_cbs = Some(v);
+        self
     }
     /// Set diferimento.
     pub fn g_dif(mut self, v: GDifData) -> Self {
@@ -206,7 +230,81 @@ impl GCbsData {
     }
 }
 
+/// CBS com alíquota zero em área de livre comércio ou na Zona Franca de Manaus:
+/// `<gALCZFMCBS>` dentro de `<gCBS>`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[non_exhaustive]
+pub struct GAlcZfmCbsData {
+    /// `"1"`, ou `"2"` se o item tem processo industrial aprovado na Suframa
+    /// (`tpALCZFMCBS`).
+    pub tp_alc_zfm_cbs: String,
+    /// Número do processo na Suframa (`nProcSuframa`), de 8 a 12 caracteres. Opcional.
+    pub n_proc_suframa: Option<String>,
+    /// Alíquota efetiva fora da área incentivada (`pAliqEfetRegCBS`).
+    pub p_aliq_efet_reg_cbs: String,
+    /// Valor da CBS fora da área incentivada (`vTribRegCBS`).
+    pub v_trib_reg_cbs: String,
+}
+
+impl GAlcZfmCbsData {
+    /// Cria o grupo sem o número do processo na Suframa.
+    pub fn new(
+        tp_alc_zfm_cbs: impl Into<String>,
+        p_aliq_efet_reg_cbs: impl Into<String>,
+        v_trib_reg_cbs: impl Into<String>,
+    ) -> Self {
+        Self {
+            tp_alc_zfm_cbs: tp_alc_zfm_cbs.into(),
+            n_proc_suframa: None,
+            p_aliq_efet_reg_cbs: p_aliq_efet_reg_cbs.into(),
+            v_trib_reg_cbs: v_trib_reg_cbs.into(),
+        }
+    }
+    /// Define o número do processo na Suframa.
+    pub fn n_proc_suframa(mut self, v: impl Into<String>) -> Self {
+        self.n_proc_suframa = Some(v.into());
+        self
+    }
+}
+
 // ── gIBSCBS (tributacao ad-valorem) ──────────────────────────────────────
+
+/// Redução da base de cálculo na venda de bens de capital usados, arts. 406 e 407 da
+/// LC 214/2025: `<gRedBC>` dentro de `<gIBSCBS>`.
+///
+/// O item também precisa de `indBemMovelUsado` 2 ou 3, e o grupo de pelo menos um
+/// dos valores.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[non_exhaustive]
+pub struct GRedBcData {
+    /// Redução da base do IBS (`vRedBCIBS`). Opcional.
+    pub v_red_bc_ibs: Option<String>,
+    /// Redução da base da CBS (`vRedBCCBS`). Opcional.
+    pub v_red_bc_cbs: Option<String>,
+}
+
+impl GRedBcData {
+    /// Cria o grupo vazio.
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Define a redução da base do IBS.
+    pub fn v_red_bc_ibs(mut self, v: impl Into<String>) -> Self {
+        self.v_red_bc_ibs = Some(v.into());
+        self
+    }
+    /// Define a redução da base da CBS.
+    pub fn v_red_bc_cbs(mut self, v: impl Into<String>) -> Self {
+        self.v_red_bc_cbs = Some(v.into());
+        self
+    }
+}
 
 /// Grupo de informacoes do IBS e CBS ad-valorem: `<gIBSCBS>` inside `<IBSCBS>`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -217,6 +315,8 @@ impl GCbsData {
 pub struct GIbsCbsData {
     /// Base de calculo (`vBC`), e.g. `"1000.00"`.
     pub v_bc: String,
+    /// Redução da base de cálculo (`gRedBC`). Opcional.
+    pub g_red_bc: Option<GRedBcData>,
     /// IBS UF sub-group.
     pub g_ibs_uf: GIbsUfData,
     /// IBS Municipal sub-group.
@@ -237,11 +337,17 @@ impl GIbsCbsData {
     ) -> Self {
         Self {
             v_bc: v_bc.into(),
+            g_red_bc: None,
             g_ibs_uf,
             g_ibs_mun,
             v_ibs: None,
             g_cbs,
         }
+    }
+    /// Define a redução da base de cálculo.
+    pub fn g_red_bc(mut self, v: GRedBcData) -> Self {
+        self.g_red_bc = Some(v);
+        self
     }
     /// Override the total IBS value.
     pub fn v_ibs(mut self, v: impl Into<String>) -> Self {

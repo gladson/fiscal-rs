@@ -27,6 +27,10 @@ cte = []
 bpe = []
 ## Embed the official NFS-e Nacional 1.01 (RTC) schemas + expose `schemas::dps()`.
 nfse = []
+## Embed the official NFS-e Nacional 1.02 (NT009) schemas.
+nfse_102 = []
+## Embute os schemas oficiais da NFS-e Via 1.01 + expõe `schemas::nfse_via()`.
+nfse-via = []
 ## Embed os schemas ABRASF 2.03 + expõe schemas::abrasf_gerar_nfse().
 abrasf = []
 ## Embed os schemas SP (PMSP) v01 + expõe schemas::sp_lote_rps().

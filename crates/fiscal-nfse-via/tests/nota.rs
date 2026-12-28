@@ -4,13 +4,14 @@ use comum::*;
 use fiscal_core::newtypes::{Cents, Rate};
 use fiscal_nfse_via::nota::*;
 use fiscal_nfse_via::{ViaError, build_nfse_via_xml};
+use fiscal_xsd::schemas::{NFSE_VIA_ARQUIVOS, nfse_via};
 use sha2::{Digest, Sha256};
 
 type Alteracao = fn(&mut NfseVia);
 
 fn validar(nota: &NfseVia) -> String {
     let xml = xml(nota);
-    if let Err(erros) = XSD_NOTA.validate(&com_assinatura_ficticia(&xml)) {
+    if let Err(erros) = nfse_via().validate(&com_assinatura_ficticia(&xml)) {
         panic!("o XSD recusou a nota: {erros:#?}\n{xml}");
     }
     xml
@@ -42,8 +43,8 @@ fn pacote_xsd_e_o_oficial() {
         "42bf04d4b8b6876ef519df73a5ec7d832d323274912f8e3c5ad376297c6c193f",
         "d87432c5f6ebb2bd61a1de357797401c203f14daefde834b73946f25f926a216",
     ];
-    assert_eq!(PACOTE.len(), esperados.len());
-    for ((arquivo, bytes), esperado) in PACOTE.iter().zip(esperados) {
+    assert_eq!(NFSE_VIA_ARQUIVOS.len(), esperados.len());
+    for ((arquivo, bytes), esperado) in NFSE_VIA_ARQUIVOS.iter().zip(esperados) {
         assert_eq!(
             format!("{:x}", Sha256::digest(bytes)),
             esperado,
@@ -214,7 +215,7 @@ fn chave_de_outra_nota_e_recusada() {
 #[test]
 fn xsd_oficial_recusa_documentos_fora_do_leiaute() {
     let valido = com_assinatura_ficticia(&xml(&nota()));
-    assert_eq!(XSD_NOTA.validate(&valido), Ok(()));
+    assert_eq!(nfse_via().validate(&valido), Ok(()));
     for (de, para) in [
         ("<modPagamento>1<", "<modPagamento>7<"),
         (" id=\"VIA", " Id=\"VIA"),
@@ -228,10 +229,10 @@ fn xsd_oficial_recusa_documentos_fora_do_leiaute() {
     ] {
         let alterado = valido.replacen(de, para, 1);
         assert_ne!(alterado, valido);
-        assert!(XSD_NOTA.validate(&alterado).is_err(), "aceitou {para}");
+        assert!(nfse_via().validate(&alterado).is_err(), "aceitou {para}");
     }
     assert!(
-        XSD_NOTA.validate(&xml(&nota())).is_err(),
+        nfse_via().validate(&xml(&nota())).is_err(),
         "aceitou sem assinatura"
     );
 }

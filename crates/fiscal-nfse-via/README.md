@@ -21,6 +21,7 @@ NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, 
 | XML dos eventos de cancelamento e de substituição, conferido com o XSD oficial | Implementado, sem assinatura |
 | XML da manifestação do adquirente | Implementado, mas recusado pelo XSD oficial (veja abaixo) |
 | Cálculo de ISSQN, IBS e CBS | Implementado; arredondamento pendente de confirmação oficial |
+| Alíquotas padrão do IBS e da CBS por data e sua conferência, opcional | Implementado para 2026 e 2027; a CBS de 2028 ainda não foi publicada |
 | Regras do Anexo IV que não dependem do Ambiente Nacional | Implementado, com o código oficial |
 | Envio de nota, cancelamento e substituição (feature `client`) | Implementado; rotas e campos pendentes de confirmação no Swagger |
 | Consulta por protocolo, chave e evento (feature `client`) | Implementado; rotas, campos e texto de sucesso pendentes de confirmação no Swagger |
@@ -62,6 +63,16 @@ passe as duas para `build_nfse_via_xml`. Para os eventos, preencha um `EventoVia
 `build_evento_via_xml`. Os XMLs saem sem assinatura;
 assine com as funções `sign_nfse_via_*` do `fiscalbr-crypto`.
 
+### Alíquotas do IBS e da CBS
+
+`calculo::AliquotasIbsCbs` aceita as alíquotas do cadastro do trecho. Para usar as padrão da
+data de competência, chame `AliquotasIbsCbs::vigentes`. As datas e as fontes ficam no
+[`fiscalbr-ibscbs`](https://crates.io/crates/fiscalbr-ibscbs).
+
+`regras::conferir_aliquotas` confere se a nota usa as alíquotas padrão da data. As de 2026
+são aceitas até 28/02/2027 e recusadas a partir de 01/03/2027. A conferência é opcional e
+fica fora de `conferir_nota`, porque também acusa uma alíquota com redução.
+
 ### Envio e consulta
 
 A feature `client` traz o cliente REST com autenticação mútua (`cliente::ClienteVia`). Ele
@@ -93,7 +104,7 @@ Nacional aceita esses eventos.
 ## Fontes oficiais
 
 - [Documentação técnica da NFS-e Via](https://www.gov.br/nfse/pt-br/nfs-e-via/documentacao-tecnica)
-- [Pacote XSD 1.01 atualizado](https://github.com/gladson/fiscal-rs/blob/master/crates/fiscal-nfse-via/schemas/README.md)
+- [Pacote XSD 1.01 atualizado](https://github.com/gladson/fiscal-rs/blob/master/crates/fiscal-xsd/schemas/README.md#nfs-e-via)
 - Anexo IV, leiautes e regras de negócio, versão 1.00.05
 - Anexo II, guia das APIs, versões 1.0 e 1.1 (substituídas) e 1.02 (vigente, sem rotas)
 - Anexos V e VI, versão 1.02

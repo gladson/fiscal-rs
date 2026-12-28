@@ -145,6 +145,9 @@ impl EmissionType {
 /// because values are accumulated from the same source.  The enum exists for
 /// API parity with PHP and to allow future divergence.
 ///
+/// [`RtcByDate`](CalculationMethod::RtcByDate) não existe no PHP: é a opção que
+/// soma IBS, CBS e IS a `vItem` e `vNFTot` só a partir do início da cobrança.
+///
 /// The default is [`V2`](CalculationMethod::V2), matching PHP's default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -157,6 +160,21 @@ pub enum CalculationMethod {
     /// Calculate totals from built XML tags (default).
     #[default]
     V2 = 2,
+    /// `vItem` e `vNFTot` coerentes entre si e com a data de emissão (PL_010).
+    ///
+    /// Antes de [`RTC_COLLECTION_START`](crate::xml_builder::total::RTC_COLLECTION_START)
+    /// os dois ficam sem IBS, CBS e IS. A partir dessa data, os dois somam esses
+    /// tributos, inclusive os monofásicos. O `vNF` é igual ao dos outros métodos.
+    ///
+    /// É o método que cumpre as regras VB01-10, VB01-20 e W60-10 da NT 2025.002 v1.62.
+    /// Nos métodos `V1` e `V2`, `vNFTot` soma IBS, CBS e IS em qualquer data e `vItem`
+    /// nunca soma, então uma nota com esses tributos descumpre as três quando elas
+    /// entrarem em vigor (a W60-10, em 26/04/2027). Os dois não mudam para manter a
+    /// saída de quem já os usa.
+    ///
+    /// No faturamento direto de veículo novo (`tpOp` 2), `vItem` e `vNFTot` ficam sem
+    /// ICMS-ST, FCP-ST, ICMS monofásico retido e IPI devolvido (VB01-20).
+    RtcByDate = 3,
 }
 
 /// Tax regime code (`CRT`) identifying the issuer's taxation framework.
