@@ -140,6 +140,9 @@ impl GMonoDifData {
 }
 
 /// Grupo monofasico completo: `<gIBSCBSMono>` inside `<IBSCBS>`.
+///
+/// **Leiaute antigo.** A NT 2025.002 v1.50 reformulou estes grupos, e o XSD atual
+/// recusa os quatro subgrupos abaixo. Só os dois totais continuam iguais.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

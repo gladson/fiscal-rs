@@ -223,6 +223,9 @@ pub struct CompraGovData {
     pub p_redutor: String,
     /// Tipo de operação com o ente governamental (tpOperGov).
     pub tp_oper_gov: String,
+    /// Chaves de acesso dos documentos anteriores (refDFeAnt), até 99.
+    #[serde(default)]
+    pub ref_dfe_ant: Vec<String>,
 }
 
 impl CompraGovData {
@@ -236,7 +239,13 @@ impl CompraGovData {
             tp_ente_gov: tp_ente_gov.into(),
             p_redutor: p_redutor.into(),
             tp_oper_gov: tp_oper_gov.into(),
+            ref_dfe_ant: Vec::new(),
         }
+    }
+    /// Define as chaves de acesso dos documentos anteriores.
+    pub fn ref_dfe_ant(mut self, v: Vec<String>) -> Self {
+        self.ref_dfe_ant = v;
+        self
     }
 }
 

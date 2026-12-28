@@ -15,7 +15,8 @@ use crate::tax_is;
 use crate::tax_issqn;
 use crate::tax_pis_cofins_ipi::{self, CofinsData, IiData, IpiData, PisData};
 use crate::types::{
-    CalculationMethod, InvoiceBuildData, InvoiceItemData, InvoiceModel, SefazEnvironment, TaxRegime,
+    BemCapitalUsado, CalculationMethod, InvoiceBuildData, InvoiceItemData, InvoiceModel,
+    SefazEnvironment, TaxRegime,
 };
 use crate::xml_builder::total;
 use crate::xml_utils::{TagContent, tag};
@@ -359,8 +360,14 @@ pub(crate) fn build_det(
         None => "1".to_string(),
     };
     prod_children.push(tag("indTot", &[], TagContent::Text(&ind_tot_str)));
-    if item.ind_bem_movel_usado == Some(true) {
-        prod_children.push(tag("indBemMovelUsado", &[], TagContent::Text("1")));
+    let ind_bem_movel_usado = match (item.bem_capital_usado, item.ind_bem_movel_usado) {
+        (Some(BemCapitalUsado::Venda), _) => Some("2"),
+        (Some(BemCapitalUsado::Revenda), _) => Some("3"),
+        (None, Some(true)) => Some("1"),
+        (None, _) => None,
+    };
+    if let Some(ind) = ind_bem_movel_usado {
+        prod_children.push(tag("indBemMovelUsado", &[], TagContent::Text(ind)));
     }
     // DI (Declaração de Importação) — after indTot, before detExport
     if let Some(ref dis) = item.di {

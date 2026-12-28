@@ -16,15 +16,12 @@ fn build_g_dif(prefix: &str, data: &GDifData) -> String {
 }
 
 fn build_g_dev_trib(data: &GDevTribData) -> String {
-    tag(
-        "gDevTrib",
-        &[],
-        TagContent::Children(vec![tag(
-            "vDevTrib",
-            &[],
-            TagContent::Text(&data.v_dev_trib),
-        )]),
-    )
+    let mut children = Vec::new();
+    if let Some(ref p) = data.p_dev_trib {
+        children.push(tag("pDevTrib", &[], TagContent::Text(p)));
+    }
+    children.push(tag("vDevTrib", &[], TagContent::Text(&data.v_dev_trib)));
+    tag("gDevTrib", &[], TagContent::Children(children))
 }
 
 fn build_g_red(data: &GRedData) -> String {
@@ -70,6 +67,9 @@ fn build_g_ibs_mun(data: &GIbsMunData) -> String {
 
 fn build_g_cbs(data: &GCbsData) -> String {
     let mut children = vec![tag("pCBS", &[], TagContent::Text(&data.p_cbs))];
+    if data.ind_transicao_408 {
+        children.push(tag("indTransicao408", &[], TagContent::Text("1")));
+    }
     if let Some(ref dif) = data.g_dif {
         children.push(build_g_dif("CBS", dif));
     }
@@ -79,8 +79,44 @@ fn build_g_cbs(data: &GCbsData) -> String {
     if let Some(ref red) = data.g_red {
         children.push(build_g_red(red));
     }
+    if let Some(ref g) = data.g_alc_zfm_cbs {
+        children.push(build_g_alc_zfm_cbs(g));
+    }
     children.push(tag("vCBS", &[], TagContent::Text(&data.v_cbs)));
     tag("gCBS", &[], TagContent::Children(children))
+}
+
+fn build_g_alc_zfm_cbs(data: &GAlcZfmCbsData) -> String {
+    let mut children = vec![tag(
+        "tpALCZFMCBS",
+        &[],
+        TagContent::Text(&data.tp_alc_zfm_cbs),
+    )];
+    if let Some(ref n) = data.n_proc_suframa {
+        children.push(tag("nProcSuframa", &[], TagContent::Text(n)));
+    }
+    children.push(tag(
+        "pAliqEfetRegCBS",
+        &[],
+        TagContent::Text(&data.p_aliq_efet_reg_cbs),
+    ));
+    children.push(tag(
+        "vTribRegCBS",
+        &[],
+        TagContent::Text(&data.v_trib_reg_cbs),
+    ));
+    tag("gALCZFMCBS", &[], TagContent::Children(children))
+}
+
+fn build_g_red_bc(data: &GRedBcData) -> String {
+    let mut children = Vec::new();
+    if let Some(ref v) = data.v_red_bc_ibs {
+        children.push(tag("vRedBCIBS", &[], TagContent::Text(v)));
+    }
+    if let Some(ref v) = data.v_red_bc_cbs {
+        children.push(tag("vRedBCCBS", &[], TagContent::Text(v)));
+    }
+    tag("gRedBC", &[], TagContent::Children(children))
 }
 
 fn build_g_ibs_cbs(
@@ -89,6 +125,9 @@ fn build_g_ibs_cbs(
     compra_gov: Option<&GTribCompraGovData>,
 ) -> String {
     let mut children = vec![tag("vBC", &[], TagContent::Text(&data.v_bc))];
+    if let Some(ref g) = data.g_red_bc {
+        children.push(build_g_red_bc(g));
+    }
     children.push(build_g_ibs_uf(&data.g_ibs_uf));
     children.push(build_g_ibs_mun(&data.g_ibs_mun));
     // vIBS = provided or calculated placeholder
@@ -228,14 +267,13 @@ fn build_g_ibs_cbs_mono(data: &GIbsCbsMonoData) -> String {
 }
 
 fn build_g_transf_cred(data: &GTransfCredData) -> String {
-    tag(
-        "gTransfCred",
-        &[],
-        TagContent::Children(vec![
-            tag("vIBS", &[], TagContent::Text(&data.v_ibs)),
-            tag("vCBS", &[], TagContent::Text(&data.v_cbs)),
-        ]),
-    )
+    let mut children = Vec::new();
+    if let Some(ref ca) = data.compet_apur {
+        children.push(tag("competApur", &[], TagContent::Text(ca)));
+    }
+    children.push(tag("vIBS", &[], TagContent::Text(&data.v_ibs)));
+    children.push(tag("vCBS", &[], TagContent::Text(&data.v_cbs)));
+    tag("gTransfCred", &[], TagContent::Children(children))
 }
 
 fn build_g_cred_pres_ibs_zfm(data: &GCredPresIbsZfmData) -> String {
@@ -269,14 +307,14 @@ fn build_g_ajuste_compet(data: &GAjusteCompetData) -> String {
 }
 
 fn build_g_estorno_cred(data: &GEstornoCredData) -> String {
-    tag(
-        "gEstornoCred",
-        &[],
-        TagContent::Children(vec![
-            tag("vIBSEstCred", &[], TagContent::Text(&data.v_ibs_est_cred)),
-            tag("vCBSEstCred", &[], TagContent::Text(&data.v_cbs_est_cred)),
-        ]),
-    )
+    let mut children = vec![
+        tag("vIBSEstCred", &[], TagContent::Text(&data.v_ibs_est_cred)),
+        tag("vCBSEstCred", &[], TagContent::Text(&data.v_cbs_est_cred)),
+    ];
+    if let Some(ref d) = data.d_perda {
+        children.push(tag("dPerda", &[], TagContent::Text(d)));
+    }
+    tag("gEstornoCred", &[], TagContent::Children(children))
 }
 
 fn build_cred_pres_sub(tag_name: &str, data: &GIbsCredPresData) -> String {
@@ -294,6 +332,9 @@ fn build_g_cred_pres_oper(data: &GCredPresOperData) -> String {
         tag("vBCCredPres", &[], TagContent::Text(&data.v_bc_cred_pres)),
         tag("cCredPres", &[], TagContent::Text(&data.c_cred_pres)),
     ];
+    if let Some(ref x) = data.x_dec_pag {
+        children.push(tag("xDecPag", &[], TagContent::Text(x)));
+    }
     if let Some(ref ibs) = data.g_ibs_cred_pres {
         children.push(build_cred_pres_sub("gIBSCredPres", ibs));
     }

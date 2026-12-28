@@ -6,6 +6,19 @@ use super::{
 };
 use crate::newtypes::{Cents, Rate, Rate4};
 
+/// Operação com máquina, veículo ou equipamento usado (`indBemMovelUsado`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[non_exhaustive]
+pub enum BemCapitalUsado {
+    /// `2`: venda, art. 406 da LC 214/2025.
+    Venda,
+    /// `3`: revenda, art. 407 da LC 214/2025.
+    Revenda,
+}
+
 /// Complete data for a single invoice line item (`<det>`), including product
 /// identification, pricing, and all applicable taxes.
 ///
@@ -218,6 +231,9 @@ pub struct InvoiceItemData {
     pub ind_tot: Option<u8>,
     /// Indicator for used movable goods (`indBemMovelUsado`). Optional.
     pub ind_bem_movel_usado: Option<bool>,
+    /// Bem de capital usado: `indBemMovelUsado` 2 ou 3, no lugar do 1 de
+    /// `ind_bem_movel_usado`. Exigido por `gRedBC`. Opcional.
+    pub bem_capital_usado: Option<BemCapitalUsado>,
     /// Approximate total tax for this item (`vTotTrib`). Optional.
     pub v_tot_trib: Option<Cents>,
     /// IS (Imposto Seletivo) data for this item. Optional.
@@ -347,6 +363,7 @@ impl InvoiceItemData {
             imposto_devol: None,
             ind_tot: None,
             ind_bem_movel_usado: None,
+            bem_capital_usado: None,
             v_tot_trib: None,
             is_data: None,
             ibs_cbs: None,
@@ -753,6 +770,11 @@ impl InvoiceItemData {
     /// Set the used movable goods indicator (`indBemMovelUsado`).
     pub fn ind_bem_movel_usado(mut self, v: bool) -> Self {
         self.ind_bem_movel_usado = Some(v);
+        self
+    }
+    /// Define a venda ou revenda de bem de capital usado (`indBemMovelUsado` 2 ou 3).
+    pub fn bem_capital_usado(mut self, v: BemCapitalUsado) -> Self {
+        self.bem_capital_usado = Some(v);
         self
     }
     /// Set the approximate total tax (`vTotTrib`).

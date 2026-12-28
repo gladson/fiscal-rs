@@ -390,15 +390,14 @@ pub fn build_agropecuario(data: &AgropecuarioData) -> String {
 ///
 /// Placed inside `<ide>` after `<NFref>` elements.
 pub fn build_compra_gov(data: &CompraGovData) -> String {
-    tag(
-        "gCompraGov",
-        &[],
-        TagContent::Children(vec![
-            tag("tpEnteGov", &[], TagContent::Text(&data.tp_ente_gov)),
-            tag("pRedutor", &[], TagContent::Text(&data.p_redutor)),
-            tag("tpOperGov", &[], TagContent::Text(&data.tp_oper_gov)),
-        ]),
-    )
+    let mut children = vec![
+        tag("tpEnteGov", &[], TagContent::Text(&data.tp_ente_gov)),
+        tag("pRedutor", &[], TagContent::Text(&data.p_redutor)),
+        tag("tpOperGov", &[], TagContent::Text(&data.tp_oper_gov)),
+    ];
+    let keys = data.ref_dfe_ant.iter();
+    children.extend(keys.map(|key| tag("refDFeAnt", &[], TagContent::Text(key))));
+    tag("gCompraGov", &[], TagContent::Children(children))
 }
 
 /// Build `<gPagAntecipado>` element (Grupo B34, PL_010+).

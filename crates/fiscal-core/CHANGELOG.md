@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CalculationMethod::RtcByDate`: opção em que `vItem` e `vNFTot` só somam IBS, CBS e IS a
   partir de 01/03/2027, e os dois sempre batem entre si. O padrão não mudou.
 - `try_build_total`, que recusa valores fora do leiaute.
+- Campos novos da NT 2025.002 no item: `gRedBC`, `indTransicao408`, `gALCZFMCBS`, `pDevTrib`,
+  `dPerda`, `xDecPag` e `competApur` de `gTransfCred`. No cabeçalho, `refDFeAnt` de
+  `gCompraGov`.
+- `bem_capital_usado`, para `indBemMovelUsado` 2 e 3.
+
+### Changed
+
+- `gTransfCred` sem `competApur` agora é um erro, porque o leiaute atual recusa a nota.
+- `vBCIBSCBS` vazio não sai mais no XML.
 
 ### Fixed
 
