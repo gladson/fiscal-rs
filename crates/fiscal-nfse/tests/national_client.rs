@@ -2,7 +2,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -15,7 +15,15 @@ use rustls::{RootCertStore, ServerConfig, ServerConnection, StreamOwned};
 #[path = "fixtures/pki.rs"]
 mod fixture;
 
-fn fake_server() -> (String, thread::JoinHandle<()>) {
+fn fake_server() -> (String, thread::JoinHandle<()>, Arc<Mutex<Vec<u8>>>) {
+    fake_server_with_response(
+        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{\"accepted\":true}".to_vec(),
+    )
+}
+
+fn fake_server_with_response(
+    response: Vec<u8>,
+) -> (String, thread::JoinHandle<()>, Arc<Mutex<Vec<u8>>>) {
     #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut roots = RootCertStore::empty();
@@ -35,6 +43,8 @@ fn fake_server() -> (String, thread::JoinHandle<()>) {
         )
         .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let captured_server = captured.clone();
     let url = format!(
         "https://localhost:{}",
         listener.local_addr().unwrap().port()
@@ -51,16 +61,16 @@ fn fake_server() -> (String, thread::JoinHandle<()>) {
             }
             request.extend_from_slice(&buf[..n]);
         }
-        let response = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{\"accepted\":true}";
-        tls.write_all(response).unwrap();
-        tls.flush().unwrap();
+        *captured_server.lock().unwrap() = request;
+        let _ = tls.write_all(&response);
+        let _ = tls.flush();
     });
-    (url, handle)
+    (url, handle, captured)
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn cliente_executa_post_com_mtls_e_nao_reenvia() {
-    let (url, server) = fake_server();
+    let (url, server, _) = fake_server();
     let mut config = Configuracao::nova(Ambiente::Homologacao, Servico::Sefin);
     config.url_base = url;
     config.ca_adicional_pem = Some(fixture::CA_PEM.into());
@@ -76,6 +86,68 @@ async fn cliente_executa_post_com_mtls_e_nao_reenvia() {
         .unwrap();
     assert_eq!(resposta.status, 200);
     server.join().unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn preserva_prefixo_e_request_target_sem_barra_final() {
+    for suffix in ["/base-prefix", "/base-prefix/"] {
+        let (url, server, request) = fake_server();
+        let mut config = Configuracao::nova(Ambiente::Homologacao, Servico::Sefin);
+        config.url_base = format!("{url}{suffix}");
+        config.ca_adicional_pem = Some(fixture::CA_PEM.into());
+        let cliente = Cliente::novo(
+            Some((fixture::CLIENT_KEY_PEM, fixture::CLIENT_CERT_PEM)),
+            config,
+        )
+        .unwrap();
+        cliente
+            .emitir_dps(serde_json::json!({"synthetic": true}))
+            .await
+            .unwrap();
+        server.join().unwrap();
+        let request = String::from_utf8(request.lock().unwrap().clone()).unwrap();
+        assert!(request.starts_with("POST /base-prefix/nfse HTTP/1.1\r\n"));
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn aborta_resposta_acima_do_limite_sem_materializar_o_corpo() {
+    let body = vec![b'x'; 8 * 1024 * 1024];
+    for framing in [
+        format!(
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{}",
+            String::from_utf8(body.clone()).unwrap()
+        ),
+        format!(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n{}\r\n0\r\n\r\n",
+            body.len(),
+            String::from_utf8(body.clone()).unwrap()
+        ),
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: 8388608\r\nConnection: close\r\n\r\n{}",
+            String::from_utf8(body.clone()).unwrap()
+        ),
+    ] {
+        let (url, server, _) = fake_server_with_response(framing.into_bytes());
+        let mut config = Configuracao::nova(Ambiente::Homologacao, Servico::Sefin);
+        config.url_base = url;
+        config.ca_adicional_pem = Some(fixture::CA_PEM.into());
+        config.limite_resposta = 1;
+        let cliente = Cliente::novo(
+            Some((fixture::CLIENT_KEY_PEM, fixture::CLIENT_CERT_PEM)),
+            config,
+        )
+        .unwrap();
+        let erro = cliente
+            .emitir_dps(serde_json::json!({"synthetic": true}))
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            erro,
+            fiscal_nfse::national_client::Erro::LimiteResposta(1)
+        ));
+        drop(server);
+    }
 }
 
 #[test]

@@ -127,14 +127,18 @@ impl fmt::Debug for Cliente {
 
 impl Cliente {
     pub fn novo(certificado_pem: Option<(&str, &str)>, config: Configuracao) -> Result<Self, Erro> {
-        let base = Url::parse(config.url_base.trim_end_matches('/'))
+        let mut url_base = config.url_base.trim().to_string();
+        if !url_base.ends_with('/') {
+            url_base.push('/');
+        }
+        let base = Url::parse(&url_base)
             .ok()
-            .filter(|u| u.scheme() == "https" || u.scheme() == "http")
+            .filter(|u| u.scheme() == "https")
             .filter(|u| u.query().is_none() && u.fragment().is_none())
             .ok_or_else(|| {
-                Erro::Entrada("url_base deve ser uma URL sem query ou fragmento".into())
+                Erro::Entrada("url_base deve ser HTTPS, sem query ou fragmento".into())
             })?;
-        if certificado_pem.is_none() && base.scheme() == "https" {
+        if certificado_pem.is_none() {
             return Err(Erro::Certificado("certificado cliente ausente".into()));
         }
         #[allow(deprecated)]
@@ -146,9 +150,7 @@ impl Cliente {
             .retry(retry::never())
             .connect_timeout(config.tempo_conexao)
             .timeout(config.tempo_total);
-        if base.scheme() == "https" {
-            builder = builder.https_only(true);
-        }
+        builder = builder.https_only(true);
         if let Some((key, cert)) = certificado_pem {
             let identity = Identity::from_pem(format!("{key}\n{cert}").as_bytes())
                 .map_err(|e| Erro::Certificado(e.to_string()))?;
@@ -268,12 +270,17 @@ impl Cliente {
             .iter()
             .filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string())))
             .collect();
-        let bytes = response
-            .bytes()
+        let mut response = response;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
             .await
-            .map_err(|e| Erro::Transporte(e.to_string()))?;
-        if bytes.len() > self.config.limite_resposta {
-            return Err(Erro::LimiteResposta(self.config.limite_resposta));
+            .map_err(|e| Erro::Transporte(e.to_string()))?
+        {
+            if chunk.len() > self.config.limite_resposta.saturating_sub(bytes.len()) {
+                return Err(Erro::LimiteResposta(self.config.limite_resposta));
+            }
+            bytes.extend_from_slice(&chunk);
         }
         let body = if bytes.is_empty() {
             CorpoResposta::Vazio
@@ -286,7 +293,7 @@ impl Cliente {
                     .map_err(|e| Erro::RespostaMalformada(e.to_string()))?,
             )
         } else {
-            CorpoResposta::Bytes(bytes.to_vec())
+            CorpoResposta::Bytes(bytes)
         };
         let resposta = Resposta {
             status: status.as_u16(),
@@ -344,6 +351,21 @@ mod tests {
         assert!(segmento("a/b").is_err());
         assert!(segmento("a?b").is_err());
         assert_eq!(segmento("abc").unwrap(), "abc");
+    }
+
+    #[test]
+    fn exige_https_e_preserva_prefixo_da_base() {
+        let mut config = Configuracao::nova(Ambiente::Producao, Servico::Sefin);
+        config.url_base = "http://127.0.0.1:8080/base-prefix".into();
+        assert!(matches!(
+            Cliente::novo(Some(("key", "cert")), config),
+            Err(Erro::Entrada(_))
+        ));
+
+        let mut config = Configuracao::nova(Ambiente::Producao, Servico::Sefin);
+        config.url_base = "https://example.test/base-prefix".into();
+        let base = Url::parse(&format!("{}/", config.url_base)).unwrap();
+        assert_eq!(base.join("nfse").unwrap().path(), "/base-prefix/nfse");
     }
 
     #[test]

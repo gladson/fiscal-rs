@@ -118,6 +118,19 @@ assinado e o envelope de codificação exigidos pelo contrato vigente. O código
 implementa método, rota, timeout, mTLS, limites, status e erros, mas não
 valida o schema fiscal nem fabrica os campos do envelope.
 
+### Matriz de transporte coberta
+
+| Aspecto | Comportamento verificável |
+|---|---|
+| URL e rota | Prefixo da URL-base é preservado com ou sem barra final; request-target é exatamente a rota relativa oficial. |
+| Segurança | Somente `https://` é aceito; downgrade para HTTP é rejeitado, com Rustls/mTLS, CA adicional e hostname validados. |
+| Requisição | JSON UTF-8 quando há corpo, headers `Accept`/`Content-Type`, POST sem retry automático e redirect desativado. |
+| Resposta | Status e headers são preservados; corpo vazio vira `Vazio`, JSON válido vira `Json`, demais bytes viram `Bytes`; JSON de erro fiscal é estruturado. |
+| Limites e falhas | Leitura incremental aborta ao exceder `limite_resposta`, inclusive sem `Content-Length`, com chunked ou declaração de tamanho incompatível; timeout, CA/hostname/certificado inválidos e resposta malformada viram erro sem parse além do teto. |
+
+Os testes usam somente servidor TLS local e PKI sintética fixa em `tests/`; não
+representam certificados ou tráfego fiscal reais.
+
 | Operação | Fonte/versão | Ambiente verificável | Implementação | Lacuna |
 |---|---|---|---|---|
 | Sefin `POST /nfse` | Manual Contribuintes v1.0 (17/03/2025); NT009 Releases 1–3 (08/12/2026) | Produção v2; homologação v2 não publicada na tabela oficial | Método/rota/JSON configurável | Campos do envelope e schema 1.02 dependem do Swagger/XSD vigente |
