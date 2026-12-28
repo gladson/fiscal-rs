@@ -154,7 +154,7 @@ têm crates próprios, instalados à parte:
 
 Para Node.js, use o pacote npm
 [`@immensa3g/fiscalbr`](https://www.npmjs.com/package/@immensa3g/fiscalbr).
-Na versão publicada 0.8.4, há binários para Linux x64 GNU, Linux ARM64 GNU e
+Na versão 0.8.4, há binários para Linux x64 GNU, Linux ARM64 GNU e
 Windows x64 MSVC. O binding não promete macOS ou Alpine/musl.
 
 ## Links

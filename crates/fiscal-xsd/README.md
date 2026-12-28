@@ -1,6 +1,6 @@
 # fiscalbr-xsd
 
-Versão publicada: `0.1.2`.
+Versão publicada em 28/12/2026: `0.1.2`.
 
 Validação do XML de documentos fiscais brasileiros contra os schemas XSD oficiais.
 Cada documento é habilitado por uma feature (`nfe`, `cte`, `bpe`, `mdfe`, `nfse`,

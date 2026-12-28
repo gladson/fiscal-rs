@@ -163,8 +163,21 @@ binding Node e monta quatro tarballs completos (a fachada e os três pacotes
 opcionais); isso cobre os artefatos npm, enquanto o suporte Rust permanece
 mais amplo e não é reduzido por essa matriz inicial.
 
-A versão npm publicada verificada é 0.8.4. O pacote raiz é
-`@immensa3g/fiscalbr`; não existe pacote npm sem escopo chamado `fiscalbr`.
+O pacote raiz é `@immensa3g/fiscalbr`; não existe pacote npm sem escopo chamado
+`fiscalbr`. As funções da NFS-e Via e as de cálculo e conferência do IBS e da CBS
+(`calcularIbsCbs`, `conferirNfe` e `conferirNfse`) são experimentais no npm.
+
+## Versão publicada e `master`
+
+Em 28/12/2026, a versão publicada do `fiscalbr` no crates.io e do
+`@immensa3g/fiscalbr` no npm é a 0.8.4. Estas mudanças entraram na `master` depois
+dela e só chegam aos pacotes na próxima publicação:
+
+- FCP-ST dos itens com CSOSN somado no `vFCPST` e no `vNF`
+  ([#41](https://github.com/gladson/fiscal-rs/pull/41));
+- emitente MEI, `CRT` 4 ([#42](https://github.com/gladson/fiscal-rs/pull/42));
+- infraestrutura HTTP/mTLS nacional do `fiscalbr-nfse`, parcial e opcional, na feature
+  `national-client` ([#33](https://github.com/gladson/fiscal-rs/pull/33)).
 
 ## Migração para fiscalbr
 
@@ -194,7 +207,7 @@ O ecossistema Rust para documentos fiscais brasileiros é fragmentado e incomple
 | Protocolo (nfeProc) | - | - | - | **Yes** |
 | Eventos (cancel/CCe/manifest) | - | - | - | **Yes** |
 | TXT → XML (SPED) | - | - | - | **Yes** |
-| Testes | Few | Some | Some | **1834** |
+| Testes | Few | Some | Some | **2.200+** |
 | crates.io | Yes | No | Yes | [**Yes**](https://crates.io/crates/fiscalbr) |
 
 ## Benchmarks
@@ -250,8 +263,11 @@ os campos da API REST ainda precisam ser confirmados no Swagger. Não use em pro
 
 O `fiscalbr-ibscbs` também é experimental: a API pode mudar entre versões 0.x.
 O suporte a IBS/CBS documentado não equivale a apuração fiscal nem a garantia de
-vigência futura das alíquotas. A NFS-e Nacional usa o crate próprio e a
-infraestrutura HTTP/mTLS parcial permanece opcional no PR correspondente.
+vigência futura das alíquotas.
+
+A NFS-e Nacional usa o `fiscalbr-nfse`. A feature `national-client` traz só a
+infraestrutura HTTP/mTLS, não um cliente completo da Sefin ou do ADN; veja o
+[README do crate](crates/fiscal-nfse/README.md).
 
 ## Convenções de valores
 
@@ -263,7 +279,7 @@ infraestrutura HTTP/mTLS parcial permanece opcional no PR correspondente.
 
 ## Metodologia de porting
 
-1. **Portar todos os testes 1:1** do PHP/TypeScript (1834 testes)
+1. **Portar todos os testes 1:1** do PHP/TypeScript
 2. **Implementar código Rust** até todos passarem
 3. **Validar** contra ambiente de homologação SEFAZ real
 4. **Contribuir de volta**: 370 testes enviados ao [sped-nfe original](https://github.com/nfephp-org/sped-nfe/pull/1313) (cobertura 40% → 86,5%)
@@ -273,7 +289,7 @@ infraestrutura HTTP/mTLS parcial permanece opcional no PR correspondente.
 ```bash
 git clone --recurse-submodules https://github.com/gladson/fiscal-rs
 ./scripts/install-hooks.sh   # instala pre-push hook
-cargo test                   # 1834 testes
+cargo test
 ```
 
 Usamos [conventional commits](https://www.conventionalcommits.org/) e [release-plz](https://release-plz.ieni.dev/) para releases automáticos. Veja o [guia completo de contribuição](https://fiscal-rs-docs.vercel.app/docs/contributing).

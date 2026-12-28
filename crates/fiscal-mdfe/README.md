@@ -1,6 +1,6 @@
 # fiscalbr-mdfe
 
-Versão publicada: `0.1.4`.
+Versão publicada em 28/12/2026: `0.1.4`.
 
 Tipos e geração de XML para o **MDF-e** (Manifesto Eletrônico de Documentos Fiscais,
 modelo 58), leiaute 3.00. Para NF-e e NFC-e, o ponto de entrada é o crate

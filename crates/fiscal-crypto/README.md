@@ -1,6 +1,6 @@
 # fiscalbr-crypto
 
-Versão publicada: `0.5.3`.
+Versão publicada em 28/12/2026: `0.5.3`.
 
 Leitura de certificados digitais A1 (`.pfx`/`.p12`) e assinatura digital do XML de
 documentos fiscais brasileiros, em Rust puro.
