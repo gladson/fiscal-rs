@@ -25,6 +25,9 @@ export function emitir(base: Base, item: Omit<InvoiceItemData, 'ibsCbs'>): strin
 
 export const semIbsCbs = (xml: string): boolean => conferirNfse(xml) === null
 
+export const regimeDoMei: InvoiceBuildData['issuer']['taxRegime'] = 'mei'
+// @ts-expect-error o regime do MEI se chama 'mei'
+export const regimeErrado: InvoiceBuildData['issuer']['taxRegime'] = 'MEI'
 // @ts-expect-error o leiaute é 'pL009' ou 'pL010'
 export const leiaute: InvoiceBuildData['schemaVersion'] = '4.00'
 // @ts-expect-error o campo se chama tpNfDebito

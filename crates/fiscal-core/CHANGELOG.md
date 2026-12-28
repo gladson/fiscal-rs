@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `faturamento_direto_sem_st`: opção que, no faturamento direto de veículo novo (`tpOp` 2),
   deixa `vST`, `vFCPST`, `vICMSMonoReten` e `vIPIDevol` fora do `vNF`, como na exceção 1 da
   regra W16-10. O padrão é `false` e a saída não muda para quem não a usa.
+- `TaxRegime::Mei`, o `CRT` 4 da NT 2024.001. Usa CSOSN, como o Simples Nacional. O MEI não
+  informa o grupo `IBSCBS` (NT 2026.005): com `ibs_cbs` no item ou `ibs_cbs_tot` na nota, a
+  geração devolve um erro, exceto em devolução e em retorno por recusa, que espelham a nota de
+  origem.
 - `try_build_total`, que recusa valores fora do leiaute.
 - Campos novos da NT 2025.002 no item: `gRedBC`, `indTransicao408`, `gALCZFMCBS`, `pDevTrib`,
   `dPerda`, `xDecPag` e `competApur` de `gTransfCred`. No cabeçalho, `refDFeAnt` de

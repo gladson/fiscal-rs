@@ -60,13 +60,37 @@ use crate::constants::{NFE_NAMESPACE, NFE_VERSION};
 use crate::newtypes::{Cents, IbgeCode};
 use crate::state_codes::STATE_IBGE_CODES;
 use crate::tax_icms::{create_icms_totals, merge_icms_totals};
-use crate::types::{AccessKeyParams, InvoiceBuildData, InvoiceXmlResult};
+use crate::types::{AccessKeyParams, InvoiceBuildData, InvoiceXmlResult, TaxRegime};
 use crate::xml_utils::{TagContent, tag};
+
+/// O MEI não informa o grupo `IBSCBS` (NT 2026.005, 2.3). Ficam de fora as notas que espelham
+/// o grupo da nota de origem (2.4): devolução, crédito 03 e 06 e débito 09.
+fn recusar_ibs_cbs_do_mei(data: &InvoiceBuildData) -> Result<(), FiscalError> {
+    let espelho = data.purpose_code == Some(4)
+        || matches!(data.tp_nf_credito.as_deref(), Some("03" | "06"))
+        || data.tp_nf_debito.as_deref() == Some("09");
+    if data.issuer.tax_regime != TaxRegime::Mei || !data.schema_version.is_pl010() || espelho {
+        return Ok(());
+    }
+    if let Some(item) = data.items.iter().find(|i| i.ibs_cbs.is_some()) {
+        return Err(FiscalError::InvalidTaxData(format!(
+            "Item {}: o MEI (CRT 4) não informa o grupo IBSCBS",
+            item.item_number
+        )));
+    }
+    if data.ibs_cbs_tot.is_some() {
+        return Err(FiscalError::InvalidTaxData(
+            "o MEI (CRT 4) não informa o grupo IBSCBSTot".into(),
+        ));
+    }
+    Ok(())
+}
 
 /// Internal XML generation from a fully populated [`InvoiceBuildData`].
 ///
 /// Called by [`InvoiceBuilder::build`]; not part of the public API.
 fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError> {
+    recusar_ibs_cbs_do_mei(data)?;
     let state_ibge = STATE_IBGE_CODES
         .get(data.issuer.state_code.as_str())
         .copied()

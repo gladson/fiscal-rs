@@ -188,6 +188,15 @@ const { xml } = buildInvoice(notaDaReforma)
 - `conferirNfse(xml)` lê a NFS-e nacional 1.02 devolvida e confere o IBS e a CBS. **Não valida
   a assinatura** nem o esquema e não consulta o Sistema Nacional.
 
+### MEI
+
+Com `issuer.taxRegime` igual a `'mei'`, a nota sai com `CRT` 4. Informe em `icmsCst` um CSOSN
+que o MEI pode usar: 102, 300, 400 ou 900 na NF-e, e 102 ou 300 na NFC-e.
+
+O MEI não informa IBS e CBS. `buildInvoice` lança um erro se a nota tiver `ibsCbs` ou
+`ibsCbsTot`, exceto em devolução e em retorno por recusa, que espelham a nota de origem. Deixe
+também `tpRegimeIbsCbs` e `cAtivSn` de fora. `conferirNfe` confere isso, o CSOSN e o CFOP.
+
 ### Campos da NF-e e da NFC-e
 
 Todos são opcionais. A coluna "Onde" diz em que objeto da nota o campo vai.

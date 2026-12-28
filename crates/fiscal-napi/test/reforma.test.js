@@ -177,6 +177,30 @@ test('faturamentoDiretoSemSt tira a ST do vNF só quando pedido', () => {
   assert.equal(vNF(true, '1'), '2120.00')
 })
 
+test('mei sai com CRT 4 e CSOSN e recusa o grupo IBSCBS', () => {
+  const mei = (mudar = () => {}) =>
+    nota((n) => {
+      n.issuer.taxRegime = 'mei'
+      delete n.ibsCbsTot
+      n.items.forEach((i) => {
+        i.icmsCst = '102'
+        i.cfop = '5102'
+        delete i.ibsCbs
+      })
+      mudar(n)
+    })
+  const { xml } = fiscal.buildInvoice(mei())
+  assert.match(xml, /<CRT>4<\/CRT>.*<CSOSN>102<\/CSOSN>/)
+  assert.doesNotMatch(xml, /IBSCBS/)
+  assert.deepEqual(fiscal.conferirNfe(mei(), true), [])
+
+  const [erro] = fiscal.conferirNfe(mei((n) => (n.items[0].cfop = '5101')))
+  assert.deepEqual([erro.regra, erro.rejeicao], ['N12a-90', 337])
+  const comGrupo = mei((n) => (n.items[0].ibsCbs = nota().items[0].ibsCbs))
+  assert.throws(() => fiscal.buildInvoice(comGrupo), /MEI \(CRT 4\) não informa o grupo IBSCBS/)
+  assert.throws(() => fiscal.buildInvoice(mei((n) => (n.issuer.taxRegime = 'MEI'))), /MEI/)
+})
+
 test('addInfPaa inclui o grupo uma vez só', () => {
   const dados = { cnpjPaa: '12345678000195', signatureValue: 'YXNz', modulus: 'bW9k', exponent: 'AQAB' }
   const xml = fiscal.addInfPaa(fiscal.buildInvoice(nota()).xml, dados)
