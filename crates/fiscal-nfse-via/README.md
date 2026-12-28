@@ -1,5 +1,7 @@
 # fiscalbr-nfse-via
 
+Versão publicada em 28/12/2026: `0.1.1`.
+
 NFS-e Via: a nota fiscal de serviço das concessionárias de rodovia (pedágio, serviço
 220101), leiaute nacional **1.01**.
 

@@ -1,5 +1,7 @@
 # fiscalbr-sefaz
 
+Versão publicada em 28/12/2026: `0.7.4`.
+
 Comunicação com a SEFAZ para NF-e e NFC-e: endereços dos serviços por estado,
 montagem das requisições, leitura das respostas e cliente assíncrono autenticado
 com o certificado digital.

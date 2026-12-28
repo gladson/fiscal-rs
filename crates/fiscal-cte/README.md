@@ -1,5 +1,7 @@
 # fiscalbr-cte
 
+Versão publicada em 28/12/2026: `0.1.5`.
+
 Tipos e geração de XML para os documentos fiscais de transporte. Para NF-e e NFC-e,
 o ponto de entrada é o crate [`fiscalbr`](https://crates.io/crates/fiscalbr).
 
