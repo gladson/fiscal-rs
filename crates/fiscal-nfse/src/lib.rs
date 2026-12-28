@@ -26,6 +26,8 @@
 
 /// String-based XML builder for the DPS document and events.
 pub mod builder;
+/// Public data structures and explicit XML builder for NFS-e Nacional 1.02 (NT009).
+pub mod nfse_102;
 /// Public data structures for the DPS XML blocks.
 pub mod types;
 
