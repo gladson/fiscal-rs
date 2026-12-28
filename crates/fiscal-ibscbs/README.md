@@ -1,10 +1,13 @@
 # fiscalbr-ibscbs
 
+Versão publicada em 28/12/2026: `0.1.0`.
+
 Cálculo do IBS e da CBS para documentos fiscais eletrônicos. O crate só faz contas: não
 acessa a rede, não gera XML e não usa ponto flutuante.
 
-> **Experimental.** A API pode mudar entre versões 0.x. No projeto, só o `fiscalbr-nfse-via`
-> usa o crate, para as alíquotas por data.
+> **Experimental.** A API pode mudar entre versões 0.x. No projeto, o
+> `fiscalbr-nfse-via` e o pacote npm usam o crate. O cálculo não constitui apuração
+> fiscal nem garantia sobre alíquotas futuras.
 
 ## O que existe hoje
 

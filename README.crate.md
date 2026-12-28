@@ -148,10 +148,14 @@ têm crates próprios, instalados à parte:
 | [`fiscalbr-mdfe`](https://crates.io/crates/fiscalbr-mdfe) | MDF-e |
 | [`fiscalbr-nfse`](https://crates.io/crates/fiscalbr-nfse) | NFS-e Nacional |
 | [`fiscalbr-nfse-mun`](https://crates.io/crates/fiscalbr-nfse-mun) | NFS-e de sistemas municipais |
+| [`fiscalbr-nfse-via`](https://crates.io/crates/fiscalbr-nfse-via) | NFS-e Via experimental |
+| [`fiscalbr-ibscbs`](https://crates.io/crates/fiscalbr-ibscbs) | IBS/CBS experimental |
 | [`fiscalbr-xsd`](https://crates.io/crates/fiscalbr-xsd) | Validação contra os schemas XSD oficiais |
 
 Para Node.js, use o pacote npm
 [`@immensa3g/fiscalbr`](https://www.npmjs.com/package/@immensa3g/fiscalbr).
+Na versão 0.8.4, há binários para Linux x64 GNU, Linux ARM64 GNU e
+Windows x64 MSVC. O binding não promete macOS ou Alpine/musl.
 
 ## Links
 

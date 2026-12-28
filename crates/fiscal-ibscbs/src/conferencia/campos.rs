@@ -33,6 +33,19 @@ const NCM_COM_IMEI: &str = "85171300";
 /// Códigos com `indNFe` na tabela de cIndOp (Anexo VII da NFS-e nacional).
 const LOCAIS_DA_NFE: [&str; 2] = ["010104", "010105"];
 
+/// CSOSN que o MEI pode usar na NF-e e na NFC-e (N12a-80 e N12a-81).
+const CSOSN_DO_MEI: [&str; 4] = ["102", "300", "400", "900"];
+const CSOSN_DO_MEI_NA_NFCE: [&str; 2] = ["102", "300"];
+/// CFOP que o MEI pode usar com o CSOSN 102 e com o 900 (N12a-90).
+const CFOP_DO_MEI_COM_102: [&str; 2] = ["5102", "6102"];
+const CFOP_DO_MEI_COM_900: [&str; 32] = [
+    "1202", "1904", "2202", "2904", "5202", "5904", "6202", "6904", "1501", "1503", "1504", "1505",
+    "1506", "1553", "2501", "2503", "2504", "2505", "2506", "2553", "5501", "5502", "5504", "5505",
+    "5551", "5933", "6501", "6502", "6504", "6505", "6551", "6933",
+];
+/// CFOP de devolução e de retorno que o MEI pode usar (I08-141).
+const DEVOLUCAO_DO_MEI: [&str; 6] = ["1202", "1553", "2202", "2553", "5202", "6202"];
+
 /// Tipo de nota de crédito ou de débito e os cClassTrib que ela aceita.
 type Compativeis = (&'static str, &'static [&'static str]);
 const CLASSES_DE_DEBITO: [Compativeis; 6] = [
@@ -59,6 +72,9 @@ const TIPO_DA_CLASSE: [(&str, &str, &str); 7] = [
 /// crédito ou de débito, regime, Suframa, identificação adicional, contranota, `nDPI`,
 /// valor líquido, ICMS previsto, documentos referenciados, pagamento antecipado, vínculo
 /// com o pagamento e Simples Nacional.
+///
+/// Do MEI (CRT 4), confere também o CSOSN e o CFOP, pelas regras N12a-80 a N12a-91 da
+/// NT 2024.001 v1.20 e I08-141 da NT 2025.002.
 ///
 /// Uma lista vazia quer dizer que nenhuma divergência foi encontrada. O que falta nas
 /// orientações das NTs, mas não tem rejeição publicada, sai com `rejeicao` igual a
@@ -90,6 +106,7 @@ pub fn conferir_campos_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergencia>> 
         c.conferir_referencias(item);
         c.conferir_perda(item);
         c.conferir_pagamento_antecipado(item);
+        c.conferir_mei(item);
         c.conferir_simples(item);
     }
     Ok(c.divergencias)
@@ -272,16 +289,15 @@ impl Conferencia<'_> {
                 );
             }
         }
-        let normal = emitente.tax_regime == TaxRegime::Normal;
         let incompativel = match emitente.tp_regime_ibs_cbs.as_deref() {
-            Some("1") => normal,
-            Some(_) => !normal,
+            Some("1") => !self.simples_sem_mei(),
+            Some(_) => emitente.tax_regime != TaxRegime::Normal,
             None => false,
         };
         if incompativel {
             self.sem_codigo(
                 REGIME_DO_SIMPLES,
-                "tpRegimeIBSCBS 1 é do Simples Nacional, e 2, 3 e 4 são do regime normal",
+                "tpRegimeIBSCBS 1 é do CRT 1 ou 2, 2, 3 e 4 são do CRT 3, e o MEI não o informa",
             );
         }
     }
@@ -677,6 +693,70 @@ impl Conferencia<'_> {
         );
     }
 
+    /// CRT 1 ou 2, os do Simples Nacional que têm campos próprios na reforma.
+    fn simples_sem_mei(&self) -> bool {
+        matches!(
+            self.nota.issuer.tax_regime,
+            TaxRegime::SimplesNacional | TaxRegime::SimplesExcess
+        )
+    }
+
+    /// Devolução e retorno por recusa, em que os grupos vêm da nota de origem.
+    fn espelha_outra_nota(&self) -> bool {
+        self.finalidade == 4 || self.credito(&["03", "06"]) || self.debito(&["09"])
+    }
+
+    /// CSOSN, CFOP e grupo `IBSCBS` do MEI. As regras de CSOSN e CFOP não valem para o
+    /// exterior (`idDest` 3).
+    fn conferir_mei(&mut self, item: &InvoiceItemData) {
+        if self.nota.issuer.tax_regime != TaxRegime::Mei {
+            return;
+        }
+        if item.ibs_cbs.is_some() && !self.espelha_outra_nota() {
+            self.sem_codigo(GRUPOS_DO_SIMPLES, "o MEI não informa o grupo IBSCBS");
+        }
+        if self.nota.destination_indicator.as_deref() == Some("3") {
+            return;
+        }
+        let nfce = self.nfce();
+        let cfop = item.cfop.as_str();
+        self.apontar_se(
+            !nfce && self.espelha_outra_nota() && !DEVOLUCAO_DO_MEI.contains(&cfop),
+            ("I08-141", 1179),
+            "o CFOP não vale para devolução ou retorno emitido por MEI",
+        );
+        if tem_icms(item) && item.v_icms_previsto.is_none() {
+            // Sem CSOSN informado, o XML sai com o 102.
+            let csosn = match item.icms_cst.as_str() {
+                "" => "102",
+                informado => informado,
+            };
+            let (aceitos, regra): (&[&str], _) = if nfce {
+                (&CSOSN_DO_MEI_NA_NFCE, "N12a-81")
+            } else {
+                (&CSOSN_DO_MEI, "N12a-80")
+            };
+            if !aceitos.contains(&csosn) {
+                let motivo = format!("o MEI só pode usar CSOSN {}", aceitos.join(", "));
+                self.apontar((regra, 782), motivo);
+            }
+            let fora = match csosn {
+                "102" => !CFOP_DO_MEI_COM_102.contains(&cfop),
+                "900" => !CFOP_DO_MEI_COM_900.contains(&cfop),
+                _ => false,
+            };
+            if fora && !nfce {
+                let motivo = format!("o MEI não pode usar o CFOP {cfop} com o CSOSN {csosn}");
+                self.apontar(("N12a-90", 337), motivo);
+            }
+        }
+        self.apontar_se(
+            nfce && cfop != "5102",
+            ("N12a-91", 337),
+            "na NFC-e, o MEI só pode usar o CFOP 5102",
+        );
+    }
+
     /// Tabela de preenchimento do Simples Nacional (NT 2026.005, 2.2 e 2.3), a partir de
     /// 2027. Nas notas que espelham outra, o grupo vem da nota de origem.
     fn conferir_simples(&mut self, item: &InvoiceItemData) {
@@ -685,19 +765,22 @@ impl Conferencia<'_> {
         }
         let emitente = &self.nota.issuer;
         let regime = emitente.tp_regime_ibs_cbs.as_deref();
-        let normal = emitente.tax_regime == TaxRegime::Normal;
-        let pede_atividade = !normal || matches!(regime, Some("2" | "3" | "4"));
+        let pendente =
+            emitente.tax_regime == TaxRegime::Normal && matches!(regime, Some("2" | "3" | "4"));
+        let pede_atividade = pendente || self.simples_sem_mei();
         if pede_atividade != item.c_ativ_sn.is_some() {
             let motivo = if pede_atividade {
                 "o Simples Nacional exige cAtivSN no item"
             } else {
-                "cAtivSN só é do Simples Nacional ou de quem tem a opção pendente"
+                "cAtivSN só é do CRT 1 ou 2 ou de quem tem a opção pendente"
             };
             self.sem_codigo(ATIVIDADE_DO_SIMPLES, motivo);
         }
 
-        let espelho = self.finalidade == 4 || self.credito(&["03", "06"]) || self.debito(&["09"]);
-        let Some(d) = item.ibs_cbs.as_ref().filter(|_| !espelho) else {
+        // O grupo do MEI já foi conferido em `conferir_mei`.
+        let mei = emitente.tax_regime == TaxRegime::Mei;
+        let dispensado = mei || self.espelha_outra_nota();
+        let Some(d) = item.ibs_cbs.as_ref().filter(|_| !dispensado) else {
             return;
         };
         // (gTribSN, gIBSSN)

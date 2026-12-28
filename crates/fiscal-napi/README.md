@@ -1,5 +1,7 @@
 # @immensa3g/fiscalbr
 
+Versão npm publicada em 28/12/2026: `0.8.4` (o crate Rust `fiscal-napi` do workspace é `0.2.0`).
+
 Biblioteca para Node.js que monta, assina e transmite documentos fiscais
 eletrônicos brasileiros: **NF-e** (modelo 55) e **NFC-e** (modelo 65).
 
@@ -11,6 +13,7 @@ eletrônicos brasileiros: **NF-e** (modelo 55) e **NFC-e** (modelo 65).
 - **Conversa com a SEFAZ**: autorização, consulta, cancelamento, carta de
   correção, inutilização, manifestação e distribuição de documentos.
 - **Calcula e confere o IBS e a CBS** da reforma tributária (experimental).
+- **Emite, consulta e cancela a NFS-e Nacional** e a **NFS-e Via** (experimental).
 - **Apoia a rotina de emissão**: contingência, QR Code da NFC-e, junção do
   protocolo de autorização e conversão de TXT para XML.
 
@@ -31,6 +34,8 @@ automaticamente só o da sua máquina. Plataformas suportadas hoje:
 
 Ainda não há binário para macOS nem para Alpine Linux (musl). Não instale com
 `--omit=optional`: sem o pacote da plataforma, a biblioteca não carrega.
+O binding N-API não altera o MSRV da biblioteca Rust; requisitos de compilação e
+artefatos publicados são matrizes distintas.
 
 ## Instalação
 
@@ -188,6 +193,17 @@ const { xml } = buildInvoice(notaDaReforma)
 - `conferirNfse(xml)` lê a NFS-e nacional 1.02 devolvida e confere o IBS e a CBS. **Não valida
   a assinatura** nem o esquema e não consulta o Sistema Nacional.
 
+### MEI
+
+> Entrou na `master` depois da 0.8.4: só funciona a partir da próxima versão publicada.
+
+Com `issuer.taxRegime` igual a `'mei'`, a nota sai com `CRT` 4. Informe em `icmsCst` um CSOSN
+que o MEI pode usar: 102, 300, 400 ou 900 na NF-e, e 102 ou 300 na NFC-e.
+
+O MEI não informa IBS e CBS. `buildInvoice` lança um erro se a nota tiver `ibsCbs` ou
+`ibsCbsTot`, exceto em devolução e em retorno por recusa, que espelham a nota de origem. Deixe
+também `tpRegimeIbsCbs` e `cAtivSn` de fora. `conferirNfe` confere isso, o CSOSN e o CFOP.
+
 ### Campos da NF-e e da NFC-e
 
 Todos são opcionais. A coluna "Onde" diz em que objeto da nota o campo vai.
@@ -218,6 +234,87 @@ Todos são opcionais. A coluna "Onde" diz em que objeto da nota o campo vai.
 O grupo `infPAA` depende do `Id` da nota, então entra depois: chame `addInfPaa(xml, dados)`
 entre `buildInvoice` e a assinatura.
 
+## NFS-e Nacional (experimental)
+
+> Entrou na `master` depois da 0.8.4: só funciona a partir da próxima versão publicada.
+
+Gera a DPS e os eventos no leiaute **1.02** e fala com a Sefin Nacional e com o Ambiente de
+Dados Nacional (ADN).
+
+> **Experimental.** Nada foi enviado aos servidores do governo. As rotas vêm dos manuais
+> públicos, mas a maior parte dos campos do JSON vem de cópias **não oficiais** do Swagger e
+> ainda precisa ser confirmada. Não use em produção; estas funções podem mudar em qualquer
+> versão.
+
+```js
+import { readFileSync } from 'node:fs'
+import { buildNfseNacionalDpsXml, signNfseNacionalDpsXmlWithAlgorithm } from '@immensa3g/fiscalbr'
+import { loadCertificate, NfseNacionalClient } from '@immensa3g/fiscalbr'
+
+const pfx = readFileSync('prestador.pfx')
+const senha = process.env.CERTIFICADO_SENHA
+const { privateKey, certificate } = loadCertificate(pfx, senha)
+
+const dps = {
+  ide: {
+    tpAmb: '2', // 1 produção, 2 homologação
+    dhEmi: '2026-12-20T10:00:00-03:00',
+    verAplic: 'meu-sistema-1.0',
+    serie: '1',
+    nDps: 1,
+    dCompet: '2026-12-20',
+    tpEmit: '1',
+    finNfse: '0',
+    cLocEmi: '3550308',
+  },
+  prest: { doc: { cnpj: '12345678000190' }, regTrib: { opSimpNac: '1', regEspTrib: '0' } },
+  indDest: '0',
+  serv: { cLocPrestacao: '3550308', cTribNac: '010101', xDescServ: 'Serviço de teste' },
+  // Aqui dinheiro e percentual são texto: '100.00' é R$ 100,00.
+  valores: {
+    vServ: '100.00',
+    trib: { tribMun: { tribIssqn: '1', tpRetIssqn: '1', pAliq: '5.00' }, indTotTrib: '0' },
+  },
+}
+
+// Guarde o id antes de enviar.
+const { xml, id } = buildNfseNacionalDpsXml(dps)
+const assinada = signNfseNacionalDpsXmlWithAlgorithm(xml, privateKey, certificate, 'sha1')
+
+const sefin = new NfseNacionalClient(pfx, senha, { ambiente: '2' })
+try {
+  const nota = await sefin.emitirDps(assinada)
+  console.log(nota.chave, nota.xml)
+} catch (erro) {
+  if (erro.code !== 'ENVIO_INCERTO') throw erro
+  // A DPS pode ter chegado: consulte antes de reenviar.
+  console.log(await sefin.consultarDps(id))
+}
+```
+
+| Classe | Métodos |
+|---|---|
+| `NfseNacionalClient` | `emitirDps`, `consultarNfse`, `consultarDps`, `dpsGerouNfse`, `registrarEvento`, `consultarEvento` |
+| `NfseAdnClient` | `distribuirDfe`, `eventosDaNfse`, `primeiroNsu` |
+
+- Dinheiro e percentual são **texto** com duas casas, diferente da NF-e e da NFS-e Via. Um
+  número é recusado.
+- Nenhum envio é repetido sozinho. O erro `ENVIO_INCERTO` traz o `identificador` para
+  consultar.
+- O erro `REJEICAO` traz os motivos em `mensagens` e a resposta completa em `resposta`.
+- As consultas devolvem `null` só quando o servidor informa que o documento não existe.
+- Para cancelar, use `buildNfseNacionalEventoXml`,
+  `signNfseNacionalEventoXmlWithAlgorithm` e `registrarEvento`. Confirmação, rejeição e
+  solicitação de análise fiscal seguem o mesmo caminho.
+- Para substituir, informe a nota anterior no segundo parâmetro de
+  `buildNfseNacionalDpsXml`. O próprio sistema cancela a anterior.
+- Depois da emissão, `conferirNfse(nota.xml)` confere o IBS e a CBS.
+- Se o Swagger mostrar rotas ou campos diferentes, informe só o que mudou em `contrato`:
+  `{ ambiente: '2', contrato: { rotaEmissao: '/outra/rota' } }`.
+- Na produção, o endereço padrão da Sefin é o do leiaute 1.02. O portal não diz qual leiaute
+  a produção restrita aceita.
+- Os manuais lidos não dizem se a assinatura deve usar `'sha1'` ou `'sha256'`.
+
 ## NFS-e Via (experimental)
 
 A NFS-e Via é a nota de serviço das concessionárias de rodovia (pedágio), leiaute
@@ -225,8 +322,7 @@ A NFS-e Via é a nota de serviço das concessionárias de rodovia (pedágio), le
 
 > **Experimental.** Nada foi validado no Ambiente Nacional, nem em produção nem em
 > produção restrita. As rotas e os campos da API REST ainda precisam ser confirmados no
-> Swagger. Não use em produção; estas funções podem mudar em qualquer versão. O pacote
-> não trata da NFS-e Nacional.
+> Swagger. Não use em produção; estas funções podem mudar em qualquer versão.
 
 ```js
 import { readFileSync } from 'node:fs'

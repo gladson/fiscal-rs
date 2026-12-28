@@ -21,8 +21,8 @@ let xml = build_dps_xml(&data)?;
 let assinado = sign_dps_xml(&xml, &private_key, &certificate)?;
 ```
 
-O envio à SEFIN Nacional (REST, com o XML comprimido em gzip) fica por conta da sua
-aplicação.
+O envio à Sefin Nacional é feito pelo módulo opcional `national_client`, experimental.
+Veja [Cliente da Sefin Nacional e do ADN](#cliente-da-sefin-nacional-e-do-adn-experimental).
 
 ### Leiaute 1.02 / NT009
 
@@ -84,7 +84,115 @@ minutos diferentes de zero e segundos `60` não pertencem ao padrão.
 Como `FiscalDateTime` não retém o sinal lexical do offset zero, entradas `-00:00`
 e `+00:00` são emitidas canonicamente como `+00:00`, sem alegar preservar esse sinal.
 
+### Eventos e substituição
+
+`fiscal_nfse::evento_102` gera o pedido de registro dos eventos que o contribuinte
+assina. O resultado é validado nos testes contra o XSD oficial 1.02.
+
+| Evento | Código |
+|---|---|
+| Cancelamento | 101101 |
+| Solicitação de análise fiscal para cancelamento | 101103 |
+| Confirmação do prestador, do tomador e do intermediário | 202201, 203202, 204203 |
+| Rejeição do prestador, do tomador e do intermediário | 202205, 203206, 204207 |
+
+A substituição não é um evento que você envia. Gere a nova DPS com
+`nfse_102::build_dps_substituta_xml` e emita: o próprio sistema cancela a nota anterior
+(evento 105102).
+
+Assine a DPS com `sign_dps_xml` e o evento com `sign_nfse_evento_xml`, do
+`fiscalbr-crypto`. As duas usam RSA-SHA1. As versões `_with_algorithm` aceitam
+RSA-SHA256. Os manuais lidos não dizem qual algoritmo é exigido.
+
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
+
+## Cliente da Sefin Nacional e do ADN (experimental)
+
+> **Nunca foi usado contra os servidores oficiais.** As rotas vêm dos manuais públicos,
+> mas quase todos os nomes de campos do JSON vêm de cópias não oficiais do Swagger. O
+> Swagger oficial exige certificado e não foi lido. A API pode mudar sem aviso.
+
+Habilite a feature `national-client`:
+
+```toml
+fiscalbr-nfse = { version = "0.1", features = ["national-client"] }
+```
+
+```rust,ignore
+use fiscal_nfse::national_client::{Ambiente, Cliente, Configuracao, Erro, Servico};
+
+let config = Configuracao::nova(Ambiente::Homologacao, Servico::Sefin);
+let sefin = Cliente::novo(&certificado, config)?;
+match sefin.emitir_dps(&dps_assinada).await {
+    Ok(nota) => println!("{}", nota.chave),
+    // A DPS pode ter chegado. Consulte antes de reenviar.
+    Err(Erro::EnvioIncerto { identificador, .. }) => {
+        let existente = sefin.consultar_dps(&identificador).await?;
+    }
+    Err(erro) => return Err(erro.into()),
+}
+```
+
+| Serviço | Método | Rota |
+|---|---|---|
+| Sefin | `emitir_dps` | `POST /nfse` |
+| Sefin | `consultar_nfse` | `GET /nfse/{chave}` |
+| Sefin | `consultar_dps` | `GET /dps/{id}` (só responde aos envolvidos na nota) |
+| Sefin | `dps_gerou_nfse` | `HEAD /dps/{id}` (qualquer certificado válido) |
+| Sefin | `registrar_evento` | `POST /nfse/{chave}/eventos` |
+| Sefin | `consultar_evento` | `GET /nfse/{chave}/eventos/{tipo}/{sequencia}` |
+| ADN | `distribuir_dfe` | `GET /DFe/{nsu}` |
+| ADN | `primeiro_nsu` | `GET /DFe/PrimeiroNSU/{data}` |
+| ADN | `eventos_da_nfse` | `GET /NFSe/{chave}/Eventos` |
+
+Comportamento:
+
+- O certificado do servidor é sempre conferido, só `https` é aceito e redirecionamentos
+  não são seguidos.
+- Nenhum envio é repetido sozinho. Tempo esgotado, conexão derrubada, HTTP 5xx e resposta
+  de sucesso sem a nota viram `Erro::EnvioIncerto`, com o identificador para consultar.
+- Uma recusa vira `Erro::Rejeicao`, com todos os códigos e a resposta completa.
+- Uma consulta só devolve `None` quando o HTTP 404 traz um motivo no corpo.
+- `limite_resposta` vale para a resposta e para cada XML descompactado.
+- O cliente não confere a assinatura nem o esquema do que recebe.
+
+### O que está confirmado e o que falta
+
+| Informação | Origem |
+|---|---|
+| Endereços, rotas, `cnpjConsulta`, `cpfConsulta`, `Erros`, `Alertas`, `Codigo`, `Descricao`, `TipoConsulta` | Oficial |
+| XML assinado, compactado e em Base64 dentro de JSON | Oficial |
+| `dpsXmlGZipB64`, `nfseXmlGZipB64`, `pedidoRegistroEventoXmlGZipB64`, `eventoXmlGZipB64`, `idDps`, `LoteDFe`, `NSU`, `ArquivoXml`, `StatusProcessamento`, `PrimeiroNSU`, `lote` | **Não oficial**, a confirmar no Swagger |
+
+Todos esses nomes ficam em `Contrato`, dentro de `Configuracao`. Se o Swagger mostrar
+outro formato, troque os valores sem esperar uma nova versão.
+
+Também falta confirmar:
+
+- **Produção restrita:** o portal publica `/API/SefinNacional`, mas uma cópia não oficial
+  usa `/SefinNacional`. O portal não diz qual leiaute esse endereço aceita.
+- **NSU:** o manual descreve a consulta do documento daquele NSU; a cópia não oficial
+  descreve os documentos seguintes a ele. Confira o primeiro NSU de cada lote.
+- **Confirmação e rejeição:** o manual do Emissor traz a rota da Sefin, mas o Anexo II
+  indica o ADN como destino, sem rota pública para o contribuinte.
+- **TLS:** se o servidor pedir o certificado por renegociação do TLS 1.2, a conexão
+  falha, porque o Rustls não oferece esse recurso.
+
+A listagem de eventos pela Sefin não foi implementada, porque o formato da resposta não é
+conhecido. Use `eventos_da_nfse`, no ADN. A emissão por decisão judicial e as APIs dos
+municípios também ficam de fora.
+
+### Fontes oficiais
+
+Lidas em dezembro de 2026, no [Portal da NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual):
+
+- Manual dos Contribuintes, Emissor Público Nacional API, v1.0 (17/03/2025)
+- Manual dos Contribuintes, APIs do ADN, v1.2 (09/12/2026)
+- Anexo I (DPS e NFS-e) v1.02 (10/12/2026) e Anexo II (eventos) v1.02 (08/12/2026)
+- Página "APIs - Produção e Produção Restrita", modificada em 18/12/2026
+
+Os testes usam um servidor HTTPS local e certificados fictícios. Nenhum documento é
+transmitido.
 
 ## License
 

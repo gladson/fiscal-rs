@@ -17,7 +17,7 @@
 //! | `SefazEnvironment` | Production vs. homologation environment selector |
 //! | `InvoiceModel` | NF-e (55) vs. NFC-e (65) |
 //! | `EmissionType` | Normal vs. contingency emission type |
-//! | `TaxRegime` | Simples Nacional / Simples Excess / Normal regime |
+//! | `TaxRegime` | Simples Nacional / Simples Excess / Normal / MEI regime |
 
 mod additional;
 mod billing;

@@ -25,7 +25,10 @@
 
 ---
 
-Port completo do [sped-nfe](https://github.com/nfephp-org/sped-nfe) (PHP) — a biblioteca fiscal brasileira mais usada (2.400+ stars) — reescrito em Rust com tipos algébricos, typestate pattern e 1834 testes.
+Port em Rust do [sped-nfe](https://github.com/nfephp-org/sped-nfe), com tipos
+algébricos, typestate pattern e suporte a documentos fiscais brasileiros. Os
+números de testes e benchmarks variam com o commit; consulte os checks do commit
+usado em vez de tratar esta página como uma contagem permanente.
 
 Durante o desenvolvimento, [contribuímos 370 testes de volta ao sped-nfe](https://github.com/nfephp-org/sped-nfe/pull/1313) (PR #1313, mergeado).
 
@@ -160,6 +163,24 @@ binding Node e monta quatro tarballs completos (a fachada e os três pacotes
 opcionais); isso cobre os artefatos npm, enquanto o suporte Rust permanece
 mais amplo e não é reduzido por essa matriz inicial.
 
+O pacote raiz é `@immensa3g/fiscalbr`; não existe pacote npm sem escopo chamado
+`fiscalbr`. As funções da NFS-e Via e as de cálculo e conferência do IBS e da CBS
+(`calcularIbsCbs`, `conferirNfe` e `conferirNfse`) são experimentais no npm.
+
+## Versão publicada e `master`
+
+Em 28/12/2026, a versão publicada do `fiscalbr` no crates.io e do
+`@immensa3g/fiscalbr` no npm é a 0.8.4. Estas mudanças entraram na `master` depois
+dela e só chegam aos pacotes na próxima publicação:
+
+- FCP-ST dos itens com CSOSN somado no `vFCPST` e no `vNF`
+  ([#41](https://github.com/gladson/fiscal-rs/pull/41));
+- emitente MEI, `CRT` 4 ([#42](https://github.com/gladson/fiscal-rs/pull/42));
+- cliente **experimental** da NFS-e Nacional, com emissão, consultas, eventos e distribuição
+  pelo ADN: no `fiscalbr-nfse`, na feature `national-client`
+  ([#45](https://github.com/gladson/fiscal-rs/pull/45)), e no pacote npm
+  ([#46](https://github.com/gladson/fiscal-rs/pull/46)).
+
 ## Migração para fiscalbr
 
 Os pacotes Rust agora usam o prefixo `fiscalbr-` e mantêm os nomes de biblioteca
@@ -188,7 +209,7 @@ O ecossistema Rust para documentos fiscais brasileiros é fragmentado e incomple
 | Protocolo (nfeProc) | - | - | - | **Yes** |
 | Eventos (cancel/CCe/manifest) | - | - | - | **Yes** |
 | TXT → XML (SPED) | - | - | - | **Yes** |
-| Testes | Few | Some | Some | **1834** |
+| Testes | Few | Some | Some | **2.200+** |
 | crates.io | Yes | No | Yes | [**Yes**](https://crates.io/crates/fiscalbr) |
 
 ## Benchmarks
@@ -229,7 +250,7 @@ Reproduza você mesmo:
 | [`fiscalbr`](.) | Fachada que reexporta core, crypto e sefaz | [![](https://img.shields.io/crates/v/fiscalbr.svg)](https://crates.io/crates/fiscalbr) |
 | [`fiscalbr-core`](crates/fiscal-core) | Tipos, cálculos, builder XML | [![](https://img.shields.io/crates/v/fiscalbr-core.svg)](https://crates.io/crates/fiscalbr-core) |
 | [`fiscalbr-crypto`](crates/fiscal-crypto) | Certificados e assinatura XML | [![](https://img.shields.io/crates/v/fiscalbr-crypto.svg)](https://crates.io/crates/fiscalbr-crypto) |
-| [`fiscalbr-sefaz`](crates/fiscal-sefaz) | URLs SEFAZ, SOAP, client HTTP | [![](https://img.shields.io/crates/v/fiscalbr-sefaz.svg)](https://crates.io/crates/fiscalbr-sefaz) |
+| [`fiscalbr-sefaz`](crates/fiscal-sefaz) | URLs SEFAZ, builders, respostas e cliente assíncrono | [![](https://img.shields.io/crates/v/fiscalbr-sefaz.svg)](https://crates.io/crates/fiscalbr-sefaz) |
 | [`fiscalbr-xsd`](crates/fiscal-xsd) | Validação contra os schemas XSD oficiais | [![](https://img.shields.io/crates/v/fiscalbr-xsd.svg)](https://crates.io/crates/fiscalbr-xsd) |
 | [`fiscalbr-cte`](crates/fiscal-cte) | CT-e, CT-e OS, GTV-e e BP-e | [![](https://img.shields.io/crates/v/fiscalbr-cte.svg)](https://crates.io/crates/fiscalbr-cte) |
 | [`fiscalbr-mdfe`](crates/fiscal-mdfe) | MDF-e | [![](https://img.shields.io/crates/v/fiscalbr-mdfe.svg)](https://crates.io/crates/fiscalbr-mdfe) |
@@ -243,6 +264,15 @@ O `fiscalbr-nfse-via` é experimental: não foi validado no Ambiente Nacional, e
 os campos da API REST ainda precisam ser confirmados no Swagger. Não use em produção.
 
 O `fiscalbr-ibscbs` também é experimental: a API pode mudar entre versões 0.x.
+O suporte a IBS/CBS documentado não equivale a apuração fiscal nem a garantia de
+vigência futura das alíquotas.
+
+A NFS-e Nacional usa o `fiscalbr-nfse`. A feature `national-client` emite a DPS, consulta
+notas, registra eventos e recebe documentos do ADN. É experimental: nunca foi testada com
+certificado real nem contra os servidores oficiais. A maior parte dos campos do JSON ainda
+precisa ser confirmada no Swagger, e rotas e campos podem ser trocados na configuração. Veja
+o [README do crate](crates/fiscal-nfse/README.md) e o
+[do pacote npm](crates/fiscal-napi/README.md).
 
 ## Convenções de valores
 
@@ -254,7 +284,7 @@ O `fiscalbr-ibscbs` também é experimental: a API pode mudar entre versões 0.x
 
 ## Metodologia de porting
 
-1. **Portar todos os testes 1:1** do PHP/TypeScript (1834 testes)
+1. **Portar todos os testes 1:1** do PHP/TypeScript
 2. **Implementar código Rust** até todos passarem
 3. **Validar** contra ambiente de homologação SEFAZ real
 4. **Contribuir de volta**: 370 testes enviados ao [sped-nfe original](https://github.com/nfephp-org/sped-nfe/pull/1313) (cobertura 40% → 86,5%)
@@ -264,7 +294,7 @@ O `fiscalbr-ibscbs` também é experimental: a API pode mudar entre versões 0.x
 ```bash
 git clone --recurse-submodules https://github.com/gladson/fiscal-rs
 ./scripts/install-hooks.sh   # instala pre-push hook
-cargo test                   # 1834 testes
+cargo test
 ```
 
 Usamos [conventional commits](https://www.conventionalcommits.org/) e [release-plz](https://release-plz.ieni.dev/) para releases automáticos. Veja o [guia completo de contribuição](https://fiscal-rs-docs.vercel.app/docs/contributing).

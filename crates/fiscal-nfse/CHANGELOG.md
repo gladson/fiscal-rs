@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `national_client` (feature `national-client`), **experimental**: cliente REST da Sefin
+  Nacional e do ADN. Emite a DPS, consulta a NFS-e e a DPS, registra e consulta eventos e
+  distribui documentos por NSU. Nunca foi usado contra os servidores oficiais, e a maior
+  parte dos campos do JSON ainda precisa ser confirmada no Swagger. Rotas e campos ficam
+  em `Contrato` e podem ser trocados.
+- `evento_102`: pedido de registro dos eventos do contribuinte no leiaute 1.02
+  (cancelamento, solicitação de análise fiscal, confirmação e rejeição).
+- `nfse_102::build_dps_substituta_xml`: DPS que substitui uma NFS-e.
+- `nfse_102::id_dps`: identificador da DPS, para guardar antes do envio.
+
 ## [0.1.2](https://github.com/gladson/fiscal-rs/compare/fiscal-nfse-v0.1.1...fiscal-nfse-v0.1.2) - 2026-07-06
 
 ### Other

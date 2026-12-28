@@ -193,6 +193,9 @@ pub enum TaxRegime {
     SimplesExcess = 2,
     /// `CRT=3` — Normal regime (Lucro Real or Lucro Presumido).
     Normal = 3,
+    /// `CRT=4` — microempreendedor individual (MEI). Usa CSOSN, como o Simples Nacional, e não
+    /// informa o grupo `IBSCBS` (NT 2024.001 e NT 2026.005).
+    Mei = 4,
 }
 
 /// Contingency type used when the primary SEFAZ authorizer is unavailable.

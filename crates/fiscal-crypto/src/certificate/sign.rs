@@ -352,13 +352,27 @@ pub fn sign_nfse_evento_xml(
     private_key: &str,
     certificate: &str,
 ) -> Result<String, FiscalError> {
+    sign_nfse_evento_xml_with_algorithm(xml, private_key, certificate, SignatureAlgorithm::Sha1)
+}
+
+/// Assina o pedido de registro de evento da NFS-e com o algoritmo indicado.
+///
+/// # Errors
+///
+/// Ver [`sign_dps_xml`] (aqui o elemento assinado é `<infPedReg>`).
+pub fn sign_nfse_evento_xml_with_algorithm(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
     sign_xml_generic(
         xml,
         private_key,
         certificate,
         "infPedReg",
         "pedRegEvento",
-        SignatureAlgorithm::Sha1,
+        algorithm,
     )
 }
 

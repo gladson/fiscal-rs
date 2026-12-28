@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `sign_nfse_evento_xml_with_algorithm`: assina o evento da NFS-e Nacional com o algoritmo
+  escolhido. `sign_nfse_evento_xml` continua com RSA-SHA1.
+
 ## [0.5.0](https://github.com/gladson/fiscal-rs/compare/fiscal-crypto-v0.4.0...fiscal-crypto-v0.5.0) - 2026-07-06
 
 ### Fixed

@@ -3,7 +3,7 @@ name = "fiscalbr-nfse"
 version = "0.1.5"
 edition = "2024"
 rust-version = "1.85"
-description = "NFS-e Nacional (DPS 1.01, SEFIN) — tipos e builder para a Declaração de Prestação de Serviço"
+description = "NFS-e Nacional (DPS 1.01 e 1.02) — XML da DPS e dos eventos, com cliente REST experimental"
 license = "MIT-0"
 repository = "https://github.com/gladson/fiscal-rs"
 include = ["Cargo.toml", "CHANGELOG.md", "README.md", "LICENSE", "LICENSE-ORIGINAL", "src/**", "tests/**"]
@@ -11,13 +11,33 @@ keywords = ["nfse", "dps", "sefin", "fiscal", "brazil"]
 categories = ["encoding"]
 readme = "README.md"
 
+# O cliente REST fica fora do padrão, mas precisa aparecer na documentação.
+[package.metadata.docs.rs]
+all-features = true
+
 [dependencies]
+base64 = { version = "0.22", optional = true }
 fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.5" }
+flate2 = { version = "1", optional = true }
+reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
 serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+thiserror = { version = "2", optional = true }
+
+[features]
+default = []
+# Cliente REST com autenticação mútua. Experimental e fora do padrão.
+national-client = ["dep:base64", "dep:flate2", "dep:reqwest", "dep:rustls", "dep:serde_json", "dep:thiserror"]
 
 [dev-dependencies]
 fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.3" }
 fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.2", features = ["nfse", "nfse_102"] }
+tokio = { version = "1.55.0", features = ["macros", "rt", "time"] }
 
 [lib]
 name = "fiscal_nfse"
+
+[[test]]
+name = "national_client"
+required-features = ["national-client"]

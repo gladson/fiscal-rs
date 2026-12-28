@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `faturamento_direto_sem_st`: opção que, no faturamento direto de veículo novo (`tpOp` 2),
   deixa `vST`, `vFCPST`, `vICMSMonoReten` e `vIPIDevol` fora do `vNF`, como na exceção 1 da
   regra W16-10. O padrão é `false` e a saída não muda para quem não a usa.
+- `TaxRegime::Mei`, o `CRT` 4 da NT 2024.001. Usa CSOSN, como o Simples Nacional. O MEI não
+  informa o grupo `IBSCBS` (NT 2026.005): com `ibs_cbs` no item ou `ibs_cbs_tot` na nota, a
+  geração devolve um erro, exceto em devolução e em retorno por recusa, que espelham a nota de
+  origem.
 - `try_build_total`, que recusa valores fora do leiaute.
 - Campos novos da NT 2025.002 no item: `gRedBC`, `indTransicao408`, `gALCZFMCBS`, `pDevTrib`,
   `dPerda`, `xDecPag` e `competApur` de `gTransfCred`. No cabeçalho, `refDFeAnt` de
@@ -47,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- O FCP-ST dos itens com CSOSN 201, 202, 203 e 900 entra em `vFCPST` e em `vNF`, como já
+  entrava com CST. Também entra em `vItem` e `vNFTot`. **O valor da nota muda** para quem
+  informa `icms_v_fcp_st` nesses itens: antes, o `vNF` saía menor que o devido. O
+  pagamento informado precisa acompanhar o novo total.
 - `II` e `ISSQN` saem antes de `PIS` e `COFINS`. Na ordem antiga, o esquema recusava toda
   nota com um desses grupos.
 - `vUnCom` e `vUnTrib` saem exatos. Desde R$ 524.288,06, alguns valores saíam com erro nas
