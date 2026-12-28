@@ -1,6 +1,6 @@
 [package]
 name = "fiscalbr-nfse-mun"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 rust-version = "1.85"
 description = "NFS-e municipal (ABRASF + sistemas próprios) — interface padrão por provedor"
@@ -17,8 +17,8 @@ default = []
 client = ["dep:reqwest", "dep:rustls", "dep:async-trait"]
 
 [dependencies]
-fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.4" }
-fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.2" }
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.5" }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.3" }
 serde = { version = "1", features = ["derive"] }
 async-trait = { version = "0.1", optional = true }
 reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
@@ -29,7 +29,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "logg
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
-fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1", features = ["abrasf", "saopaulo"] }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.2", features = ["abrasf", "saopaulo"] }
 
 [lib]
 name = "fiscal_nfse_mun"
