@@ -15,7 +15,7 @@ acessa a rede, não gera XML e não usa ponto flutuante.
 | Diferimento, valor do tributo e totais | Implementado |
 | Tabelas de CST, cClassTrib e cCredPres | Implementado; as exceções por finalidade, regime e compra governamental, não |
 | Preenchimento dos grupos da NF-e e da NFC-e | Implementado |
-| Conferência da NF-e e da NFC-e | Implementado para `gIBSCBS`, `IBSCBSTot`, `vItem` e `vNFTot` |
+| Conferência da NF-e e da NFC-e | Implementado para `gIBSCBS`, `IBSCBSTot`, `vItem`, `vNFTot` e os campos novos da reforma |
 | Prévia e conferência da NFS-e nacional 1.02 | Implementado; a prévia não calcula o crédito presumido |
 | Base de cálculo | Implementado só para a NFS-e nacional; nos outros documentos, quem chama informa a base |
 | Cálculo de redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
@@ -49,11 +49,18 @@ use fiscal_core::{FiscalDate, newtypes::Cents, tax_ibs_cbs::IbsCbsData};
 use fiscal_ibscbs::{Aliquotas, Item, adaptadores::nfe, totalizar};
 
 let data = FiscalDate::new(2027, 3, 1).unwrap();
+let nota = nfe::calcular(data, &[nfe::ItemDaNota::new("200", "200034", Cents(100_000))])?;
+assert_eq!(nota.total.g_cbs_v_cbs.as_deref(), Some("41.60")); // redução de 60% da tabela
+
+// Ou um item de cada vez, com os percentuais informados por quem chama.
 let item = Item::new(Cents(100_000), Aliquotas::vigentes(data)?).calcular()?;
 let do_item = IbsCbsData::new("000", "000001").g_ibs_cbs(nfe::grupo(&item));
 let da_nota = nfe::total(&totalizar(&[item])?);
 # Ok::<(), fiscal_ibscbs::Erro>(())
 ```
+
+`nfe::calcular` só cobre alíquota padrão, redução e diferimento. Se o código exige outro
+grupo, devolve erro.
 
 `conferir_nfe` lê a nota pronta e devolve as regras da NT 2025.002 v1.62 que ela não cumpre,
 com o item, a rejeição e o valor esperado:

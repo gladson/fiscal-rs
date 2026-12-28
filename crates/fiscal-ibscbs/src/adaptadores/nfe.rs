@@ -1,5 +1,8 @@
 //! NF-e e NFC-e: do resultado do cálculo para os tipos do `fiscal-core`.
 //!
+//! [`calcular`] faz a nota toda a partir dos códigos e das bases. [`grupo`] e [`total`]
+//! convertem um cálculo já feito.
+//!
 //! Nada aqui roda sozinho. Quem já informa os grupos prontos continua com a mesma
 //! saída.
 //!
@@ -16,11 +19,16 @@
 //! # Ok::<(), fiscal_ibscbs::Erro>(())
 //! ```
 
+use fiscal_core::FiscalDate;
+use fiscal_core::newtypes::{Cents, Rate4};
 use fiscal_core::tax_ibs_cbs::{
-    GCbsData, GDifData, GIbsCbsData, GIbsMunData, GIbsUfData, GRedData, IbsCbsTotData,
+    GCbsData, GDifData, GIbsCbsData, GIbsMunData, GIbsUfData, GRedData, IbsCbsData, IbsCbsTotData,
 };
 
-use crate::calculo::{ItemCalculado, Totais, TributoCalculado};
+use crate::calculo::{Item, ItemCalculado, Totais, TributoCalculado, totalizar};
+use crate::classificacao::{Grupo, Regra, TipoAliquota, classificar};
+use crate::erro::{Erro, Result};
+use crate::vigencia::Aliquotas;
 
 /// Grupo `gIBSCBS` do item. O CST e o cClassTrib ficam com quem chama.
 ///
@@ -65,4 +73,115 @@ fn reducao(t: &TributoCalculado) -> Option<GRedData> {
 fn diferimento(t: &TributoCalculado) -> Option<GDifData> {
     let percentual = t.diferimento?;
     Some(GDifData::new(percentual.to_string(), t.v_dif.to_string()))
+}
+
+/// Item da nota para [`calcular`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ItemDaNota {
+    /// CST do IBS e da CBS.
+    pub cst: String,
+    /// Classificação tributária, que traz a redução de alíquota.
+    pub c_class_trib: String,
+    /// Base de cálculo.
+    pub base: Cents,
+    /// Percentual diferido dos três tributos, só nos códigos com `gDif`.
+    pub diferimento: Option<Rate4>,
+}
+
+impl ItemDaNota {
+    /// Item sem diferimento.
+    pub fn new(cst: impl Into<String>, c_class_trib: impl Into<String>, base: Cents) -> Self {
+        Self {
+            cst: cst.into(),
+            c_class_trib: c_class_trib.into(),
+            base,
+            diferimento: None,
+        }
+    }
+}
+
+/// Resultado de [`calcular`], pronto para a nota.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct NotaCalculada {
+    /// Grupo `IBSCBS` de cada item, na ordem recebida.
+    pub itens: Vec<IbsCbsData>,
+    /// Grupo `IBSCBSTot`.
+    pub total: IbsCbsTotData,
+}
+
+/// Calcula o IBS e a CBS dos itens e os totais, pela data de emissão.
+///
+/// A alíquota vem da tabela de [`vigencia`](crate::vigencia), e a redução, do
+/// cClassTrib. O item sem tributação, como o do CST 410, sai só com os códigos.
+///
+/// Só calcula `gIBSCBS`, `gRed` e `gDif`. Se o código exige outro grupo ou usa uma
+/// alíquota que não é a padrão, devolve erro em vez de um valor incompleto. Também não
+/// trata compra governamental nem as exceções por finalidade da nota.
+///
+/// ```
+/// use fiscal_core::{FiscalDate, newtypes::Cents};
+/// use fiscal_ibscbs::adaptadores::nfe::{ItemDaNota, calcular};
+///
+/// let data = FiscalDate::new(2027, 3, 1).unwrap();
+/// let nota = calcular(data, &[ItemDaNota::new("200", "200034", Cents(100_000))])?;
+/// assert_eq!(nota.itens[0].g_ibs_cbs.as_ref().unwrap().g_cbs.v_cbs, "41.60");
+/// assert_eq!(nota.total.g_cbs_v_cbs.as_deref(), Some("41.60"));
+/// # Ok::<(), fiscal_ibscbs::Erro>(())
+/// ```
+pub fn calcular(data: FiscalDate, itens: &[ItemDaNota]) -> Result<NotaCalculada> {
+    let aliquotas = Aliquotas::vigentes(data)?;
+    let mut calculados = Vec::new();
+    let mut grupos = Vec::with_capacity(itens.len());
+    for item in itens {
+        let dados = IbsCbsData::new(&item.cst, &item.c_class_trib);
+        grupos.push(match calcular_item(data, aliquotas, item)? {
+            Some(calculado) => {
+                calculados.push(calculado);
+                dados.g_ibs_cbs(grupo(&calculado))
+            }
+            None => dados,
+        });
+    }
+    Ok(NotaCalculada {
+        itens: grupos,
+        total: total(&totalizar(&calculados)?),
+    })
+}
+
+fn calcular_item(
+    data: FiscalDate,
+    aliquotas: Aliquotas,
+    item: &ItemDaNota,
+) -> Result<Option<ItemCalculado>> {
+    let classe = classificar(&item.cst, &item.c_class_trib, data)?;
+    let exige = |g| classe.regra(g) == Regra::Exige;
+    let calculaveis = [Grupo::IbsCbs, Grupo::Reducao, Grupo::Diferimento];
+    let faltando = classe.conferir_grupos(&calculaveis);
+    if let Some((grupo, _)) = faltando.iter().find(|(_, r)| *r == Regra::Exige) {
+        return Err(Erro::GrupoNaoCalculado {
+            codigo: classe.codigo,
+            grupo: *grupo,
+        });
+    }
+    if exige(Grupo::Diferimento) != item.diferimento.is_some() {
+        return Err(Erro::DiferimentoIncompativel(classe.codigo));
+    }
+    if !exige(Grupo::IbsCbs) {
+        return Ok(None);
+    }
+    if classe.tipo_aliquota != TipoAliquota::Padrao {
+        return Err(Erro::AliquotaForaDaTabela(classe.codigo));
+    }
+    let mut calculo = Item::new(item.base, aliquotas);
+    for (tributo, reducao) in [
+        (&mut calculo.ibs_uf, classe.reducao_ibs),
+        (&mut calculo.ibs_mun, classe.reducao_ibs),
+        (&mut calculo.cbs, classe.reducao_cbs),
+    ] {
+        tributo.reducao = exige(Grupo::Reducao).then_some(reducao);
+        tributo.diferimento = item.diferimento;
+    }
+    calculo.calcular().map(Some)
 }
