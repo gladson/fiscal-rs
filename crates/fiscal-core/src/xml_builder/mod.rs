@@ -23,6 +23,8 @@ pub mod emit;
 pub mod ide;
 pub mod optional;
 pub mod pag;
+#[cfg(test)]
+mod rtc_totals_tests;
 pub mod tax_id;
 pub mod total;
 pub mod transp;
@@ -97,6 +99,7 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
     let mut total_ipi_devol: i64 = 0;
     let mut total_pis_st: i64 = 0;
     let mut total_cofins_st: i64 = 0;
+    let mut total_v_item_extra: i64 = 0;
     let mut any_ind_deduz_deson = false;
 
     let mut det_elements = Vec::with_capacity(data.items.len());
@@ -122,6 +125,10 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
             total_pis_st += det_result.v_pis_st;
             total_cofins_st += det_result.v_cofins_st;
             merge_icms_totals(&mut icms_totals, &det_result.icms_totals);
+        }
+        // Serviço entra no vNF pelo vServ, e não pelo indTot.
+        if det_result.ind_tot == 1 || det_result.has_issqn {
+            total_v_item_extra += det_result.v_item_extra;
         }
         det_elements.push(det_result.xml);
     }
@@ -155,7 +162,7 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
         icms_totals.ind_deduz_deson = true;
     }
 
-    inf_children.push(total::build_total(
+    inf_children.push(total::try_build_total(
         total_products,
         &icms_totals,
         &total::OtherTotals {
@@ -179,7 +186,8 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
         data.schema_version,
         data.calculation_method,
         data.v_nf_tot_override,
-    ));
+        total_v_item_extra,
+    )?);
 
     inf_children.push(transp::build_transp(data));
 

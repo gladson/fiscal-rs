@@ -3,7 +3,7 @@ set -eu
 root=$(mktemp -d /tmp/fiscalbr-release-e2e.XXXXXX)
 mkdir "$root/npm" "$root/crates" "$root/publish" "$root/retry"
 for i in 1 2 3 4; do printf 'npm-%s\n' "$i" > "$root/npm/$i.tgz"; done
-for i in 1 2 3 4 5 6 7 8 9; do printf 'crate-%s\n' "$i" > "$root/crates/$i.crate"; done
+for i in 1 2 3 4 5 6 7 8 9 10 11; do printf 'crate-%s\n' "$i" > "$root/crates/$i.crate"; done
 sha=$(printf 'a%.0s' $(seq 1 40)); ./scripts/write-publication-plan.sh "$sha" 0.8.1 "$root/npm" "$root/plan.json" "$root/crates"
 cp "$root/npm"/* "$root/crates"/* "$root/publish/"; cp "$root/publish"/* "$root/retry/"
 find "$root/publish" -type f -print0 | xargs -0 sha256sum | awk '{print $1}' | sort > "$root/publish.sha"

@@ -28,10 +28,10 @@ GITHUB_REPOSITORY=gladson/fiscal-rs RETRY_RUN_JSON="$run" RETRY_PR_JSON="$event"
 
 plan_root="$root/plan"; mkdir -p "$plan_root/npm" "$plan_root/crate"
 for i in 1 2 3 4; do printf 'npm-%s\n' "$i" > "$plan_root/npm/$i.tgz"; done
-for i in 1 2 3 4 5 6 7 8 9; do printf 'crate-%s\n' "$i" > "$plan_root/crate/$i.crate"; done
+for i in 1 2 3 4 5 6 7 8 9 10 11; do printf 'crate-%s\n' "$i" > "$plan_root/crate/$i.crate"; done
 sha=$(printf 'a%.0s' $(seq 1 40)); ./scripts/write-publication-plan.sh "$sha" 0.8.1 "$plan_root/npm" "$plan_root/plan.json" "$plan_root/crate"
 remote=$(jq -c '{(.tarballs[0].tarball):.tarballs[0].sha256,(.crates[0].crate):.crates[0].sha256}' "$plan_root/plan.json")
-REMOTE_PUBLICATIONS_JSON="$remote" ./scripts/check-publication-plan.sh "$plan_root/plan.json" | grep -q 'absent=11 equal=2'
+REMOTE_PUBLICATIONS_JSON="$remote" ./scripts/check-publication-plan.sh "$plan_root/plan.json" | grep -q 'absent=13 equal=2'
 bad=$(printf '%s' "$remote" | jq -c 'to_entries | .[0].value="different" | from_entries')
 if REMOTE_PUBLICATIONS_JSON="$bad" ./scripts/check-publication-plan.sh "$plan_root/plan.json"; then exit 1; fi
 if REMOTE_NETWORK_ERROR=1 ./scripts/check-publication-plan.sh "$plan_root/plan.json"; then exit 1; fi

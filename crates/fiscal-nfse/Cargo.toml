@@ -1,6 +1,6 @@
 [package]
 name = "fiscalbr-nfse"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 rust-version = "1.85"
 description = "NFS-e Nacional (DPS 1.01, SEFIN) — tipos e builder para a Declaração de Prestação de Serviço"
@@ -16,7 +16,7 @@ fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.1" }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.2" }
 fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1", features = ["nfse", "nfse_102"] }
 
 [lib]

@@ -24,7 +24,7 @@ load_archive() {
   digest=$(sha256sum "$archive" | cut -d' ' -f1)
 }
 
-# Valida os nove antes do primeiro upload: publicação no crates.io é irreversível.
+# Valida os onze antes do primeiro upload: publicação no crates.io é irreversível.
 for package in $crate_order; do
   load_archive "$package"
   test -s "$metadata_dir/$package.json" || { echo "missing Cargo metadata: $package" >&2; exit 1; }

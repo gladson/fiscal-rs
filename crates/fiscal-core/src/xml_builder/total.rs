@@ -1,6 +1,7 @@
 //! Build the `<total>` group of the NF-e XML.
 
-use crate::format_utils::format_cents;
+use crate::FiscalError;
+use crate::datetime::FiscalDateTime;
 use crate::newtypes::Cents;
 use crate::tax_ibs_cbs::{self, IbsCbsTotData, IsTotData};
 use crate::tax_icms::IcmsTotals;
@@ -89,18 +90,59 @@ fn calculate_v_nf_v2(
     calculate_v_nf_v1(total_products, icms, other, v_serv)
 }
 
-/// Parse a decimal string (e.g. "100.50") into cents (i64).
+/// Primeiro dia da cobrança de IBS, CBS e IS, como (ano, mês, dia).
 ///
-/// Returns 0 when the string is empty or cannot be parsed.
-/// Used internally to extract numeric values from `IbsCbsTotData` / `IsTotData`
-/// for the `vNFTot` auto-calculation.
-fn parse_decimal_to_cents(s: &str) -> i64 {
-    if s.is_empty() {
-        return 0;
+/// Até a véspera, o destaque é só teste e os valores não compõem o valor a pagar:
+/// NT 2025.002 v1.62, observação 2 do cronograma, e Comunicado Conjunto RFB/CGIBS
+/// de 24/12/2026. A data depende de referendo do STF.
+pub const RTC_COLLECTION_START: (i16, i8, i8) = (2027, 3, 1);
+
+/// Se a cobrança já começou na data de emissão, pela data local do documento.
+pub(crate) fn rtc_is_collected(issued_at: FiscalDateTime) -> bool {
+    (issued_at.year(), issued_at.month(), issued_at.day()) >= RTC_COLLECTION_START
+}
+
+/// Converte um decimal simples, como `"100.50"`, em centavos. O que passa de duas
+/// casas é arredondado, e a metade se afasta do zero. Devolve `None` se o texto não
+/// for um decimal simples ou não couber.
+fn decimal_to_cents(s: &str) -> Option<i64> {
+    let (negative, digits) = match s.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, s),
+    };
+    let (integer, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let all_digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    if integer.is_empty() || !all_digits(integer) || !all_digits(fraction) {
+        return None;
     }
-    s.parse::<f64>()
-        .map(|v| (v * 100.0).round() as i64)
-        .unwrap_or(0)
+    let digit = |i: usize| i64::from(fraction.as_bytes().get(i).map_or(0, |b| b - b'0'));
+    let cents = integer
+        .parse::<i64>()
+        .ok()?
+        .checked_mul(100)?
+        .checked_add(digit(0) * 10 + digit(1) + i64::from(digit(2) >= 5))?;
+    Some(if negative { -cents } else { cents })
+}
+
+/// Converte um valor do leiaute PL_010 (13 inteiros e 2 decimais) em centavos.
+pub(crate) fn layout_cents(name: &str, value: &str) -> Result<i64, FiscalError> {
+    tax_ibs_cbs::validate_decimal(name, value, 13, 2)?;
+    decimal_to_cents(value)
+        .ok_or_else(|| FiscalError::InvalidTaxData(format!("{name}: valor fora do leiaute")))
+}
+
+/// Valores que `V1` e `V2` somam ao `vNF` para obter o `vNFTot`.
+fn v_nf_tot_parts<'a>(
+    ibs_cbs_tot: &'a IbsCbsTotData,
+    is_tot: Option<&'a IsTotData>,
+) -> impl Iterator<Item = (&'static str, &'a str)> {
+    [
+        ("IBSCBSTot.vIBS", ibs_cbs_tot.g_ibs_v_ibs.as_deref()),
+        ("IBSCBSTot.vCBS", ibs_cbs_tot.g_cbs_v_cbs.as_deref()),
+        ("ISTot.vIS", is_tot.map(|t| t.v_is.as_str())),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| value.map(|v| (name, v)))
 }
 
 /// Build the `<total>` element with ICMSTot, optional ISSQNtot, retTrib, ISTot, IBSCBSTot,
@@ -112,6 +154,10 @@ fn parse_decimal_to_cents(s: &str) -> i64 {
 /// `v_nf_tot_override` allows the caller to supply a manual override for `vNFTot`, matching
 /// the PHP `tagTotal(vNFTot)` API.  When `None`, `vNFTot` is auto-calculated as
 /// `vNF + vIBS + vCBS + vIS` (only emitted when IBSCBSTot is present and the result > 0).
+///
+/// Um texto que não é número conta como zero. Esta função também não conhece a data
+/// nem os itens, então trata [`CalculationMethod::RtcByDate`] como `V2`. Para os dois
+/// casos, use [`try_build_total`].
 #[allow(clippy::too_many_arguments)]
 pub fn build_total(
     total_products: i64,
@@ -125,16 +171,113 @@ pub fn build_total(
     calculation_method: CalculationMethod,
     v_nf_tot_override: Option<Cents>,
 ) -> String {
-    let fc2 = |c: i64| format_cents(c, 2);
+    let v_nf = calculate_v_nf(total_products, icms, other, issqn_tot, calculation_method);
+    let v_nf_tot = v_nf_tot_override.map(|v| v.0).unwrap_or_else(|| {
+        let parts = ibs_cbs_tot.map(|t| v_nf_tot_parts(t, is_tot));
+        let taxes = parts.into_iter().flatten();
+        v_nf + taxes
+            .map(|(_, value)| decimal_to_cents(value).unwrap_or(0))
+            .sum::<i64>()
+    });
+    render_total(
+        total_products,
+        icms,
+        other,
+        ret_trib,
+        issqn_tot,
+        is_tot,
+        ibs_cbs_tot,
+        schema_version,
+        v_nf,
+        v_nf_tot,
+    )
+}
 
+/// Como [`build_total`], mas recusa valores fora do leiaute e aceita
+/// [`CalculationMethod::RtcByDate`].
+///
+/// Com `RtcByDate`, `vNFTot = vNF + v_item_extra`, em que `v_item_extra` é quanto a
+/// soma dos `vItem` passa do `vNF`. Nos outros métodos ele é ignorado.
+///
+/// # Errors
+///
+/// [`FiscalError::InvalidTaxData`] se `vIBS`, `vCBS` ou `vIS` do total não seguir o
+/// leiaute. Com `v_nf_tot_override` ou no PL_009 eles não são somados nem conferidos.
+#[allow(clippy::too_many_arguments)]
+pub fn try_build_total(
+    total_products: i64,
+    icms: &IcmsTotals,
+    other: &OtherTotals,
+    ret_trib: Option<&RetTribData>,
+    issqn_tot: Option<&IssqnTotData>,
+    is_tot: Option<&IsTotData>,
+    ibs_cbs_tot: Option<&IbsCbsTotData>,
+    schema_version: SchemaVersion,
+    calculation_method: CalculationMethod,
+    v_nf_tot_override: Option<Cents>,
+    v_item_extra: i64,
+) -> Result<String, FiscalError> {
+    let v_nf = calculate_v_nf(total_products, icms, other, issqn_tot, calculation_method);
+    let v_nf_tot = match (v_nf_tot_override, ibs_cbs_tot) {
+        (Some(v), _) => v.0,
+        (None, Some(t)) if schema_version.is_pl010() => {
+            let taxes = v_nf_tot_parts(t, is_tot)
+                .map(|(name, value)| layout_cents(name, value))
+                .sum::<Result<i64, _>>()?;
+            match calculation_method {
+                CalculationMethod::RtcByDate => v_nf + v_item_extra,
+                CalculationMethod::V1 | CalculationMethod::V2 => v_nf + taxes,
+            }
+        }
+        // Sem IBSCBSTot ou no PL_009, vNFTot não é emitido.
+        _ => 0,
+    };
+    Ok(render_total(
+        total_products,
+        icms,
+        other,
+        ret_trib,
+        issqn_tot,
+        is_tot,
+        ibs_cbs_tot,
+        schema_version,
+        v_nf,
+        v_nf_tot,
+    ))
+}
+
+/// Calculate `vNF` using the selected method.
+fn calculate_v_nf(
+    total_products: i64,
+    icms: &IcmsTotals,
+    other: &OtherTotals,
+    issqn_tot: Option<&IssqnTotData>,
+    calculation_method: CalculationMethod,
+) -> i64 {
     // Extract vServ from ISSQNTot for the vNF formula
     let v_serv = issqn_tot.and_then(|iq| iq.v_serv).map(|c| c.0).unwrap_or(0);
-
-    // Calculate vNF using the selected method.
-    let v_nf = match calculation_method {
+    match calculation_method {
         CalculationMethod::V1 => calculate_v_nf_v1(total_products, icms, other, v_serv),
-        CalculationMethod::V2 => calculate_v_nf_v2(total_products, icms, other, v_serv),
-    };
+        CalculationMethod::V2 | CalculationMethod::RtcByDate => {
+            calculate_v_nf_v2(total_products, icms, other, v_serv)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_total(
+    total_products: i64,
+    icms: &IcmsTotals,
+    other: &OtherTotals,
+    ret_trib: Option<&RetTribData>,
+    issqn_tot: Option<&IssqnTotData>,
+    is_tot: Option<&IsTotData>,
+    ibs_cbs_tot: Option<&IbsCbsTotData>,
+    schema_version: SchemaVersion,
+    v_nf: i64,
+    v_nf_tot: i64,
+) -> String {
+    let fc2 = |c: i64| Cents(c).to_string();
 
     // Optional ICMSTot fields — PHP sped-nfe omits these when <= 0
     let mut icms_children = vec![
@@ -265,32 +408,9 @@ pub fn build_total(
             total_children.push(tax_ibs_cbs::build_ibs_cbs_tot_xml(ibst));
 
             // vNFTot — emitted after IBSCBSTot (matching PHP addTagTotal position).
-            // When override is provided and non-zero, use it directly.
-            // Otherwise, auto-calculate as vNF + vIBS + vCBS + vIS.
-            let v_nf_tot_value = if let Some(ov) = v_nf_tot_override {
-                // Override provided — use it (PHP errors on zero, we skip emission)
-                ov.0
-            } else {
-                // Auto-calculate: vNFTot = vNF + vIBS + vCBS + vIS
-                let v_ibs = ibst
-                    .g_ibs_v_ibs
-                    .as_deref()
-                    .map(parse_decimal_to_cents)
-                    .unwrap_or(0);
-                let v_cbs = ibst
-                    .g_cbs_v_cbs
-                    .as_deref()
-                    .map(parse_decimal_to_cents)
-                    .unwrap_or(0);
-                let v_is = is_tot
-                    .map(|ist| parse_decimal_to_cents(&ist.v_is))
-                    .unwrap_or(0);
-                v_nf + v_ibs + v_cbs + v_is
-            };
-
             // Only emit when > 0 (matches PHP: empty check)
-            if v_nf_tot_value > 0 {
-                total_children.push(tag("vNFTot", &[], TagContent::Text(&fc2(v_nf_tot_value))));
+            if v_nf_tot > 0 {
+                total_children.push(tag("vNFTot", &[], TagContent::Text(&fc2(v_nf_tot))));
             }
         }
     }
@@ -325,7 +445,7 @@ pub fn build_total(
 /// Matches PHP sped-nfe `tagISSQNTot`: monetary fields are only emitted when > 0;
 /// `dCompet` is always emitted; `cRegTrib` is optional.
 fn build_issqn_tot(data: &IssqnTotData) -> String {
-    let fc2 = |c: i64| format_cents(c, 2);
+    let fc2 = |c: i64| Cents(c).to_string();
 
     // Helper: emit a tag only when the Cents value is > 0
     let opt_cents = |name: &str, val: Option<Cents>| -> Option<String> {
@@ -388,6 +508,40 @@ mod tests {
     use crate::newtypes::Cents;
     use crate::tax_icms::IcmsTotals;
     use crate::types::IssqnTotData;
+
+    /// O cálculo inteiro dá o mesmo que o antigo, em ponto flutuante.
+    #[test]
+    fn centavos_inteiros_iguais_aos_de_ponto_flutuante() {
+        for cents in (0..200_000).chain([99_999_999, 123_456_789_012, 999_999_999_999_999]) {
+            let text = Cents(cents).to_string();
+            assert_eq!(text, crate::format_utils::format_cents(cents, 2));
+            assert_eq!(decimal_to_cents(&text), Some(cents));
+            let float = (text.parse::<f64>().unwrap() * 100.0).round() as i64;
+            assert_eq!(float, cents);
+        }
+        for (text, cents) in [("7", 700), ("7.5", 750), ("-1.25", -125), ("0.126", 13)] {
+            assert_eq!(decimal_to_cents(text), Some(cents), "{text}");
+        }
+    }
+
+    #[test]
+    fn centavos_recusam_o_que_nao_e_decimal_simples() {
+        for text in [
+            "",
+            "-",
+            ".5",
+            "+1",
+            "1,00",
+            "1e2",
+            "NaN",
+            "inf",
+            " 1",
+            "1.0.0",
+            "99999999999999999999",
+        ] {
+            assert_eq!(decimal_to_cents(text), None, "{text:?}");
+        }
+    }
 
     fn zero_icms() -> IcmsTotals {
         IcmsTotals::default()

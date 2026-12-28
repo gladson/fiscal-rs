@@ -30,7 +30,7 @@ record() { REGISTRY_WAIT_INTERVAL=1 ./scripts/record-remote-integrity.sh 0.8.2 "
 start late "$root/npm.json" 3
 REGISTRY_WAIT_TIMEOUT=60 record
 grep -q 'waiting for @immensa3g/fiscalbr@0.8.2' "$root/log"; grep -q 'waiting for fiscalbr-xsd@0.8.2' "$root/log"
-test "$(jq '(.npm | length) + (.crates | length)' "$root/record.json")" = 13
+test "$(jq '(.npm | length) + (.crates | length)' "$root/record.json")" = 15
 jq -r '.npm[] | [.name,.version,.integrity] | @tsv' "$root/record.json" > "$root/npm.tsv"
 jq -r '.crates[] | [.name,.version,.integrity] | @tsv' "$root/record.json" > "$root/crates.tsv"
 ./scripts/verify-remote-publications.sh "$root/npm.tsv" "$root/crates.tsv" >/dev/null

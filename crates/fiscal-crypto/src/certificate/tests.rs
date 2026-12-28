@@ -2,6 +2,7 @@ use super::c14n::*;
 use super::pfx::*;
 use super::sign::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use fiscal_core::FiscalError;
 
 // Path to the test PFX in the fixtures directory
 fn test_pfx_cnpj() -> Vec<u8> {
@@ -767,4 +768,159 @@ fn canonicalize_keeps_gt_inside_attribute_value() {
 fn extract_element_id_ignores_gt_in_earlier_attribute() {
     let xml = r#"<infNFe a="x>y" Id="NFe123" versao="4.00"></infNFe>"#;
     assert_eq!(extract_element_id(xml, "infNFe").unwrap(), "NFe123");
+}
+
+// ── NFS-e Via ─────────────────────────────────────────────────
+
+type ViaSigner = fn(&str, &str, &str, SignatureAlgorithm) -> Result<String, FiscalError>;
+
+const VIA_NS: &str = "http://www.sped.fazenda.gov.br/nfsevia";
+
+/// Synthetic NFS-e Via documents: only the structure needed for signing.
+fn via_documents() -> [(ViaSigner, &'static str, &'static str, String); 2] {
+    let doc = |parent: &str, inf: &str, id: &str| {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><{parent} xmlns="{VIA_NS}" versao="1.01"><{inf} id="{id}"><tpAmb>2</tpAmb><xLocOper>Praça "A" &amp; B</xLocOper></{inf}></{parent}>"#
+        )
+    };
+    [
+        (
+            sign_nfse_via_xml_with_algorithm,
+            "infNFSeVia",
+            "VIA123",
+            doc("NFSeVia", "infNFSeVia", "VIA123"),
+        ),
+        (
+            sign_nfse_via_evento_xml_with_algorithm,
+            "infEventoVia",
+            "EVT123",
+            doc("evento", "infEventoVia", "EVT123"),
+        ),
+    ]
+}
+
+fn text_between<'a>(xml: &'a str, start: &str, end: &str) -> &'a str {
+    let from = xml.find(start).unwrap() + start.len();
+    &xml[from..from + xml[from..].find(end).unwrap()]
+}
+
+/// Check the digest of `inf` and the RSA signature of `SignedInfo`, building
+/// both canonical forms here instead of calling the signing code.
+fn via_signature_is_valid(signed: &str, inf: &str, algorithm: SignatureAlgorithm) -> bool {
+    use pkcs8::DecodePrivateKey as _;
+    use rsa::pkcs1v15::Pkcs1v15Sign;
+    use sha1::Digest as _;
+
+    let hash = |data: &str| match algorithm {
+        SignatureAlgorithm::Sha1 => sha1::Sha1::digest(data).to_vec(),
+        SignatureAlgorithm::Sha256 => sha2::Sha256::digest(data).to_vec(),
+    };
+    let body = text_between(signed, &format!("<{inf} "), &format!("</{inf}>"));
+    let canonical = format!(r#"<{inf} xmlns="{VIA_NS}" {body}</{inf}>"#);
+    if text_between(signed, "<DigestValue>", "</DigestValue>") != BASE64.encode(hash(&canonical)) {
+        return false;
+    }
+
+    let signed_info = format!(
+        r#"<SignedInfo xmlns="http://www.w3.org/2000/09/xmldsig#">{}</SignedInfo>"#,
+        text_between(signed, "<SignedInfo>", "</SignedInfo>")
+    );
+    let digest_info: &[u8] = match algorithm {
+        SignatureAlgorithm::Sha1 => &[
+            0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04,
+            0x14,
+        ],
+        SignatureAlgorithm::Sha256 => &[
+            0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
+            0x01, 0x05, 0x00, 0x04, 0x20,
+        ],
+    };
+    let hashed = hash(&signed_info);
+    let scheme = Pkcs1v15Sign {
+        hash_len: Some(hashed.len()),
+        prefix: digest_info.into(),
+    };
+    let signature = BASE64
+        .decode(text_between(
+            signed,
+            "<SignatureValue>",
+            "</SignatureValue>",
+        ))
+        .unwrap();
+    let cert = load_certificate(&test_pfx_cnpj(), PASSWORD).unwrap();
+    rsa::RsaPrivateKey::from_pkcs8_pem(&cert.private_key)
+        .unwrap()
+        .to_public_key()
+        .verify(scheme, &hashed, &signature)
+        .is_ok()
+}
+
+#[test]
+fn sign_nfse_via_verifies_and_detects_tampering() {
+    let cert = load_certificate(&test_pfx_cnpj(), PASSWORD).unwrap();
+    for (sign, inf, id, xml) in via_documents() {
+        for (algorithm, name) in [
+            (SignatureAlgorithm::Sha1, "xmldsig#rsa-sha1"),
+            (SignatureAlgorithm::Sha256, "xmldsig-more#rsa-sha256"),
+        ] {
+            let signed = sign(&xml, &cert.private_key, &cert.certificate, algorithm).unwrap();
+            assert!(signed.contains(name));
+            assert!(signed.contains(&format!("<Reference URI=\"#{id}\">")));
+            assert!(signed.contains(&format!("</{inf}><Signature ")));
+            assert!(via_signature_is_valid(&signed, inf, algorithm));
+
+            let changed = signed.replace("<tpAmb>2<", "<tpAmb>1<");
+            assert!(!via_signature_is_valid(&changed, inf, algorithm));
+            let changed = signed.replace(&format!("URI=\"#{id}\""), "URI=\"#OUTRO\"");
+            assert!(!via_signature_is_valid(&changed, inf, algorithm));
+        }
+    }
+}
+
+#[test]
+fn sign_nfse_via_rejects_wrong_documents() {
+    let cert = load_certificate(&test_pfx_cnpj(), PASSWORD).unwrap();
+    let error = |sign: ViaSigner, xml: &str| {
+        sign(
+            xml,
+            &cert.private_key,
+            &cert.certificate,
+            SignatureAlgorithm::Sha1,
+        )
+        .unwrap_err()
+        .to_string()
+    };
+    let [(sign_note, .., note), (sign_event, .., event)] = via_documents();
+
+    for (sign, xml) in [(sign_note, &note), (sign_event, &event)] {
+        for wrong in [
+            xml.replace(" id=", " Id="),
+            xml.replace(" id=", " xml:id="),
+            xml.replace("123\"", "\"")
+                .replace("\"VIA\"", "\"\"")
+                .replace("\"EVT\"", "\"\""),
+        ] {
+            assert!(error(sign, &wrong).contains("has no id attribute"));
+        }
+        let signed = sign(
+            xml,
+            &cert.private_key,
+            &cert.certificate,
+            SignatureAlgorithm::Sha1,
+        )
+        .unwrap();
+        assert!(error(sign, &signed).contains("already signed"));
+    }
+    assert!(error(sign_note, &event).contains("element not found"));
+    assert!(error(sign_event, &note).contains("element not found"));
+    assert!(error(sign_note, &note.replace("</NFSeVia>", "")).contains("closing tag not found"));
+}
+
+#[test]
+fn existing_signers_still_require_uppercase_id() {
+    let cert = load_certificate(&test_pfx_cnpj(), PASSWORD).unwrap();
+    let xml = minimal_doc("DPS", "infDPS");
+    assert!(sign_dps_xml(&xml, &cert.private_key, &cert.certificate).is_ok());
+    let lowercase = xml.replace(" Id=", " id=");
+    assert!(sign_dps_xml(&lowercase, &cert.private_key, &cert.certificate).is_err());
 }
