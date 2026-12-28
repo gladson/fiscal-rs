@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "base64 0.22.1",
  "divan",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-core"
-version = "0.7.5"
+version = "0.7.6"
 dependencies = [
  "base64 0.22.1",
  "fiscalbr-xsd",
@@ -590,7 +590,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-crypto"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-cte"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
@@ -628,7 +628,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-ibscbs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fiscalbr-core",
  "fiscalbr-xsd",
@@ -639,7 +639,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-mdfe"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-nfse"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64 0.22.1",
  "fiscalbr-core",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-nfse-mun"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "fiscalbr-core",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-nfse-via"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "fiscalbr-core",
@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-sefaz"
-version = "0.7.4"
+version = "0.7.5"
 dependencies = [
  "base64 0.22.1",
  "fiscalbr-core",
@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "fiscalbr-xsd"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "libxml",
  "tempfile",

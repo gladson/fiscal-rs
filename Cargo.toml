@@ -19,7 +19,7 @@ resolver = "2"
 
 [package]
 name = "fiscalbr"
-version = "0.8.4"
+version = "0.8.5"
 edition = "2024"
 rust-version = "1.85"
 description = "Brazilian fiscal document library (NF-e/NFC-e) — Rust port of sped-nfe"
@@ -32,9 +32,9 @@ keywords = ["nfe", "nfce", "fiscal", "brazil", "sefaz"]
 categories = ["encoding", "cryptography", "web-programming"]
 
 [dependencies]
-fiscal_core = { package = "fiscalbr-core", path = "crates/fiscal-core", version = "0.7.5" }
-fiscal_crypto = { package = "fiscalbr-crypto", path = "crates/fiscal-crypto", version = "0.5.3" }
-fiscal_sefaz = { package = "fiscalbr-sefaz", path = "crates/fiscal-sefaz", version = "0.7.4" }
+fiscal_core = { package = "fiscalbr-core", path = "crates/fiscal-core", version = "0.7.6" }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "crates/fiscal-crypto", version = "0.5.4" }
+fiscal_sefaz = { package = "fiscalbr-sefaz", path = "crates/fiscal-sefaz", version = "0.7.5" }
 
 [lib]
 name = "fiscal"

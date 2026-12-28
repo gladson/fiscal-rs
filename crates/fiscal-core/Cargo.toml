@@ -1,6 +1,6 @@
 [package]
 name = "fiscalbr-core"
-version = "0.7.5"
+version = "0.7.6"
 edition = "2024"
 rust-version = "1.85"
 description = "Core types, tax calculations, and XML builder for Brazilian fiscal documents"
@@ -28,4 +28,4 @@ ts-rs = { version = "12", features = ["serde-compat"], optional = true }
 name = "fiscal_core"
 
 [dev-dependencies]
-fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.2", features = ["nfe"] }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.3", features = ["nfe"] }
