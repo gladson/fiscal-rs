@@ -13,3 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cálculo de alíquota efetiva, diferimento, valor do tributo e totais.
 - Tabelas oficiais de CST e cClassTrib (IT 2025.002 v1.80) e de cCredPres (v1.70), geradas a
   partir das planilhas do Portal da NF-e.
+- `adaptadores::nfe`: gera `gIBSCBS` e `IBSCBSTot` da NF-e e da NFC-e a partir do cálculo.
+- `conferir_nfe` e `conferir_valor_total_nfe`: apontam as regras da NT 2025.002 v1.62 que a
+  nota não cumpre. Aceitam R$ 0,01 de diferença e recusam R$ 0,02.

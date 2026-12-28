@@ -23,7 +23,7 @@ use crate::erro::{Erro, Result, Tributo};
 use crate::vigencia::Aliquotas;
 
 /// 100% com quatro casas.
-const CEM_POR_CENTO: i128 = 1_000_000;
+pub(crate) const CEM_POR_CENTO: i128 = 1_000_000;
 
 /// Maior valor dos leiautes: 15 dígitos inteiros e 2 decimais, em centavos.
 const VALOR_MAXIMO: i128 = 99_999_999_999_999_999;
@@ -79,7 +79,9 @@ impl Parametros {
         let valor = dividir(bruto, CEM_POR_CENTO) - v_dif;
         Ok(TributoCalculado {
             aliquota: self.aliquota,
+            reducao: self.reducao,
             aliquota_efetiva: (self.reducao.is_some() || self.redutor.is_some()).then_some(efetiva),
+            diferimento: self.diferimento,
             v_dif: centavos("o diferimento", v_dif)?,
             valor: centavos("o tributo", valor)?,
         })
@@ -150,8 +152,12 @@ impl Item {
 pub struct TributoCalculado {
     /// Alíquota nominal usada.
     pub aliquota: Rate4,
+    /// Redução pedida.
+    pub reducao: Option<Rate4>,
     /// Alíquota efetiva, quando houve redução ou redutor.
     pub aliquota_efetiva: Option<Rate4>,
+    /// Percentual de diferimento pedido.
+    pub diferimento: Option<Rate4>,
     /// Valor diferido.
     pub v_dif: Cents,
     /// Valor do tributo, já sem o diferimento.
@@ -214,7 +220,7 @@ pub fn totalizar(itens: &[ItemCalculado]) -> Result<Totais> {
 
 /// Divide valores não negativos; a metade exata sobe. Todo arredondamento do
 /// crate passa por aqui.
-fn dividir(numerador: i128, divisor: i128) -> i128 {
+pub(crate) fn dividir(numerador: i128, divisor: i128) -> i128 {
     (numerador + divisor / 2) / divisor
 }
 

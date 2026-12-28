@@ -94,6 +94,23 @@ pub enum Erro {
     /// O valor não cabe no leiaute dos documentos.
     #[error("{0} passa do maior valor aceito nos documentos")]
     ValorExcedido(&'static str),
+
+    /// Um campo da nota não é um número no formato do leiaute.
+    #[error("{campo} não é um número do leiaute: {valor:?}")]
+    NumeroInvalido {
+        /// Nome do campo.
+        campo: &'static str,
+        /// Texto recebido.
+        valor: String,
+    },
+
+    /// A nota usa um leiaute que não tem os grupos do IBS e da CBS.
+    #[error("a nota usa o leiaute PL_009, que não tem IBS nem CBS")]
+    LeiauteSemIbsCbs,
+
+    /// O `fiscal-core` não conseguiu gerar a nota.
+    #[error("a nota não pôde ser gerada: {0}")]
+    NotaInvalida(String),
 }
 
 /// Resultado das operações deste crate.
