@@ -13,11 +13,24 @@ readme = "README.md"
 
 [dependencies]
 fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.4" }
+reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
 serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+
+[features]
+default = []
+national-client = ["dep:reqwest", "dep:rustls", "dep:serde_json"]
 
 [dev-dependencies]
 fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.2" }
 fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1", features = ["nfse", "nfse_102"] }
+rcgen = { version = "0.13.2", default-features = false, features = ["pem", "ring"] }
+tokio = { version = "1.55.0", features = ["macros", "rt", "net", "io-util", "time"] }
 
 [lib]
 name = "fiscal_nfse"
+
+[[test]]
+name = "national_client"
+required-features = ["national-client"]

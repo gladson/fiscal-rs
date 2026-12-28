@@ -26,10 +26,20 @@
 
 /// String-based XML builder for the DPS document and events.
 pub mod builder;
+/// Infraestrutura HTTP/mTLS opcional para as APIs nacionais documentadas.
+#[cfg(feature = "national-client")]
+pub mod national_client;
 /// Public data structures and explicit XML builder for NFS-e Nacional 1.02 (NT009).
 pub mod nfse_102;
 /// Public data structures for the DPS XML blocks.
 pub mod types;
+
+#[cfg(feature = "national-client")]
+pub use national_client::{
+    Ambiente as NationalAmbiente, Cliente as NationalCliente, Configuracao as NationalConfiguracao,
+    CorpoResposta as NationalCorpoResposta, Erro as NationalErro, ErroFiscal as NationalErroFiscal,
+    Resposta as NationalResposta, Servico as NationalServico,
+};
 
 pub use builder::{build_dps_xml, build_nfse_cancelamento};
 pub use types::DpsBuildData;
