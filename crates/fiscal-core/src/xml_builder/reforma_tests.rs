@@ -453,6 +453,17 @@ fn ii_da_internacao_nao_entra_no_total() {
     assert!(internada.contains("<vNFTot>2050.00</vNFTot>"));
 }
 
+fn veiculo_faturamento_direto() -> VeicProdData {
+    serde_json::from_value(serde_json::json!({
+        "tpOp": "2", "chassi": "9BWZZZ377VT004251", "cCor": "1", "xCor": "Azul",
+        "pot": "1", "cilin": "1", "pesoL": "1", "pesoB": "1", "nSerie": "1",
+        "tpComb": "01", "nMotor": "1", "cmt": "1", "dist": "1", "anoMod": "2027",
+        "anoFab": "2027", "tpPint": "1", "tpVeic": "01", "espVeic": "1", "vin": "N",
+        "condVeic": "1", "cMod": "1", "cCorDenatran": "01", "lota": "1", "tpRest": "0",
+    }))
+    .unwrap()
+}
+
 /// A opção pode faltar no JSON, e o padrão soma a ST. Com ela, o XML continua válido.
 #[test]
 fn faturamento_direto_sem_st_no_json() {
@@ -467,16 +478,7 @@ fn faturamento_direto_sem_st_no_json() {
     carro.icms_v_bc_fcp_st = Some(Cents(100_000));
     carro.icms_p_fcp_st = Some(Rate(200));
     carro.icms_v_fcp_st = Some(Cents(2_000));
-    carro.veic_prod = Some(
-        serde_json::from_value(serde_json::json!({
-            "tpOp": "2", "chassi": "9BWZZZ377VT004251", "cCor": "1", "xCor": "Azul",
-            "pot": "1", "cilin": "1", "pesoL": "1", "pesoB": "1", "nSerie": "1",
-            "tpComb": "01", "nMotor": "1", "cmt": "1", "dist": "1", "anoMod": "2027",
-            "anoFab": "2027", "tpPint": "1", "tpVeic": "01", "espVeic": "1", "vin": "N",
-            "condVeic": "1", "cMod": "1", "cCorDenatran": "01", "lota": "1", "tpRest": "0",
-        }))
-        .unwrap(),
-    );
+    carro.veic_prod = Some(veiculo_faturamento_direto());
     let mut json = serde_json::to_value(&nota).unwrap();
     let campos = json.as_object_mut().unwrap();
     assert_eq!(
@@ -494,6 +496,99 @@ fn faturamento_direto_sem_st_no_json() {
     validar(&com_opcao);
     assert!(com_opcao.contains("<vST>120.00</vST><vFCPST>20.00</vFCPST>"));
     assert!(com_opcao.contains("<vNF>1000.00</vNF>"));
+}
+
+/// Nota com um item de R$ 1.000,00, R$ 120,00 de ICMS-ST e R$ 20,00 de FCP-ST.
+fn nota_com_fcp_st(regime: TaxRegime, situacao: &str) -> InvoiceBuildData {
+    let mut nota = nota();
+    nota.issuer.tax_regime = regime;
+    let item = &mut nota.items[0];
+    item.icms_cst = situacao.into();
+    item.icms_mod_bc = Some(3);
+    item.icms_mod_bc_st = Some(4);
+    item.icms_v_bc_st = Some(Cents(100_000));
+    item.icms_p_icms_st = Some(Rate(1_200));
+    item.icms_v_icms_st = Some(Cents(12_000));
+    item.icms_v_bc_fcp_st = Some(Cents(100_000));
+    item.icms_p_fcp_st = Some(Rate(200));
+    item.icms_v_fcp_st = Some(Cents(2_000));
+    item.icms_p_cred_sn = Some(Rate(0));
+    item.icms_v_cred_icms_sn = Some(Cents(0));
+    nota
+}
+
+/// O FCP-ST entra em `vFCPST`, `vNF`, `vItem` e `vNFTot` com CSOSN, como já entrava com CST.
+#[test]
+fn fcp_st_entra_nos_totais_com_csosn_e_com_cst() {
+    use CalculationMethod::{RtcByDate, V1, V2};
+    for (regime, situacao) in [
+        (TaxRegime::SimplesNacional, "201"),
+        (TaxRegime::SimplesNacional, "202"),
+        (TaxRegime::SimplesNacional, "203"),
+        (TaxRegime::SimplesNacional, "900"),
+        (TaxRegime::Normal, "10"),
+    ] {
+        for metodo in [V1, V2, RtcByDate] {
+            let mut nota = nota_com_fcp_st(regime, situacao);
+            nota.calculation_method = metodo;
+            nota.items[0].ibs_cbs = Some(IbsCbsData::new("410", "410999"));
+            // Dois itens: o total é a soma, e não o valor do último.
+            let mut segundo = nota.items[0].clone();
+            segundo.item_number = 2;
+            nota.items.push(segundo);
+            nota.ibs_cbs_tot = Some(IbsCbsTotData::new("0.00"));
+            let xml = gerar(&nota);
+            validar(&xml);
+            let caso = format!("{situacao} {metodo:?}\n{xml}");
+            assert!(xml.contains("<vST>240.00</vST>"), "{caso}");
+            assert!(xml.contains("<vFCPST>40.00</vFCPST>"), "{caso}");
+            assert!(xml.contains("<vNF>2280.00</vNF>"), "{caso}");
+            assert_eq!(xml.matches("<vItem>1140.00</vItem>").count(), 2, "{caso}");
+            assert!(xml.contains("<vNFTot>2280.00</vNFTot>"), "{caso}");
+        }
+    }
+}
+
+/// CSOSN sem ST ignora o FCP-ST informado, e com ST mas sem FCP-ST o total é zero.
+#[test]
+fn csosn_sem_fcp_st_nao_muda_os_totais() {
+    let gerar_com = |situacao: &str, com_fcp: bool| {
+        let mut nota = nota_com_fcp_st(TaxRegime::SimplesNacional, situacao);
+        if !com_fcp {
+            let item = &mut nota.items[0];
+            (item.icms_v_bc_fcp_st, item.icms_p_fcp_st) = (None, None);
+            item.icms_v_fcp_st = None;
+        }
+        let xml = gerar(&nota);
+        validar(&xml);
+        xml
+    };
+    for (situacao, com_fcp, v_nf) in [
+        ("102", true, "1000.00"),
+        ("500", true, "1000.00"),
+        ("202", false, "1120.00"),
+        ("900", false, "1120.00"),
+    ] {
+        let xml = gerar_com(situacao, com_fcp);
+        assert!(xml.contains("<vFCPST>0.00</vFCPST>"), "{situacao}\n{xml}");
+        assert!(
+            xml.contains(&format!("<vNF>{v_nf}</vNF>")),
+            "{situacao}\n{xml}"
+        );
+    }
+}
+
+/// `faturamento_direto_sem_st` também tira do `vNF` o FCP-ST do item com CSOSN.
+#[test]
+fn faturamento_direto_sem_st_tira_o_fcp_st_do_csosn() {
+    let mut nota = nota_com_fcp_st(TaxRegime::SimplesNacional, "202");
+    nota.items[0].veic_prod = Some(veiculo_faturamento_direto());
+    assert!(gerar(&nota).contains("<vNF>1140.00</vNF>"));
+    nota.faturamento_direto_sem_st = true;
+    let xml = gerar(&nota);
+    validar(&xml);
+    assert!(xml.contains("<vST>120.00</vST><vFCPST>20.00</vFCPST>"));
+    assert!(xml.contains("<vNF>1000.00</vNF>"));
 }
 
 #[test]

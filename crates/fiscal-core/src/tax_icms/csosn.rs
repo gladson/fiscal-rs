@@ -297,6 +297,7 @@ pub fn build_icms_csosn_xml(
         } => {
             totals.v_bc_st = accum(totals.v_bc_st, Some(*v_bc_st));
             totals.v_st = accum(totals.v_st, Some(*v_icms_st));
+            totals.v_fcp_st = accum(totals.v_fcp_st, *v_fcp_st);
 
             let mut fields_opt: Vec<Option<TaxField>> = vec![
                 Some(TaxField::new("orig", orig.as_str())),
@@ -360,6 +361,7 @@ pub fn build_icms_csosn_xml(
         } => {
             totals.v_bc_st = accum(totals.v_bc_st, Some(*v_bc_st));
             totals.v_st = accum(totals.v_st, Some(*v_icms_st));
+            totals.v_fcp_st = accum(totals.v_fcp_st, *v_fcp_st);
 
             let mut fields_opt: Vec<Option<TaxField>> = vec![
                 Some(TaxField::new("orig", orig.as_str())),
@@ -446,6 +448,7 @@ pub fn build_icms_csosn_xml(
             totals.v_icms = accum(totals.v_icms, *v_icms);
             totals.v_bc_st = accum(totals.v_bc_st, *v_bc_st);
             totals.v_st = accum(totals.v_st, *v_icms_st);
+            totals.v_fcp_st = accum(totals.v_fcp_st, *v_fcp_st);
 
             let orig_val = if orig.is_empty() {
                 None
