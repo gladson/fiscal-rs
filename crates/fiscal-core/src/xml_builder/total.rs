@@ -197,10 +197,13 @@ pub fn build_total(
 /// Como [`build_total`], mas recusa valores fora do leiaute e aceita
 /// [`CalculationMethod::RtcByDate`].
 ///
-/// Com `RtcByDate`, `vNFTot = vNF + v_item_extra`, em que `v_item_extra` é quanto a
-/// soma dos `vItem` passa do `vNF`. Nos outros métodos ele é ignorado.
+/// Com `RtcByDate`, `vNFTot` é a soma dos `vItem`: `v_item_extra` é quanto ela passa do
+/// `vNF` calculado sem `v_nf_sem_st`. Nos outros métodos ele é ignorado.
 ///
 /// `v_prod_liq_tot` é a soma dos `vProdLiq` e sai em `vProdLiqTot`, só no PL_010.
+///
+/// `v_nf_sem_st` deixa `vST`, `vFCPST`, `vICMSMonoReten` e `vIPIDevol` fora do `vNF`, como na
+/// exceção 1 da regra W16-10. Quem chama confere se há faturamento direto na nota.
 ///
 /// # Errors
 ///
@@ -220,8 +223,14 @@ pub fn try_build_total(
     v_nf_tot_override: Option<Cents>,
     v_item_extra: i64,
     v_prod_liq_tot: Option<Cents>,
+    v_nf_sem_st: bool,
 ) -> Result<String, FiscalError> {
-    let v_nf = calculate_v_nf(total_products, icms, other, issqn_tot, calculation_method);
+    let v_nf_cheio = calculate_v_nf(total_products, icms, other, issqn_tot, calculation_method);
+    let v_nf = if v_nf_sem_st {
+        v_nf_cheio - (icms.v_st.0 + icms.v_fcp_st.0 + icms.v_icms_mono_reten.0 + other.v_ipi_devol)
+    } else {
+        v_nf_cheio
+    };
     let v_nf_tot = match (v_nf_tot_override, ibs_cbs_tot) {
         (Some(v), _) => v.0,
         (None, Some(t)) if schema_version.is_pl010() => {
@@ -229,7 +238,8 @@ pub fn try_build_total(
                 .map(|(name, value)| layout_cents(name, value))
                 .sum::<Result<i64, _>>()?;
             match calculation_method {
-                CalculationMethod::RtcByDate => v_nf + v_item_extra,
+                // A diferença dos vItem é medida contra o vNF com a ST.
+                CalculationMethod::RtcByDate => v_nf_cheio + v_item_extra,
                 CalculationMethod::V1 | CalculationMethod::V2 => v_nf + taxes,
             }
         }
@@ -682,6 +692,45 @@ mod tests {
             None,
         );
         assert!(!xml.contains("<ISSQNtot>"));
+    }
+
+    /// A exceção 1 da W16-10 tira quatro valores do `vNF` e mantém PIS-ST e COFINS-ST.
+    #[test]
+    fn v_nf_sem_st() {
+        let icms = IcmsTotals {
+            v_st: Cents(1),
+            v_fcp_st: Cents(10),
+            v_icms_mono_reten: Cents(100),
+            ..zero_icms()
+        };
+        let other = OtherTotals {
+            v_ipi_devol: 1_000,
+            v_pis_st: 10_000,
+            v_cofins_st: 100_000,
+            ..zero_other()
+        };
+        let v_nf = |sem_st| {
+            let xml = try_build_total(
+                1_000_000,
+                &icms,
+                &other,
+                None,
+                None,
+                None,
+                None,
+                SchemaVersion::PL009,
+                default_method(),
+                None,
+                0,
+                None,
+                sem_st,
+            );
+            let xml = xml.unwrap();
+            let fim = xml.split_once("<vNF>").unwrap().1;
+            fim.split_once('<').unwrap().0.to_owned()
+        };
+        assert_eq!(v_nf(false), "11111.11");
+        assert_eq!(v_nf(true), "11100.00");
     }
 
     #[test]

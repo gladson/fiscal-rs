@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   campo em português. O pacote publicado mantém os comentários.
 - `calcularIbsCbs`, `conferirNfe` e `conferirNfse`: cálculo e conferência do IBS e da CBS.
   Experimentais.
+- `faturamentoDiretoSemSt`: opção da nota que deixa a ST fora do `vNF` no faturamento direto
+  de veículo novo. O padrão não muda.
 - `addInfPaa`: inclui o Provedor de Assinatura e Autorização no XML.
 
 ### Changed

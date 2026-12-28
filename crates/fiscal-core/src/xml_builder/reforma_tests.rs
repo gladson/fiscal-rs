@@ -453,6 +453,49 @@ fn ii_da_internacao_nao_entra_no_total() {
     assert!(internada.contains("<vNFTot>2050.00</vNFTot>"));
 }
 
+/// A opção pode faltar no JSON, e o padrão soma a ST. Com ela, o XML continua válido.
+#[test]
+fn faturamento_direto_sem_st_no_json() {
+    let mut nota = nota();
+    let carro = &mut nota.items[0];
+    carro.icms_cst = "10".into();
+    carro.icms_mod_bc = Some(3);
+    carro.icms_mod_bc_st = Some(4);
+    carro.icms_v_bc_st = Some(Cents(100_000));
+    carro.icms_p_icms_st = Some(Rate(1_200));
+    carro.icms_v_icms_st = Some(Cents(12_000));
+    carro.icms_v_bc_fcp_st = Some(Cents(100_000));
+    carro.icms_p_fcp_st = Some(Rate(200));
+    carro.icms_v_fcp_st = Some(Cents(2_000));
+    carro.veic_prod = Some(
+        serde_json::from_value(serde_json::json!({
+            "tpOp": "2", "chassi": "9BWZZZ377VT004251", "cCor": "1", "xCor": "Azul",
+            "pot": "1", "cilin": "1", "pesoL": "1", "pesoB": "1", "nSerie": "1",
+            "tpComb": "01", "nMotor": "1", "cmt": "1", "dist": "1", "anoMod": "2027",
+            "anoFab": "2027", "tpPint": "1", "tpVeic": "01", "espVeic": "1", "vin": "N",
+            "condVeic": "1", "cMod": "1", "cCorDenatran": "01", "lota": "1", "tpRest": "0",
+        }))
+        .unwrap(),
+    );
+    let mut json = serde_json::to_value(&nota).unwrap();
+    let campos = json.as_object_mut().unwrap();
+    assert_eq!(
+        campos.remove("faturamentoDiretoSemSt"),
+        Some(serde_json::Value::Bool(false))
+    );
+    let padrao: InvoiceBuildData = serde_json::from_value(json.clone()).unwrap();
+    let padrao = gerar(&padrao);
+    validar(&padrao);
+    assert!(padrao.contains("<vNF>1140.00</vNF>"));
+
+    json["faturamentoDiretoSemSt"] = true.into();
+    let com_opcao: InvoiceBuildData = serde_json::from_value(json).unwrap();
+    let com_opcao = gerar(&com_opcao);
+    validar(&com_opcao);
+    assert!(com_opcao.contains("<vST>120.00</vST><vFCPST>20.00</vFCPST>"));
+    assert!(com_opcao.contains("<vNF>1000.00</vNF>"));
+}
+
 #[test]
 fn grupos_que_nao_podem_ir_juntos_ou_vazios() {
     let erro = |alterar: fn(&mut InvoiceBuildData)| {

@@ -147,6 +147,36 @@ test('soIbsCbs tira ICMS, PIS e COFINS', () => {
   assert.doesNotMatch(xml, /<ICMS>|<PIS>|<COFINS>/)
 })
 
+test('faturamentoDiretoSemSt tira a ST do vNF só quando pedido', () => {
+  const vNF = (opcao, tpOp = '2') => {
+    const n = nota((n) => {
+      Object.assign(n.items[0], {
+        icmsCst: '10',
+        icmsModBc: 3,
+        icmsModBcSt: 4,
+        icmsVBcSt: 100000,
+        icmsPIcmsSt: 1200,
+        icmsVIcmsSt: 12000,
+        veicProd: Object.fromEntries(
+          (
+            'tpOp chassi cCor xCor pot cilin pesoL pesoB nSerie tpComb nMotor cmt dist anoMod anoFab tpPint ' +
+            'tpVeic espVeic vin condVeic cMod cCorDenatran lota tpRest'
+          )
+            .split(' ')
+            .map((campo) => [campo, '1']),
+        ),
+      })
+      n.items[0].veicProd.tpOp = tpOp
+      if (opcao !== undefined) n.faturamentoDiretoSemSt = opcao
+    })
+    return fiscal.buildInvoice(n).xml.match(/<vNF>([^<]*)</)[1]
+  }
+  assert.equal(vNF(undefined), '2120.00')
+  assert.equal(vNF(false), '2120.00')
+  assert.equal(vNF(true), '2000.00')
+  assert.equal(vNF(true, '1'), '2120.00')
+})
+
 test('addInfPaa inclui o grupo uma vez só', () => {
   const dados = { cnpjPaa: '12345678000195', signatureValue: 'YXNz', modulus: 'bW9k', exponent: 'AQAB' }
   const xml = fiscal.addInfPaa(fiscal.buildInvoice(nota()).xml, dados)

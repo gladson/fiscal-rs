@@ -4,7 +4,7 @@
 mod comum;
 
 use comum::{nota, produto};
-use fiscal_core::newtypes::{Cents, IbgeCode, Rate4};
+use fiscal_core::newtypes::{Cents, IbgeCode, Rate, Rate4};
 use fiscal_core::tax_ibs_cbs::*;
 use fiscal_core::types::*;
 use fiscal_ibscbs::adaptadores::nfe;
@@ -727,21 +727,38 @@ fn v_item_e_v_nf_tot() {
     assert_eq!(regras(&importacao), []);
     for (tp_op, esperadas) in [("1", vec![item]), ("2", vec![(Some(1), "VB01-20")])] {
         let mut veiculo = nota.clone();
-        let campos = serde_json::json!({
-            "tpOp": tp_op, "chassi": "", "cCor": "", "xCor": "", "pot": "", "cilin": "",
-            "pesoL": "", "pesoB": "", "nSerie": "", "tpComb": "", "nMotor": "", "cmt": "",
-            "dist": "", "anoMod": "", "anoFab": "", "tpPint": "", "tpVeic": "", "espVeic": "",
-            "vin": "", "condVeic": "", "cMod": "", "cCorDenatran": "", "lota": "", "tpRest": "",
-        });
-        veiculo.items[0].veic_prod = Some(serde_json::from_value(campos).unwrap());
+        veiculo.items[0].veic_prod = Some(veic_prod(tp_op));
         assert_eq!(regras(&veiculo), esperadas, "tpOp {tp_op}");
     }
+
+    // A opção que tira a ST do vNF não mexe em vItem nem em vNFTot.
+    let mut direto = nota_de_2027();
+    direto.calculation_method = CalculationMethod::RtcByDate;
+    direto.faturamento_direto_sem_st = true;
+    direto.items[0].icms_cst = "10".into();
+    direto.items[0].icms_mod_bc = Some(3);
+    direto.items[0].icms_mod_bc_st = Some(4);
+    direto.items[0].icms_v_bc_st = Some(Cents(100_000));
+    direto.items[0].icms_p_icms_st = Some(Rate(1_200));
+    direto.items[0].icms_v_icms_st = Some(Cents(12_000));
+    direto.items[0].veic_prod = Some(veic_prod("2"));
+    assert_eq!(regras(&direto), []);
 
     // O item com indTot 0 não entra no vNFTot.
     let mut nota = nota_calculada("2027-03-01", "000001", 2, |_| {});
     nota.calculation_method = CalculationMethod::RtcByDate;
     nota.items[1].ind_tot = Some(0);
     assert_eq!(regras(&nota), []);
+}
+
+fn veic_prod(tp_op: &str) -> VeicProdData {
+    serde_json::from_value(serde_json::json!({
+        "tpOp": tp_op, "chassi": "", "cCor": "", "xCor": "", "pot": "", "cilin": "",
+        "pesoL": "", "pesoB": "", "nSerie": "", "tpComb": "", "nMotor": "", "cmt": "",
+        "dist": "", "anoMod": "", "anoFab": "", "tpPint": "", "tpVeic": "", "espVeic": "",
+        "vin": "", "condVeic": "", "cMod": "", "cCorDenatran": "", "lota": "", "tpRest": "",
+    }))
+    .unwrap()
 }
 
 #[test]

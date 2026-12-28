@@ -92,6 +92,17 @@ pub struct InvoiceBuildData {
     pub only_ascii: bool,
     #[serde(default)]
     pub calculation_method: CalculationMethod,
+    /// No faturamento direto de veículo novo (`veicProd/tpOp` 2), deixa `vST`, `vFCPST`,
+    /// `vICMSMonoReten` e `vIPIDevol` fora do `vNF`. Padrão: `false`, que os soma.
+    ///
+    /// É a exceção 1 da regra W16-10 (NT 2025.002 v1.62), de aplicação facultativa pela
+    /// SEFAZ. Ela trata a nota toda: basta um item com `tpOp` 2 para os quatro totais
+    /// saírem da soma, mesmo a parte dos outros itens. Sem esse item, a opção não faz nada.
+    ///
+    /// Os campos do item e os quatro totais continuam no XML. `vNFTot` acompanha o `vNF` em
+    /// `V1` e `V2` e não muda em `RtcByDate`, que já segue a regra VB01-20.
+    #[serde(default)]
+    pub faturamento_direto_sem_st: bool,
 }
 
 fn default_one() -> u32 {
