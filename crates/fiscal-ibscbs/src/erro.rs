@@ -95,9 +95,17 @@ pub enum Erro {
     #[error("não há fórmula de base de cálculo da NFS-e para {0}")]
     BaseSemFormula(FiscalDate),
 
-    /// O cClassTrib exige tributação regular, que a prévia da NFS-e não calcula.
-    #[error("a prévia não calcula a tributação regular, exigida pelo cClassTrib {0}")]
-    PreviaIndisponivel(&'static str),
+    /// O cClassTrib exige tributação regular, e a DPS não a informa.
+    #[error("o cClassTrib {0} exige gTribRegular, que falta na DPS")]
+    TributacaoRegularAusente(&'static str),
+
+    /// O texto não é o XML de uma NFS-e nacional 1.02.
+    #[error("não é uma NFS-e nacional 1.02: {0}")]
+    XmlInvalido(String),
+
+    /// Falta no XML um campo que o leiaute exige.
+    #[error("falta {0} no XML")]
+    CampoAusente(&'static str),
 
     /// O valor não cabe no leiaute dos documentos.
     #[error("{0} passa do maior valor aceito nos documentos")]

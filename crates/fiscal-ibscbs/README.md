@@ -103,8 +103,26 @@ assert_eq!(divergencias[0].regra, "E1582"); // R$ 0,02 de diferença
 # Ok::<(), fiscal_ibscbs::Erro>(())
 ```
 
-- As regras são as do Anexo I v1.02, da produção restrita. O módulo não lê XML e não depende
-  do `fiscalbr-nfse`.
+`ler_nfse` preenche a operação e o grupo devolvido a partir do XML da NFS-e:
+
+```rust,no_run
+use fiscal_ibscbs::nfse::{conferir_nfse, ler_nfse};
+
+let xml = std::fs::read("nfse.xml").unwrap();
+if let Some(nota) = ler_nfse(&xml)? {
+    let divergencias = conferir_nfse(&nota.operacao, nota.ibs_cbs.as_ref())?;
+    println!("{} divergências", divergencias.len());
+}
+# Ok::<(), fiscal_ibscbs::Erro>(())
+```
+
+- **Ler o XML não valida a assinatura** nem o esquema, e a conferência só cobre o IBS e a CBS.
+  Uma nota sem divergências pode ser falsa, estar cancelada ou ter erro em outro campo.
+- As regras são as do Anexo I v1.02, da produção restrita. O módulo não depende do
+  `fiscalbr-nfse`.
+- A conferência cobre compra governamental (redutor e soma no ente comprador), crédito
+  presumido e tributação regular. A prévia não calcula o crédito presumido, porque o
+  percentual não está na DPS.
 - A base desconta PIS e COFINS só em 2026, e o total soma IBS e CBS a partir de 2027.
 - R$ 0,01 de diferença é aceito nos valores que o anexo compara com a calculadora oficial. A
   base (E1530) e o total (E1555) devem ser exatos.
