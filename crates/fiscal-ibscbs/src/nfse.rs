@@ -6,10 +6,10 @@
 //! - [`conferir_dps`]: classificação e grupos da DPS, antes do envio.
 //! - [`prever`]: o grupo `IBSCBS` que a NFS-e deve trazer.
 //! - [`conferir_nfse`]: compara o grupo que voltou com as fórmulas oficiais.
+//! - [`ler_nfse`]: preenche [`Operacao`] e [`IbsCbs`] com o XML da NFS-e devolvida.
 //!
 //! As regras são as do Anexo I v1.02, de 10/12/2026, da produção restrita. O módulo
-//! não lê nem gera XML e não depende do `fiscalbr-nfse`: quem chama preenche
-//! [`Operacao`] e [`IbsCbs`].
+//! não gera XML e não depende do `fiscalbr-nfse`.
 //!
 //! # Tolerância
 //!
@@ -37,12 +37,24 @@
 //! - **Falta do `gIBSCBS` na DPS.** O Anexo I v1.02 só publica código para o grupo
 //!   indevido (E0961). A falta sai como [`GRUPO_AUSENTE`], sem código de rejeição.
 //!
+//! - **Compra governamental.** O anexo manda comparar com a calculadora, sem descrever a
+//!   conta. O módulo segue a da NF-e (NT 2025.002 v1.62): a partir de 2027, a alíquota do
+//!   ente comprador recebe a soma e a dos outros é zero; `gTribCompraGov` traz as
+//!   alíquotas de antes da soma, com a redução e o redutor. Até 28/02/2027, a conferência
+//!   aceita também as alíquotas sem a soma.
+//! - **Redutor.** O leiaute tem um só `pRedutor` e o aplica aos três tributos, mas o único
+//!   percentual publicado (39,7%, para 2027) é o da CBS. A prévia usa esse; a conferência
+//!   usa o que veio na nota e não confere o valor dele.
+//! - **Crédito presumido.** O leiaute traz a fórmula do valor, mas o anexo não publica
+//!   rejeição para ela. A diferença sai como [`CREDITO_PRESUMIDO`], sem código. Na tabela
+//!   de hoje, nenhum cClassTrib da NFS-e aceita `cCredPres`: na DPS, todos dão E0962.
+//!
 //! # O que não é conferido
 //!
-//! - Compra governamental e crédito presumido. Não use o módulo em uma nota com
-//!   `tpEnteGov` ou `cCredPres`.
-//! - A alíquota nominal dos códigos com alíquota uniforme ou fixa e as alíquotas da
-//!   tributação regular.
+//! - A alíquota nominal dos códigos com alíquota uniforme ou fixa. Neles, `gTribRegular` e
+//!   `gTribCompraGov` são conferidos só pela conta do valor.
+//! - O percentual do crédito presumido, que a tabela oficial descreve em texto, e as
+//!   alíquotas de `gTribRegular` em compra governamental, sem regra publicada.
 //! - A origem dos ajustes da base, a localidade de incidência, o ISSQN, o `vLiq` e as
 //!   demais regras da DPS.
 
@@ -52,10 +64,15 @@ use fiscal_core::newtypes::{Cents, Rate4};
 use crate::calculo::{Item, Parametros, TributoCalculado, centavos};
 use crate::classificacao::{
     CClassTrib, Documento, Grupo, Regra, TipoAliquota, classificar as buscar_classe,
+    credito_presumido,
 };
 use crate::conferencia::{Codigo, Divergencia, TOLERANCIA, diferenca, parcela};
 use crate::erro::{Erro, Result, Tributo};
-use crate::vigencia::{Aliquotas, aliquota_aceita};
+use crate::vigencia::{Aliquotas, DE_2026, redutor_cbs, vigencia_em};
+
+mod leitor;
+
+pub use leitor::{NfseLida, ler_nfse};
 
 /// Identificador **deste crate, não oficial**, da falta do `gIBSCBS` na DPS quando o CST
 /// tem tributação.
@@ -66,6 +83,24 @@ use crate::vigencia::{Aliquotas, aliquota_aceita};
 /// [`Divergencia::rejeicao`] é `None`.
 pub const GRUPO_AUSENTE: &str = "fiscalbr:gIBSCBS-ausente";
 
+/// Identificador **deste crate, não oficial**, do valor de crédito presumido diferente de
+/// `vBC` vezes o percentual da nota. O leiaute traz a fórmula, mas o Anexo I v1.02 não
+/// publica rejeição para ela, então a [`Divergencia::rejeicao`] é `None`.
+pub const CREDITO_PRESUMIDO: &str = "fiscalbr:vCredPres";
+
+/// Ente que compra o serviço (`tpEnteGov`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnteGov {
+    /// 1, União.
+    Uniao,
+    /// 2, Estado.
+    Estado,
+    /// 3, Distrito Federal.
+    DistritoFederal,
+    /// 4, Município.
+    Municipio,
+}
+
 /// Um valor para cada tributo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PorTributo<T> {
@@ -75,6 +110,30 @@ pub struct PorTributo<T> {
     pub ibs_mun: T,
     /// CBS.
     pub cbs: T,
+}
+
+const TRIBUTOS: PorTributo<Tributo> = PorTributo {
+    ibs_uf: Tributo::IbsUf,
+    ibs_mun: Tributo::IbsMun,
+    cbs: Tributo::Cbs,
+};
+
+impl<T: Copy> PorTributo<T> {
+    fn de(&self, tributo: Tributo) -> T {
+        match tributo {
+            Tributo::IbsUf => self.ibs_uf,
+            Tributo::IbsMun => self.ibs_mun,
+            Tributo::Cbs => self.cbs,
+        }
+    }
+
+    fn converter<U>(self, mut f: impl FnMut(T) -> Result<U>) -> Result<PorTributo<U>> {
+        Ok(PorTributo {
+            ibs_uf: f(self.ibs_uf)?,
+            ibs_mun: f(self.ibs_mun)?,
+            cbs: f(self.cbs)?,
+        })
+    }
 }
 
 /// Campos da DPS e da NFS-e que entram nas contas do IBS e da CBS.
@@ -109,6 +168,8 @@ pub struct Operacao {
     pub cst: String,
     /// `cClassTrib`.
     pub c_class_trib: String,
+    /// `tpEnteGov`, só em compra governamental.
+    pub ente_gov: Option<EnteGov>,
     /// `gIBSCBS` da DPS.
     pub g_ibs_cbs: Option<GrupoDps>,
 }
@@ -116,6 +177,8 @@ pub struct Operacao {
 /// Grupo `gIBSCBS` da DPS.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GrupoDps {
+    /// `cCredPres`.
+    pub c_cred_pres: Option<String>,
     /// `gTribRegular`.
     pub regular: Option<ClassificacaoRegular>,
     /// `gDif`: percentual diferido de cada tributo.
@@ -134,6 +197,8 @@ pub struct ClassificacaoRegular {
 /// Grupo `IBSCBS` da NFS-e.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct IbsCbs {
+    /// `pRedutor`, só em compra governamental.
+    pub p_redutor: Option<Rate4>,
     /// `valores`.
     pub valores: Option<Valores>,
     /// `totCIBS/vTotNF`.
@@ -142,8 +207,14 @@ pub struct IbsCbs {
     pub g_ibs: Option<TotalIbs>,
     /// `totCIBS/gCBS`.
     pub g_cbs: Option<Total>,
+    /// `totCIBS/gIBS/gIBSCredPres`.
+    pub cred_pres_ibs: Option<Parcela>,
+    /// `totCIBS/gCBS/gCBSCredPres`.
+    pub cred_pres_cbs: Option<Parcela>,
     /// `totCIBS/gTribRegular`.
-    pub g_trib_regular: Option<PorTributo<ValorRegular>>,
+    pub g_trib_regular: Option<PorTributo<Parcela>>,
+    /// `totCIBS/gTribCompraGov`.
+    pub g_trib_compra_gov: Option<PorTributo<Parcela>>,
 }
 
 /// Grupo `valores`: a base e as alíquotas.
@@ -186,12 +257,13 @@ pub struct Total {
     pub valor: Cents,
 }
 
-/// Alíquota e valor de um tributo em `gTribRegular`.
+/// Alíquota e valor de um tributo em `gTribRegular`, `gTribCompraGov`, `gIBSCredPres` ou
+/// `gCBSCredPres`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct ValorRegular {
-    /// `pAliqEfeRegIBSUF`, `pAliqEfeRegIBSMun` ou `pAliqEfeRegCBS`.
+pub struct Parcela {
+    /// Como `pAliqEfeRegIBSUF`, `pIBSUF` ou `pCredPresIBS`.
     pub aliquota: Rate4,
-    /// `vTribRegIBSUF`, `vTribRegIBSMun` ou `vTribRegCBS`.
+    /// Como `vTribRegIBSUF`, `vIBSUF` ou `vCredPresIBS`.
     pub valor: Cents,
 }
 
@@ -218,6 +290,7 @@ impl Operacao {
             v_liq: v_serv,
             cst: cst.into(),
             c_class_trib: c_class_trib.into(),
+            ente_gov: None,
             g_ibs_cbs: None,
         }
     }
@@ -234,7 +307,7 @@ impl Operacao {
         let v = |c: Cents| i128::from(c.0);
         let mut base =
             v(self.v_serv) - v(self.v_desc_incond) - v(self.v_calc_ajuste) - v(self.v_issqn);
-        if !self.c_trib_nac.starts_with("9903") {
+        if !self.locacao_de_imoveis() {
             base += v(self.v_ajuste_com_ext);
         }
         if ano == 2026 {
@@ -256,6 +329,10 @@ impl Operacao {
         i128::from(self.v_liq.0) + tributos
     }
 
+    fn locacao_de_imoveis(&self) -> bool {
+        self.c_trib_nac.starts_with("9903")
+    }
+
     /// Se a falta dos grupos é aceita.
     fn dispensada(&self) -> bool {
         self.simples_nacional && self.competencia.year() <= 2026
@@ -263,6 +340,50 @@ impl Operacao {
 
     fn diferimento(&self) -> Option<PorTributo<Rate4>> {
         self.g_ibs_cbs.as_ref()?.diferimento
+    }
+
+    fn c_cred_pres(&self) -> Option<&str> {
+        self.g_ibs_cbs.as_ref()?.c_cred_pres.as_deref()
+    }
+
+    /// Ente que recebe a soma das alíquotas. Em 2026 elas não mudam.
+    fn ente_da_soma(&self) -> Option<EnteGov> {
+        self.ente_gov.filter(|_| self.competencia.year() >= 2027)
+    }
+
+    /// Alíquotas padrão aceitas na competência, antes da soma da compra governamental.
+    fn nominais_aceitas(&self, tributo: Tributo) -> Result<Vec<Rate4>> {
+        let v = vigencia_em(self.competencia)?;
+        let mut aceitas = vec![Aliquotas::vigentes(self.competencia)?.de(tributo)];
+        if v.aceita_2026 {
+            aceitas.push(DE_2026.de(tributo));
+        }
+        Ok(aceitas)
+    }
+
+    /// Alíquotas padrão aceitas em `valores`, com a soma da compra governamental.
+    fn nominais_da_nota(&self, tributo: Tributo) -> Result<Vec<Rate4>> {
+        let Some(ente) = self.ente_da_soma() else {
+            return self.nominais_aceitas(tributo);
+        };
+        let vigentes = Aliquotas::vigentes(self.competencia)?;
+        let mut aceitas = vec![somada(ente, tributo, vigentes)];
+        if !vigencia_em(self.competencia)?.cobranca {
+            aceitas.extend(self.nominais_aceitas(tributo)?);
+        }
+        Ok(aceitas)
+    }
+}
+
+/// Alíquota de um tributo depois da soma na do ente comprador.
+fn somada(ente: EnteGov, tributo: Tributo, a: Aliquotas) -> Rate4 {
+    let ibs = a.ibs_uf + a.ibs_mun;
+    match (ente, tributo) {
+        (EnteGov::Uniao, Tributo::Cbs) => ibs + a.cbs,
+        (EnteGov::Estado | EnteGov::DistritoFederal, Tributo::IbsUf)
+        | (EnteGov::Municipio, Tributo::IbsMun) => ibs,
+        (_, Tributo::Cbs) => a.cbs,
+        _ => Rate4(0),
     }
 }
 
@@ -273,7 +394,11 @@ impl Operacao {
 /// alíquota uniforme ou fixa, as do setor. A redução vem da tabela de cClassTrib, e o
 /// diferimento, da DPS.
 ///
-/// A tributação regular ainda não tem prévia e devolve [`Erro::PreviaIndisponivel`].
+/// - Na tributação regular, os tributos saem zerados e `gTribRegular` traz o que seria
+///   devido, com a redução do `cClassTribReg`.
+/// - Na compra governamental, passe as alíquotas sem a soma. O redutor é o
+///   [`redutor_cbs`], e a prévia falha se ele não foi publicado para a data.
+/// - O crédito presumido não é calculado, porque o percentual não está na DPS.
 ///
 /// ```
 /// use fiscal_core::{FiscalDate, newtypes::Cents};
@@ -294,21 +419,53 @@ pub fn prever(op: &Operacao, aliquotas: Aliquotas) -> Result<Option<IbsCbs>> {
     if classe.regra(Grupo::IbsCbs) == Regra::Veda {
         return Ok(None);
     }
-    if classe.regra(Grupo::TributacaoRegular) == Regra::Exige {
-        return Err(Erro::PreviaIndisponivel(classe.codigo));
-    }
+    let redutor = match op.ente_gov {
+        Some(_) => Some(redutor_cbs(op.competencia)?),
+        None => None,
+    };
+    let base = op.base()?;
+    let regular = classe.regra(Grupo::TributacaoRegular) == Regra::Exige;
+    let g_trib_regular = if regular {
+        let grupo = op.g_ibs_cbs.as_ref().and_then(|g| g.regular.as_ref());
+        let r = grupo.ok_or(Erro::TributacaoRegularAusente(classe.codigo))?;
+        let da_regular = buscar_classe(&r.cst, &r.c_class_trib, op.competencia)?;
+        let seria_devido =
+            |t| calcular_parcela(t, com_reducao(da_regular, t, aliquotas.de(t)), base);
+        Some(TRIBUTOS.converter(seria_devido)?)
+    } else {
+        None
+    };
+    let aliquotas = if regular {
+        Aliquotas {
+            ibs_uf: Rate4(0),
+            ibs_mun: Rate4(0),
+            cbs: Rate4(0),
+        }
+    } else {
+        aliquotas
+    };
 
-    let mut item = Item::new(op.base()?, aliquotas);
-    if classe.regra(Grupo::Reducao) == Regra::Exige {
-        item.ibs_uf.reducao = Some(classe.reducao_ibs);
-        item.ibs_mun.reducao = Some(classe.reducao_ibs);
-        item.cbs.reducao = Some(classe.reducao_cbs);
-    }
-    if let Some(d) = op.diferimento() {
-        item.ibs_uf.diferimento = Some(d.ibs_uf);
-        item.ibs_mun.diferimento = Some(d.ibs_mun);
-        item.cbs.diferimento = Some(d.cbs);
-    }
+    let parametros = |tributo, nominal| {
+        let mut p = com_reducao(classe, tributo, nominal);
+        p.redutor = redutor;
+        p.diferimento = op.diferimento().map(|d| d.de(tributo));
+        p
+    };
+    let g_trib_compra_gov = match op.ente_gov {
+        Some(_) => {
+            let sem_soma = |t| calcular_parcela(t, parametros(t, aliquotas.de(t)), base);
+            Some(TRIBUTOS.converter(sem_soma)?)
+        }
+        None => None,
+    };
+    let nominal = |t| match op.ente_da_soma() {
+        Some(ente) => somada(ente, t, aliquotas),
+        None => aliquotas.de(t),
+    };
+    let mut item = Item::new(base, aliquotas);
+    item.ibs_uf = parametros(Tributo::IbsUf, nominal(Tributo::IbsUf));
+    item.ibs_mun = parametros(Tributo::IbsMun, nominal(Tributo::IbsMun));
+    item.cbs = parametros(Tributo::Cbs, nominal(Tributo::Cbs));
     let r = item.calcular()?;
     let aliquota = |t: &TributoCalculado| Aliquota {
         nominal: t.aliquota,
@@ -320,6 +477,7 @@ pub fn prever(op: &Operacao, aliquotas: Aliquotas) -> Result<Option<IbsCbs>> {
         valor: t.valor,
     };
     Ok(Some(IbsCbs {
+        p_redutor: redutor,
         valores: Some(Valores {
             v_bc: Some(r.base),
             aliquotas: PorTributo {
@@ -335,13 +493,37 @@ pub fn prever(op: &Operacao, aliquotas: Aliquotas) -> Result<Option<IbsCbs>> {
             mun: total(&r.ibs_mun),
         }),
         g_cbs: Some(total(&r.cbs)),
-        g_trib_regular: None,
+        cred_pres_ibs: None,
+        cred_pres_cbs: None,
+        g_trib_regular,
+        g_trib_compra_gov,
     }))
 }
 
+/// Alíquota com a redução da tabela, se o código tiver uma.
+fn com_reducao(classe: &CClassTrib, tributo: Tributo, nominal: Rate4) -> Parametros {
+    let mut p = Parametros::new(nominal);
+    p.reducao = (classe.regra(Grupo::Reducao) == Regra::Exige).then(|| reducao(classe, tributo));
+    p
+}
+
+fn reducao(classe: &CClassTrib, tributo: Tributo) -> Rate4 {
+    match tributo {
+        Tributo::IbsUf | Tributo::IbsMun => classe.reducao_ibs,
+        Tributo::Cbs => classe.reducao_cbs,
+    }
+}
+
+fn calcular_parcela(tributo: Tributo, p: Parametros, base: Cents) -> Result<Parcela> {
+    Ok(Parcela {
+        aliquota: duas_casas(p.aliquota_efetiva(tributo)?),
+        valor: p.calcular(tributo, base)?.valor,
+    })
+}
+
 /// Confere a classificação e os grupos do IBS e da CBS da DPS, antes do envio: regras
-/// E0850, E0958, E0959, E0961, E0964, E0965 e E0969 a E0972, e a falta do `gIBSCBS`
-/// ([`GRUPO_AUSENTE`]).
+/// E0850, E0958, E0959, E0961, E0962, E0964, E0965 e E0969 a E0972, e a falta do
+/// `gIBSCBS` ([`GRUPO_AUSENTE`]).
 pub fn conferir_dps(op: &Operacao) -> Vec<Divergencia> {
     let mut c = Conferencia::default();
     if op.competencia.year() < 2026 {
@@ -372,6 +554,15 @@ pub fn conferir_dps(op: &Operacao) -> Vec<Divergencia> {
         return c.0;
     }
 
+    if let Some(codigo) = &grupo.c_cred_pres {
+        let da_nfse =
+            credito_presumido(codigo).is_ok_and(|c| c.documentos.contains(&Documento::Nfse));
+        c.apontar_se(
+            !da_nfse || classe.regra(Grupo::CreditoPresumidoOperacao) == Regra::Veda,
+            ("E0962", 962),
+            &format!("o cCredPres {codigo} não vale para a NFS-e ou para o cClassTrib"),
+        );
+    }
     let exige = classe.regra(Grupo::TributacaoRegular) == Regra::Exige;
     match &grupo.regular {
         Some(_) if !exige => c.apontar(("E0964", 964), "o cClassTrib não permite gTribRegular"),
@@ -419,7 +610,17 @@ pub fn conferir_nfse(op: &Operacao, informado: Option<&IbsCbs>) -> Result<Vec<Di
         return Ok(c.0);
     }
 
+    let compra_gov = op.ente_gov.is_some();
+    c.conferir_presenca(
+        "pRedutor",
+        g.p_redutor.is_some(),
+        compra_gov,
+        [("E1522", 1522), ("E1523", 1523)],
+    );
     let v_bc = g.valores.as_ref().and_then(|v| v.v_bc);
+    if v_bc.is_some_and(|v| v.0 < 0) {
+        return Err(Erro::BaseNegativa);
+    }
     match v_bc {
         Some(v_bc) => {
             let esperado = op.base()?;
@@ -448,10 +649,15 @@ pub fn conferir_nfse(op: &Operacao, informado: Option<&IbsCbs>) -> Result<Vec<Di
         (&CBS, aliquotas.map(|a| a.cbs), g.g_cbs, dif.map(|d| d.cbs)),
     ] {
         if let Some(aliquota) = &aliquota {
-            c.conferir_aliquota(regras, aliquota, classe, op.competencia)?;
+            c.conferir_aliquota(regras, aliquota, classe, op, g.p_redutor)?;
         }
         if let Some(total) = &total {
-            c.conferir_total(regras, total, aliquota.as_ref(), v_bc, p_dif)?;
+            let mut parametros = aliquota.map(|a| a.parametros(g.p_redutor));
+            if let Some(p) = &mut parametros {
+                p.diferimento = p_dif;
+            }
+            let efetiva = aliquota.map(|a| a.efetiva);
+            c.conferir_total(regras, total, parametros.zip(efetiva), v_bc, p_dif)?;
         }
     }
 
@@ -464,7 +670,9 @@ pub fn conferir_nfse(op: &Operacao, informado: Option<&IbsCbs>) -> Result<Vec<Di
         let esperado = op.total(ibs.v_ibs_tot, cbs.valor);
         c.comparar(("E1555", 1555), "vTotNF", g.v_tot_nf, esperado, 0);
     }
-    c.conferir_tributacao_regular(g.g_trib_regular.as_ref(), classe, v_bc);
+    c.conferir_credito_presumido(op, g, v_bc);
+    c.conferir_tributacao_regular(op, g.g_trib_regular, classe, v_bc)?;
+    c.conferir_compra_governamental(op, g, classe, v_bc)?;
     Ok(c.0)
 }
 
@@ -540,6 +748,26 @@ impl Conferencia {
         }
     }
 
+    /// Grupo que só existe, e tem de existir, quando a DPS traz o campo de que ele depende.
+    fn conferir_presenca(
+        &mut self,
+        grupo: &str,
+        existe: bool,
+        devia: bool,
+        [indevido, ausente]: [Codigo; 2],
+    ) {
+        self.apontar_se(
+            existe && !devia,
+            indevido,
+            &format!("{grupo} não é permitido na NFS-e desta DPS"),
+        );
+        self.apontar_se(
+            !existe && devia,
+            ausente,
+            &format!("falta {grupo} na NFS-e, exigido por esta DPS"),
+        );
+    }
+
     fn comparar(
         &mut self,
         codigo: Codigo,
@@ -603,23 +831,26 @@ impl Conferencia {
         regras: &Regras,
         a: &Aliquota,
         classe: &CClassTrib,
-        data: FiscalDate,
+        op: &Operacao,
+        redutor: Option<Rate4>,
     ) -> Result<()> {
         let tributo = regras.tributo;
-        if classe.tipo_aliquota == TipoAliquota::Padrao
-            && !aliquota_aceita(data, tributo, a.nominal)?
-        {
+        // Na tributação regular, como na NF-e, as três são zero (UB18-10, exceção 1).
+        let recusada = if classe.regra(Grupo::TributacaoRegular) == Regra::Exige {
+            a.nominal != Rate4(0)
+        } else {
+            classe.tipo_aliquota == TipoAliquota::Padrao
+                && !op.nominais_da_nota(tributo)?.contains(&a.nominal)
+        };
+        if recusada {
             let motivo = format!(
-                "a alíquota de {tributo} não pode ser {} em {data}",
-                a.nominal
+                "a alíquota de {tributo} não pode ser {} em {}",
+                a.nominal, op.competencia
             );
             self.apontar(regras.nominal, motivo);
         }
 
-        let da_tabela = match tributo {
-            Tributo::IbsUf | Tributo::IbsMun => classe.reducao_ibs,
-            Tributo::Cbs => classe.reducao_cbs,
-        };
+        let da_tabela = reducao(classe, tributo);
         match (a.reducao, classe.regra(Grupo::Reducao) == Regra::Exige) {
             (Some(_), false) => self.apontar(
                 regras.reducao_vedada,
@@ -636,7 +867,7 @@ impl Conferencia {
             _ => {}
         }
 
-        let exata = a.parametros().aliquota_efetiva(tributo)?;
+        let exata = a.parametros(redutor).aliquota_efetiva(tributo)?;
         if !cabe_em_duas_casas(a.efetiva, exata) {
             let campo = format!("a alíquota efetiva de {tributo}");
             let motivo = diferenca(&campo, a.efetiva, duas_casas(exata));
@@ -650,7 +881,7 @@ impl Conferencia {
         &mut self,
         regras: &Regras,
         total: &Total,
-        aliquota: Option<&Aliquota>,
+        aliquota: Option<(Parametros, Rate4)>,
         v_bc: Option<Cents>,
         p_dif: Option<Rate4>,
     ) -> Result<()> {
@@ -665,22 +896,11 @@ impl Conferencia {
             regras.diferimento_ausente,
             &format!("a DPS tem gDif, mas falta o valor diferido em {tributo}"),
         );
-        let (Some(a), Some(v_bc)) = (aliquota, v_bc) else {
+        let (Some((parametros, efetiva)), Some(v_bc)) = (aliquota, v_bc) else {
             return Ok(());
         };
-        if v_bc.0 < 0 {
-            return Err(Erro::BaseNegativa);
-        }
-
-        let mut parametros = a.parametros();
-        parametros.diferimento = p_dif;
         let exato = parametros.calcular(tributo, v_bc)?;
-        let mut aceitos = vec![exato];
-        if cabe_em_duas_casas(a.efetiva, parametros.aliquota_efetiva(tributo)?) {
-            let mut com_o_campo = Parametros::new(a.efetiva);
-            com_o_campo.diferimento = p_dif;
-            aceitos.push(com_o_campo.calcular(tributo, v_bc)?);
-        }
+        let aceitos = calculos_aceitos(tributo, &[parametros], efetiva, p_dif, v_bc)?;
 
         if let (Some(v_dif), Some(_)) = (total.v_dif, p_dif) {
             if !aceitos
@@ -691,51 +911,238 @@ impl Conferencia {
                 self.apontar(regras.v_dif, diferenca(&campo, v_dif, exato.v_dif));
             }
         }
-        // Com o diferimento descontado, como na NF-e, ou sem desconto, como no leiaute.
-        let aceito = |t: &TributoCalculado| {
-            let liquido = i128::from(t.valor.0);
-            [liquido, liquido + i128::from(t.v_dif.0)]
-                .iter()
-                .any(|v| perto(total.valor, *v, TOLERANCIA))
-        };
-        if !aceitos.iter().any(aceito) {
+        if !aceitos.iter().any(|t| valor_aceito(total.valor, t)) {
             let campo = format!("o valor de {tributo}");
             self.apontar(regras.valor, diferenca(&campo, total.valor, exato.valor));
         }
         Ok(())
     }
 
-    /// Regras E1583, E1584, E1586, E1588 e E1590.
+    /// Regras E1560, E1561, E1575 e E1576, e a fórmula do valor.
+    fn conferir_credito_presumido(&mut self, op: &Operacao, g: &IbsCbs, v_bc: Option<Cents>) {
+        let informado = op.c_cred_pres().is_some();
+        for (grupo, campo, credito, codigos) in [
+            (
+                "gIBSCredPres",
+                "vCredPresIBS",
+                g.cred_pres_ibs,
+                [("E1560", 1560), ("E1561", 1561)],
+            ),
+            (
+                "gCBSCredPres",
+                "vCredPresCBS",
+                g.cred_pres_cbs,
+                [("E1575", 1575), ("E1576", 1576)],
+            ),
+        ] {
+            self.conferir_presenca(grupo, credito.is_some(), informado, codigos);
+            let (Some(credito), Some(v_bc)) = (credito, v_bc) else {
+                continue;
+            };
+            let esperado = parcela(v_bc.0, credito.aliquota);
+            if !perto(credito.valor, esperado.into(), TOLERANCIA) {
+                self.0.push(Divergencia {
+                    item: None,
+                    regra: CREDITO_PRESUMIDO,
+                    rejeicao: None,
+                    motivo: diferenca(campo, credito.valor, Cents(esperado)),
+                });
+            }
+        }
+    }
+
+    /// Regras E1583 a E1590.
     fn conferir_tributacao_regular(
         &mut self,
-        g: Option<&PorTributo<ValorRegular>>,
+        op: &Operacao,
+        g: Option<PorTributo<Parcela>>,
         classe: &CClassTrib,
         v_bc: Option<Cents>,
-    ) {
+    ) -> Result<()> {
         let exige = classe.regra(Grupo::TributacaoRegular) == Regra::Exige;
-        let Some(g) = g else {
-            let motivo = "o cClassTrib exige gTribRegular na NFS-e";
-            self.apontar_se(exige, ("E1584", 1584), motivo);
-            return;
+        let codigos = [("E1583", 1583), ("E1584", 1584)];
+        self.conferir_presenca("gTribRegular", g.is_some(), exige, codigos);
+        let Some(g) = g.filter(|_| exige) else {
+            return Ok(());
         };
-        let motivo = "o cClassTrib não permite gTribRegular na NFS-e";
-        self.apontar_se(!exige, ("E1583", 1583), motivo);
-        let Some(v_bc) = v_bc else { return };
-        for (codigo, campo, r) in [
-            (("E1586", 1586), "vTribRegIBSUF", g.ibs_uf),
-            (("E1588", 1588), "vTribRegIBSMun", g.ibs_mun),
-            (("E1590", 1590), "vTribRegCBS", g.cbs),
+        // Uma classificação inválida na DPS é apontada por `conferir_dps`.
+        let da_regular = op
+            .g_ibs_cbs
+            .as_ref()
+            .and_then(|d| d.regular.as_ref())
+            .and_then(|r| buscar_classe(&r.cst, &r.c_class_trib, op.competencia).ok())
+            .filter(|c| c.tipo_aliquota == TipoAliquota::Padrao && op.ente_gov.is_none());
+        for (tributo, campos, codigos) in [
+            (
+                Tributo::IbsUf,
+                ["pAliqEfeRegIBSUF", "vTribRegIBSUF"],
+                [("E1585", 1585), ("E1586", 1586)],
+            ),
+            (
+                Tributo::IbsMun,
+                ["pAliqEfeRegIBSMun", "vTribRegIBSMun"],
+                [("E1587", 1587), ("E1588", 1588)],
+            ),
+            (
+                Tributo::Cbs,
+                ["pAliqEfeRegCBS", "vTribRegCBS"],
+                [("E1589", 1589), ("E1590", 1590)],
+            ),
         ] {
-            let esperado = parcela(v_bc.0, r.aliquota);
-            self.comparar(codigo, campo, r.valor, esperado.into(), TOLERANCIA);
+            let mut possiveis = Vec::new();
+            if let Some(classe) = da_regular {
+                let nominais = op.nominais_aceitas(tributo)?;
+                possiveis.extend(nominais.iter().map(|n| com_reducao(classe, tributo, *n)));
+            }
+            self.conferir_parcela(
+                tributo,
+                campos,
+                codigos,
+                g.de(tributo),
+                &possiveis,
+                None,
+                v_bc,
+            )?;
         }
+        Ok(())
+    }
+
+    /// Regras E1600 a E1607.
+    fn conferir_compra_governamental(
+        &mut self,
+        op: &Operacao,
+        informado: &IbsCbs,
+        classe: &CClassTrib,
+        v_bc: Option<Cents>,
+    ) -> Result<()> {
+        let g = informado.g_trib_compra_gov;
+        let codigos = [("E1600", 1600), ("E1601", 1601)];
+        self.conferir_presenca(
+            "gTribCompraGov",
+            g.is_some(),
+            op.ente_gov.is_some(),
+            codigos,
+        );
+        let Some(g) = g.filter(|_| op.ente_gov.is_some()) else {
+            return Ok(());
+        };
+        let regular = classe.regra(Grupo::TributacaoRegular) == Regra::Exige;
+        for (tributo, campos, codigos) in [
+            (
+                Tributo::IbsUf,
+                ["gTribCompraGov/pIBSUF", "gTribCompraGov/vIBSUF"],
+                [("E1602", 1602), ("E1603", 1603)],
+            ),
+            (
+                Tributo::IbsMun,
+                ["gTribCompraGov/pIBSMun", "gTribCompraGov/vIBSMun"],
+                [("E1604", 1604), ("E1605", 1605)],
+            ),
+            (
+                Tributo::Cbs,
+                ["gTribCompraGov/pCBS", "gTribCompraGov/vCBS"],
+                [("E1606", 1606), ("E1607", 1607)],
+            ),
+        ] {
+            let nominais = if regular {
+                vec![Rate4(0)]
+            } else if classe.tipo_aliquota == TipoAliquota::Padrao {
+                op.nominais_aceitas(tributo)?
+            } else {
+                Vec::new()
+            };
+            let p_dif = op.diferimento().map(|d| d.de(tributo));
+            let parametros = |nominal: &Rate4| {
+                let mut p = com_reducao(classe, tributo, *nominal);
+                p.redutor = informado.p_redutor;
+                p.diferimento = p_dif;
+                p
+            };
+            let possiveis: Vec<_> = nominais.iter().map(parametros).collect();
+            self.conferir_parcela(
+                tributo,
+                campos,
+                codigos,
+                g.de(tributo),
+                &possiveis,
+                p_dif,
+                v_bc,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Alíquota efetiva e valor. Sem `possiveis`, só a conta do valor é conferida.
+    #[allow(clippy::too_many_arguments)]
+    fn conferir_parcela(
+        &mut self,
+        tributo: Tributo,
+        [campo_p, campo_v]: [&str; 2],
+        [codigo_p, codigo_v]: [Codigo; 2],
+        informada: Parcela,
+        possiveis: &[Parametros],
+        p_dif: Option<Rate4>,
+        v_bc: Option<Cents>,
+    ) -> Result<()> {
+        let mut cabe = possiveis.is_empty();
+        for p in possiveis {
+            cabe |= cabe_em_duas_casas(informada.aliquota, p.aliquota_efetiva(tributo)?);
+        }
+        if let (false, Some(p)) = (cabe, possiveis.first()) {
+            let esperada = duas_casas(p.aliquota_efetiva(tributo)?);
+            self.apontar(codigo_p, diferenca(campo_p, informada.aliquota, esperada));
+        }
+        let Some(v_bc) = v_bc else { return Ok(()) };
+        let aceitos = calculos_aceitos(tributo, possiveis, informada.aliquota, p_dif, v_bc)?;
+        if !aceitos.iter().any(|t| valor_aceito(informada.valor, t)) {
+            let mut do_campo = Parametros::new(informada.aliquota);
+            do_campo.diferimento = p_dif;
+            let esperado = match aceitos.first() {
+                Some(t) => t.valor,
+                None => do_campo.calcular(tributo, v_bc)?.valor,
+            };
+            self.apontar(codigo_v, diferenca(campo_v, informada.valor, esperado));
+        }
+        Ok(())
     }
 }
 
+/// O tributo pela alíquota com quatro casas e pela de duas casas que está na nota. Uma
+/// alíquota da nota que não combina com nenhuma das possíveis não entra.
+fn calculos_aceitos(
+    tributo: Tributo,
+    possiveis: &[Parametros],
+    informada: Rate4,
+    p_dif: Option<Rate4>,
+    v_bc: Cents,
+) -> Result<Vec<TributoCalculado>> {
+    let mut aceitos = Vec::new();
+    let mut cabe = possiveis.is_empty();
+    for p in possiveis {
+        aceitos.push(p.calcular(tributo, v_bc)?);
+        cabe |= cabe_em_duas_casas(informada, p.aliquota_efetiva(tributo)?);
+    }
+    if cabe {
+        let mut do_campo = Parametros::new(informada);
+        do_campo.diferimento = p_dif;
+        aceitos.push(do_campo.calcular(tributo, v_bc)?);
+    }
+    Ok(aceitos)
+}
+
+/// Com o diferimento descontado, como na NF-e, ou sem desconto, como no leiaute.
+fn valor_aceito(informado: Cents, t: &TributoCalculado) -> bool {
+    let liquido = i128::from(t.valor.0);
+    [liquido, liquido + i128::from(t.v_dif.0)]
+        .iter()
+        .any(|v| perto(informado, *v, TOLERANCIA))
+}
+
 impl Aliquota {
-    fn parametros(&self) -> Parametros {
+    fn parametros(&self, redutor: Option<Rate4>) -> Parametros {
         let mut p = Parametros::new(self.nominal);
         p.reducao = self.reducao;
+        p.redutor = redutor;
         p
     }
 }

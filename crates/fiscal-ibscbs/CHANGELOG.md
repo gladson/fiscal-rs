@@ -17,4 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `conferir_nfe` e `conferir_valor_total_nfe`: apontam as regras da NT 2025.002 v1.62 que a
   nota não cumpre. Aceitam R$ 0,01 de diferença e recusam R$ 0,02.
 - Módulo `nfse`: prévia (`prever`) e conferência (`conferir_dps` e `conferir_nfse`) do IBS e
-  da CBS da NFS-e nacional 1.02, pelas regras do Anexo I v1.02.
+  da CBS da NFS-e nacional 1.02, pelas regras do Anexo I v1.02. Inclui compra
+  governamental, crédito presumido e tributação regular.
+- `nfse::ler_nfse`: preenche a entrada da conferência com o XML da NFS-e devolvida. Não valida
+  a assinatura nem o esquema.

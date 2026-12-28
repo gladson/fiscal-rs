@@ -1029,7 +1029,12 @@ fn opcional(campo: &'static str, texto: Option<&str>) -> Result<i64> {
 }
 
 /// Converte um decimal do leiaute em inteiro com `casas` decimais.
-fn numero(campo: &'static str, texto: &str, inteiros: usize, casas: usize) -> Result<i64> {
+pub(crate) fn numero(
+    campo: &'static str,
+    texto: &str,
+    inteiros: usize,
+    casas: usize,
+) -> Result<i64> {
     let (inteiro, decimais) = texto.split_once('.').unwrap_or((texto, ""));
     let valido = (1..=inteiros).contains(&inteiro.len())
         && decimais.len() <= casas

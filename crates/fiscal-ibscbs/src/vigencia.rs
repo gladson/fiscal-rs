@@ -60,7 +60,7 @@ pub struct Vigencia {
 }
 
 /// Alíquotas de 2026, também aceitas na conferência até 28/02/2027.
-const DE_2026: Aliquotas = Aliquotas {
+pub(crate) const DE_2026: Aliquotas = Aliquotas {
     ibs_uf: Rate4(1_000),
     ibs_mun: Rate4(0),
     cbs: Rate4(9_000),

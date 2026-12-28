@@ -703,6 +703,7 @@ version = "0.1.0"
 dependencies = [
  "fiscalbr-core",
  "fiscalbr-xsd",
+ "quick-xml",
  "serde_json",
  "thiserror",
 ]
