@@ -52,7 +52,7 @@ fn codigos(divergencias: &[Divergencia]) -> Vec<&'static str> {
     for d in divergencias {
         match d.rejeicao {
             Some(rejeicao) => assert_eq!(d.regra, format!("E{rejeicao:04}"), "{d}"),
-            None => assert_eq!(d.regra, GRUPO_AUSENTE, "{d}"),
+            None => assert!([GRUPO_AUSENTE, CREDITO_PRESUMIDO].contains(&d.regra), "{d}"),
         }
     }
     divergencias.iter().map(|d| d.regra).collect()
@@ -475,13 +475,16 @@ fn tributacao_regular() {
     assert_eq!(codigos(&conferir_dps(&outra)), ["E0964"]);
 
     let vigentes = Aliquotas::vigentes(op.competencia).unwrap();
+    let mut sem_regular = op.clone();
+    sem_regular.g_ibs_cbs = Some(GrupoDps::default());
     assert_eq!(
-        prever(&op, vigentes),
-        Err(Erro::PreviaIndisponivel("550016"))
+        prever(&sem_regular, vigentes),
+        Err(Erro::TributacaoRegularAusente("550016"))
     );
+    op.g_ibs_cbs.as_mut().unwrap().regular = regular("000", "000001");
 
     // Suspensão: tributos zerados e o valor que seria devido em gTribRegular.
-    let parcela = |aliquota, valor| ValorRegular {
+    let parcela = |aliquota, valor| Parcela {
         aliquota: Rate4(aliquota),
         valor: Cents(valor),
     };
@@ -498,6 +501,7 @@ fn tributacao_regular() {
             ibs_mun: parcela(500, 500),
             cbs: parcela(104_000, cbs),
         }),
+        ..Default::default()
     };
     for (cbs, esperados) in [
         (104_000, vec![]),
@@ -561,4 +565,257 @@ fn mensagem_traz_o_codigo_e_o_valor_esperado() {
         divergencias[0].to_string(),
         "o valor de CBS é 1040.02, mas o esperado é 1040.00 (rejeição E1582)"
     );
+}
+
+/// Suspensão com a classificação que valeria sem o regime.
+fn suspensa(cst: &str, c_class_trib: &str) -> Operacao {
+    let mut op = operacao("2027-03-01", "550", "550016");
+    op.g_ibs_cbs.as_mut().unwrap().regular = Some(ClassificacaoRegular {
+        cst: cst.into(),
+        c_class_trib: c_class_trib.into(),
+    });
+    op
+}
+
+fn compra(competencia: &str, ente: EnteGov) -> Operacao {
+    let mut op = operacao(competencia, "000", "000001");
+    op.ente_gov = Some(ente);
+    op
+}
+
+fn parcela(aliquota: i64, valor: i64) -> Parcela {
+    Parcela {
+        aliquota: Rate4(aliquota),
+        valor: Cents(valor),
+    }
+}
+
+#[test]
+fn previa_da_tributacao_regular() {
+    let op = suspensa("000", "000001");
+    let g = previa(&op);
+    assert_eq!(g.g_ibs.unwrap().v_ibs_tot, Cents(0));
+    assert_eq!(g.g_cbs.unwrap().valor, Cents(0));
+    assert_eq!(g.v_tot_nf, Cents(1_000_000));
+    let regular = g.g_trib_regular.unwrap();
+    assert_eq!(regular.ibs_uf, parcela(500, 500));
+    assert_eq!(regular.ibs_mun, parcela(500, 500));
+    assert_eq!(regular.cbs, parcela(104_000, 104_000));
+    assert_eq!(conferir_dps(&op), []);
+    assert_eq!(conferir(&op, |_| {}), [""; 0]);
+
+    // 60% de redução na classificação regular: 0,02%, 0,02% e 4,16%.
+    let op = suspensa("200", "200028");
+    let regular = previa(&op).g_trib_regular.unwrap();
+    assert_eq!(regular.ibs_uf, parcela(200, 200));
+    assert_eq!(regular.cbs, parcela(41_600, 41_600));
+    assert_eq!(conferir(&op, |_| {}), [""; 0]);
+    // 0,05% com 70% de redução é 0,015%: o campo arredonda, o valor não.
+    let op = suspensa("200", "200027");
+    assert_eq!(
+        previa(&op).g_trib_regular.unwrap().ibs_uf,
+        parcela(200, 150)
+    );
+    assert_eq!(conferir(&op, |_| {}), [""; 0]);
+}
+
+#[test]
+fn aliquotas_da_tributacao_regular() {
+    fn regular(g: &mut IbsCbs) -> &mut PorTributo<Parcela> {
+        g.g_trib_regular.as_mut().unwrap()
+    }
+    // Sem a redução do cClassTribReg, com o valor coerente com a alíquota errada.
+    let casos: [(Alteracao, [&str; 2]); 3] = [
+        (
+            |g| regular(g).ibs_uf = parcela(500, 500),
+            ["E1585", "E1586"],
+        ),
+        (
+            |g| regular(g).ibs_mun = parcela(500, 500),
+            ["E1587", "E1588"],
+        ),
+        (
+            |g| regular(g).cbs = parcela(104_000, 104_000),
+            ["E1589", "E1590"],
+        ),
+    ];
+    let op = suspensa("200", "200028");
+    for (alterar, esperados) in casos {
+        assert_eq!(conferir(&op, alterar), esperados);
+    }
+    // Os tributos da própria nota têm de ser zero.
+    let codigos = conferir(&suspensa("000", "000001"), |g| {
+        aliquotas(g).cbs.nominal = Rate4(104_000);
+        aliquotas(g).cbs.efetiva = Rate4(104_000);
+    });
+    assert_eq!(codigos, ["E1558", "E1582"]);
+    // As alíquotas de 2026 valem até fevereiro.
+    let mut op = suspensa("000", "000001");
+    let de_2026 = Aliquotas::vigentes(data("2026-12-31")).unwrap();
+    let g = prever(&op, de_2026).unwrap().unwrap();
+    assert_eq!(
+        codigos_de(&op, &g),
+        ["E1585", "E1586", "E1587", "E1588", "E1589", "E1590"]
+    );
+    op.competencia = data("2027-02-28");
+    assert_eq!(codigos_de(&op, &g), [""; 0]);
+}
+
+fn codigos_de(op: &Operacao, g: &IbsCbs) -> Vec<&'static str> {
+    codigos(&conferir_nfse(op, Some(g)).unwrap())
+}
+
+#[test]
+fn compra_governamental_soma_no_ente_comprador() {
+    // Alíquotas nominais, e valor de R$ 10.000,00 com o redutor de 39,7%.
+    let casos = [
+        (EnteGov::Uniao, [0, 0, 105_000], [0, 0, 63_315]),
+        (EnteGov::Estado, [1_000, 0, 104_000], [603, 0, 62_712]),
+        (
+            EnteGov::DistritoFederal,
+            [1_000, 0, 104_000],
+            [603, 0, 62_712],
+        ),
+        (EnteGov::Municipio, [0, 1_000, 104_000], [0, 603, 62_712]),
+    ];
+    for (ente, nominais, valores) in casos {
+        let op = compra("2027-03-01", ente);
+        let g = previa(&op);
+        assert_eq!(g.p_redutor, Some(Rate4(397_000)));
+        let a = g.valores.as_ref().unwrap().aliquotas;
+        assert_eq!([a.ibs_uf, a.ibs_mun, a.cbs].map(|a| a.nominal.0), nominais);
+        let ibs = g.g_ibs.unwrap();
+        let informados = [ibs.uf.valor.0, ibs.mun.valor.0, g.g_cbs.unwrap().valor.0];
+        assert_eq!(informados, valores, "{ente:?}");
+        // O que cada ente receberia sem a soma: 0,0302%, 0,0302% e 6,2712%.
+        let sem_soma = g.g_trib_compra_gov.unwrap();
+        assert_eq!(sem_soma.ibs_uf, parcela(300, 302));
+        assert_eq!(sem_soma.ibs_mun, parcela(300, 302));
+        assert_eq!(sem_soma.cbs, parcela(62_700, 62_712));
+        assert_eq!(codigos_de(&op, &g), [""; 0], "{ente:?}");
+    }
+
+    // Quem soma em outro ente, ou não soma, é apontado a partir de março.
+    let mut do_estado = previa(&compra("2027-03-01", EnteGov::Estado));
+    let uniao = compra("2027-03-01", EnteGov::Uniao);
+    assert_eq!(codigos_de(&uniao, &do_estado), ["E1539", "E1558"]);
+    let sem_soma = Aliquotas::vigentes(uniao.competencia).unwrap();
+    let a = aliquotas(&mut do_estado);
+    a.ibs_uf.nominal = sem_soma.ibs_uf;
+    a.ibs_uf.efetiva = Rate4(300);
+    a.ibs_mun.nominal = sem_soma.ibs_mun;
+    a.ibs_mun.efetiva = Rate4(300);
+    ibs(&mut do_estado).uf.valor = Cents(302);
+    ibs(&mut do_estado).mun.valor = Cents(302);
+    do_estado.g_ibs.as_mut().unwrap().v_ibs_tot = Cents(604);
+    do_estado.v_tot_nf = Cents(1_000_000 + 604 + 62_712);
+    assert_eq!(codigos_de(&uniao, &do_estado), ["E1539", "E1578", "E1558"]);
+    // Até fevereiro as duas formas são aceitas.
+    let em_fevereiro = compra("2027-02-28", EnteGov::Uniao);
+    assert_eq!(codigos_de(&em_fevereiro, &do_estado), [""; 0]);
+    assert_eq!(conferir(&em_fevereiro, |_| {}), [""; 0]);
+}
+
+#[test]
+fn grupos_da_compra_governamental() {
+    fn compra_gov(g: &mut IbsCbs) -> &mut PorTributo<Parcela> {
+        g.g_trib_compra_gov.as_mut().unwrap()
+    }
+    let op = compra("2027-03-01", EnteGov::Uniao);
+    let casos: [(Alteracao, &[&str]); 8] = [
+        (|g| g.g_trib_compra_gov = None, &["E1601"]),
+        (|g| compra_gov(g).ibs_uf.aliquota = Rate4(500), &["E1602"]),
+        (|g| compra_gov(g).ibs_uf.valor = Cents(305), &["E1603"]),
+        (|g| compra_gov(g).ibs_mun.aliquota = Rate4(500), &["E1604"]),
+        (|g| compra_gov(g).ibs_mun.valor = Cents(305), &["E1605"]),
+        (|g| compra_gov(g).cbs.aliquota = Rate4(104_000), &["E1606"]),
+        (|g| compra_gov(g).cbs.valor = Cents(62_715), &["E1607"]),
+        // Um centavo é aceito.
+        (|g| compra_gov(g).cbs.valor = Cents(62_713), &[]),
+    ];
+    for (alterar, esperados) in casos {
+        assert_eq!(conferir(&op, alterar), esperados);
+    }
+    assert_eq!(conferir(&op, |g| g.p_redutor = None)[0], "E1523");
+
+    let comum = operacao("2027-03-01", "000", "000001");
+    assert_eq!(
+        conferir(&comum, |g| g.p_redutor = Some(Rate4(0))),
+        ["E1522"]
+    );
+    let indevido = conferir(&comum, |g| g.g_trib_compra_gov = Some(Default::default()));
+    assert_eq!(indevido, ["E1600"]);
+
+    // Não há redutor publicado para 2026, então não há prévia.
+    let de_2026 = compra("2026-12-31", EnteGov::Uniao);
+    let vigentes = Aliquotas::vigentes(de_2026.competencia).unwrap();
+    assert_eq!(
+        prever(&de_2026, vigentes),
+        Err(Erro::RedutorNaoPublicado(de_2026.competencia))
+    );
+}
+
+/// A redução e o diferimento entram na conta de cada ente.
+#[test]
+fn compra_governamental_com_reducao_e_diferimento() {
+    let mut op = diferida();
+    op.ente_gov = Some(EnteGov::Municipio);
+    let g = previa(&op);
+    // 10,4% x 40% x 60,3% = 2,5085%, com 40% diferidos.
+    let cbs = g.g_cbs.unwrap();
+    assert_eq!(cbs.v_dif, Some(Cents(10_034)));
+    assert_eq!(cbs.valor, Cents(15_051));
+    assert_eq!(g.g_trib_compra_gov.unwrap().cbs, parcela(25_100, 15_051));
+    assert_eq!(codigos_de(&op, &g), [""; 0]);
+}
+
+#[test]
+fn credito_presumido() {
+    let com_credito = |codigo: &str| {
+        let mut op = operacao("2027-03-01", "000", "000001");
+        op.g_ibs_cbs.as_mut().unwrap().c_cred_pres = Some(codigo.into());
+        op
+    };
+    // O 02 vale para a NFS-e, mas nenhum cClassTrib dela aceita crédito presumido. O 04 é
+    // só da NF-e e da NFC-e, e o 99 não existe.
+    for (codigo, esperados) in [
+        ("02", vec!["E0962"]),
+        ("04", vec!["E0962"]),
+        ("99", vec!["E0962"]),
+    ] {
+        assert_eq!(
+            codigos(&conferir_dps(&com_credito(codigo))),
+            esperados,
+            "{codigo}"
+        );
+    }
+
+    let op = com_credito("02");
+    assert_eq!(conferir(&op, |_| {}), ["E1561", "E1576"]);
+    let casos: [(Alteracao, &[&str]); 3] = [
+        (|_| {}, &[]),
+        (
+            |g| g.cred_pres_ibs = Some(parcela(1_300, 1_302)),
+            &[CREDITO_PRESUMIDO],
+        ),
+        (
+            |g| g.cred_pres_cbs = Some(parcela(70_000, 69_998)),
+            &[CREDITO_PRESUMIDO],
+        ),
+    ];
+    for (alterar, esperados) in casos {
+        let achados = conferir(&op, |g| {
+            // Um centavo de diferença é aceito.
+            g.cred_pres_ibs = Some(parcela(1_300, 1_301));
+            g.cred_pres_cbs = Some(parcela(70_000, 69_999));
+            alterar(g);
+        });
+        assert_eq!(achados, esperados);
+    }
+    let sem_codigo = operacao("2027-03-01", "000", "000001");
+    let achados = conferir(&sem_codigo, |g| {
+        g.cred_pres_ibs = Some(Parcela::default());
+        g.cred_pres_cbs = Some(Parcela::default());
+    });
+    assert_eq!(achados, ["E1560", "E1575"]);
 }
