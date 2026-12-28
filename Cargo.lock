@@ -613,6 +613,7 @@ version = "0.2.0"
 dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-ibscbs",
  "fiscalbr-nfse-via",
  "fiscalbr-sefaz",
  "napi",
@@ -621,6 +622,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "ts-rs",
 ]
 
 [[package]]

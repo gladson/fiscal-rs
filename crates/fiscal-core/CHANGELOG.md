@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   e de débito.
 - `add_inf_paa` e `InvoiceBuilder::inf_paa`, para o grupo `infPAA`. Vêm depois do XML
   pronto, porque o provedor assina a chave de acesso.
+- No JSON, `indDoacao` de `IbsCbsData` agora pode faltar e vale `false`.
 
 ### Changed
 

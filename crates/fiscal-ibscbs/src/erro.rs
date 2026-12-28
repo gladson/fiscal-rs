@@ -4,6 +4,8 @@ use fiscal_core::FiscalDate;
 use fiscal_core::newtypes::Rate4;
 use thiserror::Error;
 
+use crate::classificacao::Grupo;
+
 /// Cada parcela calculada em separado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tributo {
@@ -75,6 +77,23 @@ pub enum Erro {
         /// Data pedida.
         data: FiscalDate,
     },
+
+    /// O código exige um grupo que o crate ainda não calcula.
+    #[error("o cClassTrib {codigo} exige o grupo {grupo:?}, que o cálculo não cobre")]
+    GrupoNaoCalculado {
+        /// cClassTrib informado.
+        codigo: &'static str,
+        /// Grupo exigido.
+        grupo: Grupo,
+    },
+
+    /// Falta o percentual de diferimento, ou ele veio em um código que não o aceita.
+    #[error("o diferimento deve ser informado só se o cClassTrib o exige, veja o {0}")]
+    DiferimentoIncompativel(&'static str),
+
+    /// O código usa alíquota fixa, uniforme ou nenhuma, e não a padrão da tabela.
+    #[error("o cClassTrib {0} não usa a alíquota padrão, e o cálculo só tem ela")]
+    AliquotaForaDaTabela(&'static str),
 
     /// O percentual não está entre 0% e 100%.
     #[error("{campo} de {tributo} deve ficar entre 0% e 100%, veio {valor}%")]

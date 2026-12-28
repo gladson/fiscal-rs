@@ -7,7 +7,7 @@ npx --yes terser@5.44.0 "$dir/index.js" --compress --mangle --comments false -o 
 node - "$dir/index.d.ts" <<'NODE'
 const fs = require('fs')
 const file = process.argv[2]
-// O aviso de recurso experimental faz parte do que o usuário precisa ver.
-const text = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => (c.includes('@experimental') ? c : ''))
+// O editor mostra os comentários JSDoc (/** */) a quem usa o pacote. Só os outros saem.
+const text = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/\n*/g, (c) => (c.startsWith('/**') ? c : ''))
 fs.writeFileSync(file, text)
 NODE

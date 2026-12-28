@@ -50,6 +50,7 @@ pub struct IbsCbsData {
     /// Codigo de classificacao tributaria (`cClassTrib`).
     pub c_class_trib: String,
     /// Indicador de doacao (`indDoacao`). When `true`, emits `<indDoacao>1</indDoacao>`.
+    #[serde(default)]
     pub ind_doacao: bool,
     /// Tributacao ad-valorem (`gIBSCBS`). Optional -- choice with `g_ibs_cbs_mono`.
     pub g_ibs_cbs: Option<GIbsCbsData>,

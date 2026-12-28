@@ -8,7 +8,7 @@ use fiscal_core::newtypes::{Cents, IbgeCode, Rate4};
 use fiscal_core::tax_ibs_cbs::*;
 use fiscal_core::types::*;
 use fiscal_ibscbs::adaptadores::nfe;
-use fiscal_ibscbs::classificacao::{CCLASSTRIB, Grupo, Regra};
+use fiscal_ibscbs::classificacao::{CCLASSTRIB, Documento, Grupo, Regra};
 use fiscal_ibscbs::{
     Aliquotas, Erro, Item, ItemCalculado, conferir_nfe, conferir_valor_total_nfe, totalizar,
 };
@@ -824,4 +824,83 @@ fn totais_do_simples_nacional() {
         item.ibs_cbs.as_mut().unwrap().g_trib_sn = None;
     }
     assert_eq!(regras(&nota), [("W59h-20", 1276)]);
+}
+
+fn calculada(data: &str, itens: &[nfe::ItemDaNota]) -> Result<InvoiceBuildData, Erro> {
+    let calculo = nfe::calcular(data.parse().unwrap(), itens)?;
+    let mut nota = nota(data);
+    nota.items = (1..)
+        .zip(calculo.itens)
+        .map(|(n, d)| produto(n, d))
+        .collect();
+    nota.ibs_cbs_tot = Some(calculo.total);
+    Ok(nota)
+}
+
+/// O que `calcular` devolve passa na conferência, com a redução da tabela.
+#[test]
+fn nota_calculada_pelos_codigos() {
+    let mut diferido = nfe::ItemDaNota::new("515", "515001", Cents(100_000));
+    diferido.diferimento = Some(Rate4(250_000));
+    let itens = [
+        nfe::ItemDaNota::new("000", "000001", Cents(100_000)),
+        nfe::ItemDaNota::new("200", "200034", Cents(100_000)),
+        nfe::ItemDaNota::new("410", "410001", Cents(100_000)),
+        diferido,
+    ];
+    let nota = calculada("2027-03-01", &itens).unwrap();
+    assert_eq!(regras(&nota), []);
+    assert!(nota.items[2].ibs_cbs.as_ref().unwrap().g_ibs_cbs.is_none());
+    let total = nota.ibs_cbs_tot.as_ref().unwrap();
+    assert_eq!(total.v_bc_ibs_cbs, "3000.00");
+    // 104,00 + 41,60 + 41,60 × 75%
+    assert_eq!(total.g_cbs_v_cbs.as_deref(), Some("176.80"));
+}
+
+/// Todo código da NF-e ou é calculado sem divergência de valor, ou é recusado.
+#[test]
+fn calcular_nao_devolve_grupo_incompleto() {
+    let mut calculados = 0;
+    for classe in CCLASSTRIB.iter().filter(|c| c.aceita(Documento::Nfe)) {
+        let cst = &classe.codigo[..3];
+        let mut item = nfe::ItemDaNota::new(cst, classe.codigo, Cents(100_000));
+        item.diferimento =
+            (classe.regra(Grupo::Diferimento) == Regra::Exige).then_some(Rate4(250_000));
+        let Ok(nota) = calculada("2027-03-01", &[item]) else {
+            continue;
+        };
+        calculados += 1;
+        assert_eq!(regras(&nota), [], "{}", classe.codigo);
+    }
+    assert!(calculados > 50, "só {calculados} códigos calculados");
+}
+
+#[test]
+fn calcular_recusa_o_que_nao_cobre() {
+    let erro = |cst, classe, diferimento| {
+        let mut item = nfe::ItemDaNota::new(cst, classe, Cents(100_000));
+        item.diferimento = diferimento;
+        calculada("2027-03-01", &[item]).unwrap_err()
+    };
+    let grupo = |codigo, grupo| Erro::GrupoNaoCalculado { codigo, grupo };
+    assert_eq!(
+        erro("550", "550001", None),
+        grupo("550001", Grupo::TributacaoRegular)
+    );
+    assert_eq!(
+        erro("620", "620001", None),
+        grupo("620001", Grupo::IbsCbsMono)
+    );
+    assert_eq!(
+        erro("515", "515001", None),
+        Erro::DiferimentoIncompativel("515001")
+    );
+    assert_eq!(
+        erro("000", "000001", Some(Rate4(1))),
+        Erro::DiferimentoIncompativel("000001")
+    );
+    assert_eq!(
+        erro("510", "510001", Some(Rate4(250_000))),
+        Erro::AliquotaForaDaTabela("510001")
+    );
 }

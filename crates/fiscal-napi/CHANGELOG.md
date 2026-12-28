@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `index.d.ts` traz o tipo `InvoiceBuildData` e os dos grupos dela, com a descrição de cada
+  campo em português. O pacote publicado mantém os comentários.
+- `calcularIbsCbs`, `conferirNfe` e `conferirNfse`: cálculo e conferência do IBS e da CBS.
+  Experimentais.
+- `addInfPaa`: inclui o Provedor de Assinatura e Autorização no XML.
+
+### Changed
+
+- `buildInvoice` e `buildAndSignInvoice` recebem `InvoiceBuildData` no lugar de `any`. Nada
+  muda em JavaScript. Em TypeScript, uma nota com nome de campo errado ou guardada em uma
+  variável sem tipo pode deixar de compilar: declare a variável como `InvoiceBuildData`.
+
 ## [0.2.0](https://github.com/gladson/fiscal-rs/releases/tag/fiscal-napi-v0.2.0) - 2026-03-14
 
 ### Added

@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tabelas oficiais de CST e cClassTrib (IT 2025.002 v1.80) e de cCredPres (v1.70), geradas a
   partir das planilhas do Portal da NF-e.
 - `adaptadores::nfe`: gera `gIBSCBS` e `IBSCBSTot` da NF-e e da NFC-e a partir do cálculo.
+- `adaptadores::nfe::calcular`: faz os grupos dos itens e os totais a partir da data, dos
+  códigos e das bases. Recusa os códigos que exigem grupos ainda não calculados.
 - `conferir_nfe` e `conferir_valor_total_nfe`: apontam as regras da NT 2025.002 v1.62 que a
   nota não cumpre. Aceitam R$ 0,01 de diferença e recusam R$ 0,02. As exceções de alíquota e
   de falta do `gIBSCBS` seguem `tpNFCredito`, `tpNFDebito` e `tpRegimeIBSCBS`.

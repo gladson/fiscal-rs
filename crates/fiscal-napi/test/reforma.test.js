@@ -1,0 +1,165 @@
+'use strict'
+// Campos da reforma e funções de IBS e CBS no binding compilado. Rode depois de `napi build`:
+//   node --test test/reforma.test.js
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { test } = require('node:test')
+
+const fiscal = require('../index.js')
+
+const CHAVE = '35260112345678000195550010000000011000000010'
+
+/** Nota fictícia de dois itens com IBS e CBS calculados. */
+const nota = (mudar = () => {}) => {
+  const { itens, total } = fiscal.calcularIbsCbs('2027-03-01', [
+    { cst: '000', cClassTrib: '000001', base: 100000 },
+    { cst: '200', cClassTrib: '200034', base: 100000 },
+  ])
+  const endereco = {
+    street: 'Rua Um',
+    streetNumber: '1',
+    district: 'Centro',
+    cityCode: '1302603',
+    cityName: 'Manaus',
+    stateCode: 'AM',
+    zipCode: '69000000',
+  }
+  const n = {
+    schemaVersion: 'pL010',
+    model: 'nfe',
+    environment: 'homologation',
+    issuedAt: '2027-03-01T10:00:00-03:00',
+    issuer: {
+      ...endereco,
+      taxId: '12345678000195',
+      stateTaxId: '123456789',
+      companyName: 'Empresa de Teste',
+      taxRegime: 'normal',
+    },
+    recipient: { ...endereco, taxId: '98765432000198', name: 'Cliente de Teste' },
+    items: itens.map((ibsCbs, i) => ({
+      itemNumber: i + 1,
+      productCode: '001',
+      description: 'Produto',
+      ncm: '84713012',
+      cfop: '5102',
+      unitOfMeasure: 'UN',
+      quantity: 1,
+      unitPrice: 100000,
+      totalPrice: 100000,
+      icmsCst: '41',
+      icmsRate: 0,
+      icmsAmount: 0,
+      pisCst: '07',
+      cofinsCst: '07',
+      ibsCbs,
+    })),
+    ibsCbsTot: total,
+    payments: [{ method: '01', amount: 200000 }],
+  }
+  mudar(n)
+  return n
+}
+
+test('calcula pelos códigos e a conferência não aponta nada', () => {
+  const n = nota()
+  assert.equal(n.items[0].ibsCbs.gIbsCbs.gCbs.vCbs, '104.00')
+  assert.equal(n.items[1].ibsCbs.gIbsCbs.gCbs.vCbs, '41.60')
+  assert.equal(n.ibsCbsTot.gCbsVCbs, '145.60')
+  assert.deepEqual(fiscal.conferirNfe(n), [])
+})
+
+test('recusa o código que exige um grupo não calculado', () => {
+  const calcular = () => fiscal.calcularIbsCbs('2027-03-01', [{ cst: '620', cClassTrib: '620001', base: 1 }])
+  assert.throws(calcular, /620001/)
+  assert.throws(() => fiscal.calcularIbsCbs('01/03/2027', []))
+})
+
+test('aponta a divergência com item, regra e rejeição', () => {
+  const errada = nota((n) => (n.items[0].ibsCbs.gIbsCbs.gCbs.vCbs = '104.02'))
+  const [d] = fiscal.conferirNfe(errada)
+  assert.deepEqual([d.item, d.regra, d.rejeicao], [1, 'UB67-10', 1069])
+  assert.match(d.motivo, /104\.00/)
+})
+
+test('valorTotal confere vItem e vNFTot, que rtcByDate cumpre', () => {
+  assert.notDeepEqual(fiscal.conferirNfe(nota(), true), [])
+  const porData = nota((n) => (n.calculationMethod = 'rtcByDate'))
+  assert.deepEqual(fiscal.conferirNfe(porData, true), [])
+})
+
+/** Cada campo novo e o trecho que ele gera. */
+const CAMPOS = [
+  ['tpNfDebito', (n) => Object.assign(n, { purposeCode: 6, tpNfDebito: '03' }), '<tpNFDebito>03</tpNFDebito>'],
+  ['tpNfCredito', (n) => Object.assign(n, { purposeCode: 5, tpNfCredito: '01' }), '<tpNFCredito>01</tpNFCredito>'],
+  ['cIndOp', (n) => (n.cIndOp = '010104'), '<cIndOp>010104</cIndOp>'],
+  [
+    'pgtoVinc',
+    (n) => (n.pgtoVinc = [{ idTransacao: 'E123', tpMeioPgto: '17', cnpjReceb: '12345678000195', cnpjBasePsp: '12345678' }]),
+    'idTransacao="E123"',
+  ],
+  ['tpRegimeIbsCbs', (n) => (n.issuer.tpRegimeIbsCbs = '1'), '<tpRegimeIBSCBS>1</tpRegimeIBSCBS>'],
+  ['isufEmit', (n) => (n.issuer.isufEmit = '123456789'), '<ISUFEmit>123456789</ISUFEmit>'],
+  ['idAdicional', (n) => (n.issuer.idAdicional = '12345678909'), '<gIdentificacaoAdicional>'],
+  ['cIndOpCn', (n) => (n.issuer.cIndOpCn = '1'), '<cIndOpCN>1</cIndOpCN>'],
+  ['cCibObra', (n) => (n.recipient.cCibObra = '123456789012'), '<cCIBObra>123456789012</cCIBObra>'],
+  ['nDpi', (n) => (n.items[0].nDpi = '202612345678901'), '<nDPI>202612345678901</nDPI>'],
+  [
+    'valorLiquido',
+    (n) => n.items.forEach((i) => (i.valorLiquido = { vUnComLiq: '900.00', vProdLiq: 90000 })),
+    '<vProdLiqTot>1800.00</vProdLiqTot>',
+  ],
+  ['cAtivSn', (n) => (n.items[0].cAtivSn = '01'), '<cAtivSN>01</cAtivSN>'],
+  ['identProd', (n) => (n.items[0].identProd = { tpIdentProd: '05', cIdentProd: ['SERIE1'] }), '<cIdentProd>SERIE1</cIdentProd>'],
+  ['vIcmsPrevisto', (n) => (n.items[0].vIcmsPrevisto = 1000), '<ICMSPrevistoPagtoAntecip>'],
+  [
+    'dfeReferenciados',
+    (n) => {
+      n.items[0].dfeReferenciado = { chaveAcesso: CHAVE, nItem: '1', indRefPerda: '3' }
+      n.items[0].dfeReferenciados = [{ chaveAcesso: CHAVE, nItem: '2' }]
+    },
+    '<indRefPerda>3</indRefPerda>',
+  ],
+  ['pagAntecipado', (n) => (n.items[0].pagAntecipado = { refNfe: [CHAVE] }), '<gPagAntecipado>'],
+  [
+    'gTribSn',
+    (n) => (n.items[0].ibsCbs.gTribSn = { gCbsSn: { aliquota: '1.20', valor: '12.00' } }),
+    '<vCBSSN>12.00</vCBSSN>',
+  ],
+]
+
+for (const [campo, mudar, trecho] of CAMPOS) {
+  test(`${campo} sai no pL010 e não sai no pL009`, () => {
+    const { xml } = fiscal.buildInvoice(nota(mudar))
+    assert.ok(xml.includes(trecho), `falta ${trecho}`)
+    const antiga = nota((n) => {
+      mudar(n)
+      delete n.schemaVersion
+    })
+    assert.ok(!fiscal.buildInvoice(antiga).xml.includes(trecho), `${trecho} no pL009`)
+  })
+}
+
+test('soIbsCbs tira ICMS, PIS e COFINS', () => {
+  assert.match(fiscal.buildInvoice(nota()).xml, /<PIS>/)
+  const { xml } = fiscal.buildInvoice(nota((n) => n.items.forEach((i) => (i.soIbsCbs = true))))
+  assert.doesNotMatch(xml, /<ICMS>|<PIS>|<COFINS>/)
+})
+
+test('addInfPaa inclui o grupo uma vez só', () => {
+  const dados = { cnpjPaa: '12345678000195', signatureValue: 'YXNz', modulus: 'bW9k', exponent: 'AQAB' }
+  const xml = fiscal.addInfPaa(fiscal.buildInvoice(nota()).xml, dados)
+  assert.match(xml, /<infPAA>.*<CNPJPAA>12345678000195<\/CNPJPAA>/)
+  assert.throws(() => fiscal.addInfPaa(xml, dados), /infPAA/)
+})
+
+test('conferirNfse lê a NFS-e nacional devolvida', () => {
+  const arquivo = path.join(__dirname, '../../fiscal-ibscbs/tests/dados/nfse_102.xml')
+  const xml = fs.readFileSync(arquivo, 'utf8')
+  assert.deepEqual(fiscal.conferirNfse(xml), [])
+  const errada = xml.replace(/<vCBS>[^<]*<\/vCBS>/, '<vCBS>1.00</vCBS>')
+  assert.notEqual(errada, xml)
+  assert.ok(fiscal.conferirNfse(errada).length > 0)
+  assert.throws(() => fiscal.conferirNfse('<outro/>'), /NFS-e nacional/)
+})
