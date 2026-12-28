@@ -236,6 +236,8 @@ entre `buildInvoice` e a assinatura.
 
 ## NFS-e Nacional (experimental)
 
+> Entrou na `master` depois da 0.8.4: só funciona a partir da próxima versão publicada.
+
 Gera a DPS e os eventos no leiaute **1.02** e fala com a Sefin Nacional e com o Ambiente de
 Dados Nacional (ADN).
 
