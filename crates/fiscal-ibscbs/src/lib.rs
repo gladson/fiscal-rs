@@ -12,9 +12,10 @@
 //! - [`classificacao`]: tabelas oficiais de CST, cClassTrib e cCredPres.
 //! - [`adaptadores`]: converte o resultado para os campos de cada documento.
 //! - [`conferencia`]: aponta as regras de validação que a nota não cumpre.
+//! - [`nfse`]: prévia e conferência da NFS-e nacional 1.02.
 //!
-//! A base de cálculo é informada por quem chama. Cada documento tem a sua
-//! fórmula, e ela ainda não está aqui.
+//! A base de cálculo é informada por quem chama. Só a da NFS-e nacional tem a
+//! fórmula aqui, em [`nfse::Operacao::base`].
 
 pub mod adaptadores;
 pub mod calculo;
@@ -22,6 +23,7 @@ pub mod classificacao;
 pub mod conferencia;
 /// Erros do crate.
 pub mod erro;
+pub mod nfse;
 pub mod vigencia;
 
 pub use calculo::{Item, ItemCalculado, Parametros, Totais, TributoCalculado, totalizar};

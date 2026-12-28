@@ -16,7 +16,8 @@ acessa a rede, não gera XML e não usa ponto flutuante.
 | Tabelas de CST, cClassTrib e cCredPres | Implementado; as exceções por finalidade, regime e compra governamental, não |
 | Preenchimento dos grupos da NF-e e da NFC-e | Implementado |
 | Conferência da NF-e e da NFC-e | Implementado para `gIBSCBS`, `IBSCBSTot`, `vItem` e `vNFTot` |
-| Base de cálculo de cada documento | Não implementado; quem chama informa a base |
+| Prévia e conferência da NFS-e nacional 1.02 | Implementado, sem compra governamental nem crédito presumido |
+| Base de cálculo | Implementado só para a NFS-e nacional; nos outros documentos, quem chama informa a base |
 | Cálculo de redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
 
 ## Uso
@@ -68,6 +69,44 @@ item 1: vCBS é 104.02, mas o esperado é 104.00 (regra UB67-10, rejeição 1069
   cumpre. `CalculationMethod::RtcByDate` cumpre.
 - Uma nota sem divergências ainda pode ser rejeitada. A documentação do módulo `conferencia`
   lista o que ele não confere.
+
+## NFS-e nacional 1.02
+
+A DPS leva só a classificação; quem calcula é o Sistema Nacional. O módulo `nfse` confere a
+DPS antes do envio, calcula o grupo `IBSCBS` esperado e compara com o que a NFS-e trouxe:
+
+```rust
+use fiscal_core::{FiscalDate, newtypes::Cents};
+use fiscal_ibscbs::Aliquotas;
+use fiscal_ibscbs::nfse::{GrupoDps, Operacao, conferir_dps, conferir_nfse, prever};
+
+let data = FiscalDate::new(2027, 3, 1).unwrap();
+let mut servico = Operacao::new(data, Cents(100_000), "000", "000001");
+servico.v_issqn = Cents(5_000);
+servico.g_ibs_cbs = Some(GrupoDps::default());
+assert!(conferir_dps(&servico).is_empty());
+
+let previa = prever(&servico, Aliquotas::vigentes(data)?)?.unwrap();
+assert_eq!(previa.v_tot_nf, Cents(109_976)); // 1000,00 + 98,80 + 0,96
+
+// O que voltou na NFS-e, preenchido por quem lê o XML.
+let mut devolvido = previa.clone();
+devolvido.g_cbs.as_mut().unwrap().valor = Cents(9_882);
+devolvido.v_tot_nf = Cents(109_978);
+let divergencias = conferir_nfse(&servico, Some(&devolvido))?;
+assert_eq!(divergencias[0].regra, "E1582"); // R$ 0,02 de diferença
+# Ok::<(), fiscal_ibscbs::Erro>(())
+```
+
+- As regras são as do Anexo I v1.02, da produção restrita. O módulo não lê XML e não depende
+  do `fiscalbr-nfse`.
+- A base desconta PIS e COFINS só em 2026, e o total soma IBS e CBS a partir de 2027.
+- R$ 0,01 de diferença é aceito nos valores que o anexo compara com a calculadora oficial. A
+  base (E1530) e o total (E1555) devem ser exatos.
+- O CST diz se o `gIBSCBS` deve ir na DPS. O grupo indevido é a rejeição E0961. A falta dele
+  sai como E0960, código que não está no Anexo I v1.02.
+- A documentação do módulo lista os pontos sem confirmação oficial, como o arredondamento da
+  alíquota efetiva em duas casas e o desconto do diferimento.
 
 ## Alíquotas por data
 
@@ -129,6 +168,8 @@ Uma coluna nova, ausente ou com valor desconhecido interrompe a geração.
 
 - [LC 214/2025, texto atualizado](https://www2.camara.leg.br/legin/fed/leicom/2025/leicomplementar-214-16-janeiro-2025-796905-normaatualizada-pl.html)
 - [NT 2025.002-RTC v1.62](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=jSbrC2dPO8M=), de 24/12/2026
+- [Anexo I da NFS-e nacional v1.02](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc-producao-restrita-piloto), de 10/12/2026
+- [NT 009 SE/CGNFS-e v1.02](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-009-se-cgnfse-v1-02.pdf), de 23/10/2026
 - [IT 2025.002 v1.80](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=RdNyv0aHySw=), de 23/12/2026
 - [IT 2026.002 v2.00](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=nyJ5CJntHW4=) e [IT 2026.005 v1.00](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=uBodmot89E4=), de 24/12/2026
 - [Comunicado Conjunto RFB/CGIBS](https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/dezembro/comunicado-conjunto-receita-federal-do-brasil-2013-rfb-e-comite-gestor-do-ibs-2013-cgibs), de 24/12/2026

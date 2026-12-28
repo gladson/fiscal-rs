@@ -91,6 +91,14 @@ pub enum Erro {
     #[error("a base de cálculo não pode ser negativa")]
     BaseNegativa,
 
+    /// O anexo da NFS-e não traz a fórmula da base para a data.
+    #[error("não há fórmula de base de cálculo da NFS-e para {0}")]
+    BaseSemFormula(FiscalDate),
+
+    /// O cClassTrib exige tributação regular, que a prévia da NFS-e não calcula.
+    #[error("a prévia não calcula a tributação regular, exigida pelo cClassTrib {0}")]
+    PreviaIndisponivel(&'static str),
+
     /// O valor não cabe no leiaute dos documentos.
     #[error("{0} passa do maior valor aceito nos documentos")]
     ValorExcedido(&'static str),
