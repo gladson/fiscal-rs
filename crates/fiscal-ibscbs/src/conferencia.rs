@@ -2,8 +2,10 @@
 //! NT 2025.002-RTC v1.62.
 //!
 //! [`conferir_nfe`] confere o grupo `gIBSCBS` de cada item (regras UB13 a UB82a) e o
-//! `IBSCBSTot` (regras W34 a W59g). [`conferir_valor_total_nfe`] confere `vItem` e
-//! `vNFTot` (regras VB01-10 e W60-10). As duas só leem a nota.
+//! `IBSCBSTot` (regras W34 a W59j). [`conferir_campos_nfe`] confere os outros campos da
+//! reforma, como `tpNFDebito`, `cIndOp` e `DFeReferenciado`, e inclui as NTs 2026.001,
+//! 2026.005, 2026.006 e 2026.008. [`conferir_valor_total_nfe`] confere `vItem` e
+//! `vNFTot` (regras VB01-10 e W60-10). As três só leem a nota.
 //!
 //! Nos valores calculados, a diferença de R$ 0,01 é aceita e a de R$ 0,02, não. Os
 //! totais, o `vIBS` do item e a alíquota efetiva devem ser exatos, porque a NT não
@@ -21,12 +23,15 @@
 //! - As contas de monofasia, Imposto Seletivo, crédito presumido, transferência,
 //!   estorno e ajuste de competência. Do crédito presumido e do estorno, só a soma
 //!   nos totais (W48, W56a, W59f e W59g) e o desconto no `vIBS` (UB54a) são vistos.
-//! - A alíquota e a falta do `gIBSCBS` em notas de crédito e de débito. As exceções
-//!   dependem de `tpNFCredito` e `tpNFDebito`, que o `fiscal-core` ainda não tem. Em
-//!   2026, a alíquota da CBS é conferida na nota de débito.
-//! - A inscrição do emitente na Suframa (UB66a-10), que o `fiscal-core` também não
-//!   tem.
 //! - A falta do grupo `IBSCBS` no item (UB12-10), ainda sem data em produção.
+//! - O que [`conferir_campos_nfe`] lista na documentação dela.
+
+mod campos;
+
+pub use campos::{
+    ATIVIDADE_DO_SIMPLES, GRUPOS_DO_SIMPLES, IDENTIFICACAO_DO_PRODUTO, REGIME_DO_SIMPLES,
+    conferir_campos_nfe,
+};
 
 use std::fmt;
 
@@ -94,21 +99,10 @@ impl fmt::Display for Divergencia {
 /// Devolve erro quando não dá para conferir: número fora do formato, alíquota ainda
 /// não publicada para a data ou nota no leiaute PL_009.
 pub fn conferir_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergencia>> {
-    if !nota.schema_version.is_pl010() {
-        return Err(Erro::LeiauteSemIbsCbs);
+    let mut c = Conferencia::nova(nota)?;
+    if let Some(g) = &nota.compra_gov {
+        c.redutor = Some(aliquota("pRedutor", &g.p_redutor)?);
     }
-    let redutor = match &nota.compra_gov {
-        Some(g) => Some(aliquota("pRedutor", &g.p_redutor)?),
-        None => None,
-    };
-    let mut c = Conferencia {
-        nota,
-        data: nota.issued_at.date(),
-        finalidade: nota.purpose_code.unwrap_or(1),
-        redutor,
-        item: None,
-        divergencias: Vec::new(),
-    };
     for item in &nota.items {
         if let Some(ibs_cbs) = &item.ibs_cbs {
             c.item = Some(item.item_number);
@@ -262,6 +256,22 @@ struct Conferencia<'a> {
     divergencias: Vec<Divergencia>,
 }
 
+impl<'a> Conferencia<'a> {
+    fn nova(nota: &'a InvoiceBuildData) -> Result<Self> {
+        if !nota.schema_version.is_pl010() {
+            return Err(Erro::LeiauteSemIbsCbs);
+        }
+        Ok(Self {
+            nota,
+            data: nota.issued_at.date(),
+            finalidade: nota.purpose_code.unwrap_or(1),
+            redutor: None,
+            item: None,
+            divergencias: Vec::new(),
+        })
+    }
+}
+
 impl Conferencia<'_> {
     fn apontar(&mut self, (regra, rejeicao): Codigo, motivo: impl Into<String>) {
         self.divergencias.push(Divergencia {
@@ -289,6 +299,12 @@ impl Conferencia<'_> {
         if (informado - esperado).abs() > tolerancia {
             self.apontar(codigo, diferenca(campo, Cents(informado), Cents(esperado)));
         }
+    }
+
+    /// CRT do Simples, sem `tpRegimeIBSCBS` que leve o IBS e a CBS para outro regime.
+    fn regime_sem_opcao(&self, regime: TaxRegime) -> bool {
+        let emitente = &self.nota.issuer;
+        emitente.tax_regime == regime && emitente.tp_regime_ibs_cbs.is_none()
     }
 
     fn nfce(&self) -> bool {
@@ -419,8 +435,10 @@ impl Conferencia<'_> {
             ("UB13-20", 1021),
             "o CST não permite gIBSCBS",
         );
-        let dispensado = matches!(self.finalidade, 4..=6)
-            || self.nota.issuer.tax_regime == TaxRegime::SimplesNacional;
+        let dispensado = self.finalidade == 4
+            || self.credito(&["03", "06"])
+            || self.debito(&["07", "09"])
+            || self.regime_sem_opcao(TaxRegime::SimplesNacional);
         self.apontar_se(
             regra == Regra::Exige && d.g_ibs_cbs.is_none() && !dispensado,
             ("UB13-30", 1022),
@@ -589,13 +607,15 @@ impl Conferencia<'_> {
         let ate_2026 = self.data.year() <= 2026;
         let cbs = tributo == Tributo::Cbs;
         // Em 2026, a exceção da CBS cobre só um tipo de nota de crédito.
-        let pela_finalidade = if cbs && ate_2026 {
-            self.finalidade == 5
+        let dispensada = if cbs && ate_2026 {
+            self.credito(&["04"])
         } else {
-            matches!(self.finalidade, 2 | 4..=6)
+            matches!(self.finalidade, 2 | 4)
+                || self.credito(&["01", "03", "04", "06"])
+                || self.debito(&["04", "09"])
+                || (cbs && self.regime_sem_opcao(TaxRegime::SimplesExcess))
         };
-        let simples_excesso = self.nota.issuer.tax_regime == TaxRegime::SimplesExcess;
-        if pela_finalidade || (cbs && simples_excesso) {
+        if dispensada {
             return Ok(());
         }
 
@@ -676,13 +696,18 @@ impl Conferencia<'_> {
         mesma_area && !ncm_sem_incentivo(&item.ncm)
     }
 
-    /// Regras UB66a-20, UB66c-10 e UB66e-10.
+    /// Regras UB66a-10, UB66a-20, UB66c-10 e UB66e-10.
     fn conferir_area_incentivada(
         &mut self,
         item: &InvoiceItemData,
         g: &GAlcZfmCbsData,
         v_bc: i64,
     ) -> Result<()> {
+        self.apontar_se(
+            self.nota.issuer.isuf_emit.is_none(),
+            ("UB66a-10", 1190),
+            "gALCZFMCBS exige ISUFEmit",
+        );
         self.apontar_se(
             !self.em_area_incentivada(item),
             ("UB66a-20", 1191),
@@ -800,7 +825,7 @@ impl Conferencia<'_> {
         Ok(())
     }
 
-    /// Regras W34 a W59g: cada total é a soma do campo nos itens.
+    /// Regras W34 a W59j: cada total é a soma do campo nos itens.
     fn conferir_totais(&mut self) -> Result<()> {
         let nota = self.nota;
         let itens: Vec<_> = nota
@@ -821,9 +846,35 @@ impl Conferencia<'_> {
             ("W34-10", 1118),
             "há IBSCBSTot, mas nenhum item tem IBSCBS",
         );
-        for t in TOTAIS {
+        self.conferir_somas(TOTAIS, total, &itens)?;
+
+        let no_total = total.g_trib_sn_v_ibs_sn.is_some() || total.g_trib_sn_v_cbs_sn.is_some();
+        let nos_itens = itens.iter().any(|d| d.g_trib_sn.is_some());
+        self.apontar_se(
+            nos_itens && !no_total,
+            ("W59h-10", 1275),
+            "há itens com gTribSN, mas falta o total",
+        );
+        self.apontar_se(
+            no_total && !nos_itens,
+            ("W59h-20", 1276),
+            "há total de gTribSN, mas nenhum item tem o grupo",
+        );
+        if no_total && nos_itens {
+            self.conferir_somas(TOTAIS_DO_SIMPLES, total, &itens)?;
+        }
+        Ok(())
+    }
+
+    fn conferir_somas(
+        &mut self,
+        totais: &[Total],
+        total: &IbsCbsTotData,
+        itens: &[&IbsCbsData],
+    ) -> Result<()> {
+        for t in totais {
             let mut soma = 0;
-            for item in &itens {
+            for item in itens {
                 soma += opcional(t.campo, (t.no_item)(item))?;
             }
             let informado = opcional(t.campo, (t.no_total)(total))?;
@@ -946,6 +997,21 @@ const TOTAIS: &[Total] = &[
         campo: "gEstornoCred/vCBSEstCred",
         no_total: |t| t.g_estorno_cred_v_cbs_est_cred.as_deref(),
         no_item: |d| Some(&d.g_estorno_cred.as_ref()?.v_cbs_est_cred),
+    },
+];
+
+const TOTAIS_DO_SIMPLES: &[Total] = &[
+    Total {
+        codigo: ("W59i-10", 1277),
+        campo: "gTribSN/vIBSSN",
+        no_total: |t| t.g_trib_sn_v_ibs_sn.as_deref(),
+        no_item: |d| Some(&d.g_trib_sn.as_ref()?.g_ibs_sn.as_ref()?.valor),
+    },
+    Total {
+        codigo: ("W59j-10", 1284),
+        campo: "gTribSN/vCBSSN",
+        no_total: |t| t.g_trib_sn_v_cbs_sn.as_deref(),
+        no_item: |d| Some(&d.g_trib_sn.as_ref()?.g_cbs_sn.valor),
     },
 ];
 

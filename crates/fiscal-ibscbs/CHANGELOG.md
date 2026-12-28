@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   partir das planilhas do Portal da NF-e.
 - `adaptadores::nfe`: gera `gIBSCBS` e `IBSCBSTot` da NF-e e da NFC-e a partir do cálculo.
 - `conferir_nfe` e `conferir_valor_total_nfe`: apontam as regras da NT 2025.002 v1.62 que a
-  nota não cumpre. Aceitam R$ 0,01 de diferença e recusam R$ 0,02.
+  nota não cumpre. Aceitam R$ 0,01 de diferença e recusam R$ 0,02. As exceções de alíquota e
+  de falta do `gIBSCBS` seguem `tpNFCredito`, `tpNFDebito` e `tpRegimeIBSCBS`.
+- `conferir_campos_nfe`: confere os campos da reforma que não são valores de IBS e CBS, pelas
+  NTs 2025.002 v1.62, 2026.001, 2026.005, 2026.006 e 2026.008.
 - Módulo `nfse`: prévia (`prever`) e conferência (`conferir_dps` e `conferir_nfse`) do IBS e
   da CBS da NFS-e nacional 1.02, pelas regras do Anexo I v1.02.
