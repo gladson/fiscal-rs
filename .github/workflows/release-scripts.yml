@@ -5,7 +5,7 @@ name: Release scripts
 on:
   pull_request:
     branches: [master]
-    paths: ['scripts/**', '.github/workflows/**']
+    paths: ['scripts/**', '.githooks/**', '.github/workflows/**']
 
 permissions:
   contents: read
