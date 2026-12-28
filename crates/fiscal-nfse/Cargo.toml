@@ -25,7 +25,6 @@ national-client = ["dep:reqwest", "dep:rustls", "dep:serde_json"]
 [dev-dependencies]
 fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.2" }
 fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.1", features = ["nfse", "nfse_102"] }
-rcgen = { version = "0.13.2", default-features = false, features = ["pem", "ring"] }
 tokio = { version = "1.55.0", features = ["macros", "rt", "net", "io-util", "time"] }
 
 [lib]

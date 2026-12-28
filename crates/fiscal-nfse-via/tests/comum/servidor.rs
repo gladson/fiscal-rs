@@ -5,67 +5,46 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use fiscal_core::types::CertificateData;
 use fiscal_nfse_via::cliente::{ClienteVia, Configuracao};
 use fiscal_nfse_via::nota::Ambiente;
-use rcgen::{
-    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
-    KeyUsagePurpose, date_time_ymd,
-};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
 use rustls::{RootCertStore, ServerConfig, ServerConnection, StreamOwned};
 
+#[path = "../fixtures/pki.rs"]
+mod fixture;
+
 /// Autoridade certificadora de teste.
 pub struct Autoridade {
     pub pem: String,
-    emissor: Issuer<'static, KeyPair>,
-}
-
-fn parametros(nomes: Vec<String>) -> CertificateParams {
-    let mut p = CertificateParams::new(nomes).unwrap();
-    let segundos = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs();
-    let ano = 1970 + i32::try_from(segundos / 31_556_952).unwrap();
-    // O macOS recusa certificado de servidor com mais de 825 dias.
-    p.not_before = date_time_ymd(ano - 1, 7, 1);
-    p.not_after = date_time_ymd(ano + 1, 7, 1);
-    p
+    cliente_cert: &'static str,
+    cliente_chave: &'static str,
 }
 
 impl Autoridade {
     pub fn nova(nome: &str) -> Self {
-        let mut p = parametros(vec![]);
-        p.distinguished_name.push(DnType::CommonName, nome);
-        p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        p.key_usages = vec![
-            KeyUsagePurpose::KeyCertSign,
-            KeyUsagePurpose::DigitalSignature,
-        ];
-        let chave = KeyPair::generate().unwrap();
-        Self {
-            pem: p.self_signed(&chave).unwrap().pem(),
-            emissor: Issuer::new(p, chave),
+        if nome == "outra CA" {
+            Self {
+                pem: fixture::OTHER_CA_PEM.into(),
+                cliente_cert: fixture::OTHER_CLIENT_CERT_PEM,
+                cliente_chave: fixture::OTHER_CLIENT_KEY_PEM,
+            }
+        } else {
+            Self {
+                pem: fixture::CA_PEM.into(),
+                cliente_cert: fixture::CLIENT_CERT_PEM,
+                cliente_chave: fixture::CLIENT_KEY_PEM,
+            }
         }
-    }
-
-    fn emitir(&self, nomes: Vec<String>, uso: ExtendedKeyUsagePurpose) -> (String, String) {
-        let mut p = parametros(nomes);
-        p.distinguished_name.push(DnType::CommonName, "teste");
-        p.extended_key_usages = vec![uso];
-        p.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-        p.use_authority_key_identifier_extension = true;
-        let chave = KeyPair::generate().unwrap();
-        let certificado = p.signed_by(&chave, &self.emissor).unwrap();
-        (certificado.pem(), chave.serialize_pem())
     }
 
     /// Certificado da concessionária fictícia.
     pub fn cliente(&self) -> CertificateData {
-        let (certificado, chave) = self.emitir(vec![], ExtendedKeyUsagePurpose::ClientAuth);
-        CertificateData::new(chave, certificado, vec![], "")
+        CertificateData::new(self.cliente_chave, self.cliente_cert, vec![], "")
     }
 }
 
@@ -111,17 +90,13 @@ impl Servidor {
             WebPkiClientVerifier::builder_with_provider(raizes.into(), provedor.clone())
                 .build()
                 .unwrap();
-        let (certificado, chave) = ca.emitir(
-            vec!["localhost".into()],
-            ExtendedKeyUsagePurpose::ServerAuth,
-        );
         let config = ServerConfig::builder_with_provider(provedor)
             .with_safe_default_protocol_versions()
             .unwrap()
             .with_client_cert_verifier(exige_cliente)
             .with_single_cert(
-                vec![CertificateDer::from_pem_slice(certificado.as_bytes()).unwrap()],
-                PrivateKeyDer::from_pem_slice(chave.as_bytes()).unwrap(),
+                vec![CertificateDer::from_pem_slice(fixture::SERVER_CERT_PEM.as_bytes()).unwrap()],
+                PrivateKeyDer::from_pem_slice(fixture::SERVER_KEY_PEM.as_bytes()).unwrap(),
             )
             .unwrap();
         let config = Arc::new(config);

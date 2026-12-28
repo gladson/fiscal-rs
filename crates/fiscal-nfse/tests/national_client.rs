@@ -7,79 +7,20 @@ use std::thread;
 use std::time::Duration;
 
 use fiscal_nfse::national_client::{Ambiente, Cliente, Configuracao, Servico};
-use rcgen::{
-    BasicConstraints, Certificate, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa,
-    KeyPair, KeyUsagePurpose,
-};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
 use rustls::{RootCertStore, ServerConfig, ServerConnection, StreamOwned};
 
-struct Pki {
-    ca_pem: String,
-    server_pem: String,
-    server_key: String,
-    client_pem: String,
-    client_key: String,
-}
+#[path = "fixtures/pki.rs"]
+mod fixture;
 
-fn pki() -> Pki {
-    let mut ca = CertificateParams::new(Vec::new()).unwrap();
-    ca.distinguished_name
-        .push(DnType::CommonName, "fiscalbr fake CA");
-    ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    ca.key_usages = vec![
-        KeyUsagePurpose::KeyCertSign,
-        KeyUsagePurpose::DigitalSignature,
-    ];
-    let ca_key = KeyPair::generate().unwrap();
-    let ca_cert = ca.self_signed(&ca_key).unwrap();
-
-    fn issue(
-        issuer: &Certificate,
-        issuer_key: &KeyPair,
-        names: Vec<String>,
-        usage: ExtendedKeyUsagePurpose,
-    ) -> (String, String) {
-        let mut params = CertificateParams::new(names).unwrap();
-        params
-            .distinguished_name
-            .push(DnType::CommonName, "fiscalbr fake endpoint");
-        params.extended_key_usages = vec![usage];
-        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-        let key = KeyPair::generate().unwrap();
-        let cert = params.signed_by(&key, issuer, issuer_key).unwrap();
-        (cert.pem(), key.serialize_pem())
-    }
-
-    let (server_pem, server_key) = issue(
-        &ca_cert,
-        &ca_key,
-        vec!["localhost".into()],
-        ExtendedKeyUsagePurpose::ServerAuth,
-    );
-    let (client_pem, client_key) = issue(
-        &ca_cert,
-        &ca_key,
-        vec![],
-        ExtendedKeyUsagePurpose::ClientAuth,
-    );
-    Pki {
-        ca_pem: ca_cert.pem(),
-        server_pem,
-        server_key,
-        client_pem,
-        client_key,
-    }
-}
-
-fn fake_server(pki: &Pki) -> (String, thread::JoinHandle<()>) {
+fn fake_server() -> (String, thread::JoinHandle<()>) {
     #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut roots = RootCertStore::empty();
     roots
-        .add(CertificateDer::from_pem_slice(pki.ca_pem.as_bytes()).unwrap())
+        .add(CertificateDer::from_pem_slice(fixture::CA_PEM.as_bytes()).unwrap())
         .unwrap();
     let verifier = WebPkiClientVerifier::builder_with_provider(roots.into(), provider.clone())
         .build()
@@ -89,8 +30,8 @@ fn fake_server(pki: &Pki) -> (String, thread::JoinHandle<()>) {
         .unwrap()
         .with_client_cert_verifier(verifier)
         .with_single_cert(
-            vec![CertificateDer::from_pem_slice(pki.server_pem.as_bytes()).unwrap()],
-            PrivateKeyDer::from_pem_slice(pki.server_key.as_bytes()).unwrap(),
+            vec![CertificateDer::from_pem_slice(fixture::SERVER_CERT_PEM.as_bytes()).unwrap()],
+            PrivateKeyDer::from_pem_slice(fixture::SERVER_KEY_PEM.as_bytes()).unwrap(),
         )
         .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -119,13 +60,16 @@ fn fake_server(pki: &Pki) -> (String, thread::JoinHandle<()>) {
 
 #[tokio::test(flavor = "current_thread")]
 async fn cliente_executa_post_com_mtls_e_nao_reenvia() {
-    let pki = pki();
-    let (url, server) = fake_server(&pki);
+    let (url, server) = fake_server();
     let mut config = Configuracao::nova(Ambiente::Homologacao, Servico::Sefin);
     config.url_base = url;
-    config.ca_adicional_pem = Some(pki.ca_pem.clone());
+    config.ca_adicional_pem = Some(fixture::CA_PEM.into());
     config.tempo_total = Duration::from_secs(5);
-    let cliente = Cliente::novo(Some((&pki.client_key, &pki.client_pem)), config).unwrap();
+    let cliente = Cliente::novo(
+        Some((fixture::CLIENT_KEY_PEM, fixture::CLIENT_CERT_PEM)),
+        config,
+    )
+    .unwrap();
     let resposta = cliente
         .emitir_dps(serde_json::json!({"synthetic": true}))
         .await
