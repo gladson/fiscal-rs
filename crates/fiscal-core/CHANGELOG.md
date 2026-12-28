@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `vUnCom` e `vUnTrib` saem exatos. Desde R$ 524.288,06, alguns valores saíam com erro nas
+  últimas casas: R$ 1.234.567,89 virava `1234567.8899999999`.
+- `format_cents`, `format_rate` e `format_rate4` só usam inteiros. Com menos de 2 casas, a
+  metade agora se afasta do zero.
 - Os totais da nota não passam mais por ponto flutuante.
 - `vIBS`, `vCBS` ou `vIS` do total fora do leiaute agora é um erro. Antes contava como zero,
   sem aviso, no `vNFTot`.

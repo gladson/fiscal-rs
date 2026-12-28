@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::format_utils::{format_cents_2, format_rate_4};
+use crate::format_utils::{format_cents_2, format_rate, format_rate_4};
 use crate::tax_element::{
     TaxElement, TaxField, filter_fields, optional_field, serialize_tax_element,
 };
@@ -225,10 +225,7 @@ pub fn build_issqn_xml_with_totals(data: &IssqnData, totals: &mut IssqnTotals) -
 fn calculate_imposto_devol(p_devol: i64, v_ipi_devol: i64) -> TaxElement {
     TaxElement {
         outer_tag: Some("impostoDevol".into()),
-        outer_fields: vec![TaxField::new(
-            "pDevol",
-            format!("{:.2}", p_devol as f64 / 100.0),
-        )],
+        outer_fields: vec![TaxField::new("pDevol", format_rate(p_devol, 2))],
         variant_tag: "IPI".into(),
         fields: vec![TaxField::new("vIPIDevol", format_cents_2(v_ipi_devol))],
     }
