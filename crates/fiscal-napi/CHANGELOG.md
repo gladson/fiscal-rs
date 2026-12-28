@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   muda em JavaScript. Em TypeScript, uma nota com nome de campo errado ou guardada em uma
   variável sem tipo pode deixar de compilar: declare a variável como `InvoiceBuildData`.
 
+### Fixed
+
+- O FCP-ST (`icmsVFcpSt`) dos itens com CSOSN 201, 202, 203 e 900 entra em `vFCPST` e em
+  `vNF`, como já entrava com CST. **O valor da nota muda** para quem informa esse campo.
+
 ## [0.2.0](https://github.com/gladson/fiscal-rs/releases/tag/fiscal-napi-v0.2.0) - 2026-03-14
 
 ### Added

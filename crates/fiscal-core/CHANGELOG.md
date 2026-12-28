@@ -47,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- O FCP-ST dos itens com CSOSN 201, 202, 203 e 900 entra em `vFCPST` e em `vNF`, como já
+  entrava com CST. Também entra em `vItem` e `vNFTot`. **O valor da nota muda** para quem
+  informa `icms_v_fcp_st` nesses itens: antes, o `vNF` saía menor que o devido. O
+  pagamento informado precisa acompanhar o novo total.
 - `II` e `ISSQN` saem antes de `PIS` e `COFINS`. Na ordem antiga, o esquema recusava toda
   nota com um desses grupos.
 - `vUnCom` e `vUnTrib` saem exatos. Desde R$ 524.288,06, alguns valores saíam com erro nas
