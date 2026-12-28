@@ -16,9 +16,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dPerda`, `xDecPag` e `competApur` de `gTransfCred`. No cabeçalho, `refDFeAnt` de
   `gCompraGov`.
 - `bem_capital_usado`, para `indBemMovelUsado` 2 e 3.
+- Os demais campos da reforma na NF-e e na NFC-e, todos opcionais e só no leiaute PL_010:
+  - na nota: `tpNFDebito`, `tpNFCredito`, `cIndOp` e `gPgtoVinc`;
+  - no emitente: `tpRegimeIBSCBS`, `ISUFEmit`, `gIdentificacaoAdicional` e `gContranotaPR`;
+  - no destinatário: `cCIBObra` e `gIdentificacaoAdicional`;
+  - no item: `nDPI`, `vUnComLiq`, `vProdLiq`, `cAtivSN`, `identProd`,
+    `ICMSPrevistoPagtoAntecip`, `gTribSN`, `gPagAntecipado`, `indRefPerda` e mais de um
+    `DFeReferenciado` (`dfe_referenciados`);
+  - nos totais: `vProdLiqTot`, somado pela biblioteca, e `gTribSN`.
+- Um valor fora do leiaute nesses campos é um erro com o nome do campo.
+- `so_ibs_cbs`, que deixa ICMS, PIS e COFINS fora do item, como pedem as notas de crédito
+  e de débito.
+- `add_inf_paa` e `InvoiceBuilder::inf_paa`, para o grupo `infPAA`. Vêm depois do XML
+  pronto, porque o provedor assina a chave de acesso.
 
 ### Changed
 
+- `InvoiceBuildData` ganhou quatro campos. Quem monta a struct campo a campo em Rust
+  precisa incluí-los; por JSON ou pelo `InvoiceBuilder`, nada muda.
 - `gTransfCred` sem `competApur` agora é um erro, porque o leiaute atual recusa a nota.
 - `vBCIBSCBS` vazio não sai mais no XML.
 

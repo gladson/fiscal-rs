@@ -234,3 +234,54 @@ impl GCredPresOperData {
         self
     }
 }
+
+/// Alíquota e valor de um tributo dentro do Simples Nacional.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[non_exhaustive]
+pub struct GTributoSnData {
+    /// Alíquota (`pIBSSN` ou `pCBSSN`), por exemplo `"0.60"`.
+    pub aliquota: String,
+    /// Valor (`vIBSSN` ou `vCBSSN`), por exemplo `"6.00"`.
+    pub valor: String,
+}
+
+impl GTributoSnData {
+    /// Cria o par de alíquota e valor.
+    pub fn new(aliquota: impl Into<String>, valor: impl Into<String>) -> Self {
+        Self {
+            aliquota: aliquota.into(),
+            valor: valor.into(),
+        }
+    }
+}
+
+/// Composição do IBS e da CBS no Simples Nacional: `<gTribSN>` (NT 2026.005).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[non_exhaustive]
+pub struct GTribSnData {
+    /// IBS (`gIBSSN`). Opcional.
+    pub g_ibs_sn: Option<GTributoSnData>,
+    /// CBS (`gCBSSN`).
+    pub g_cbs_sn: GTributoSnData,
+}
+
+impl GTribSnData {
+    /// Cria o grupo só com a CBS.
+    pub fn new(g_cbs_sn: GTributoSnData) -> Self {
+        Self {
+            g_ibs_sn: None,
+            g_cbs_sn,
+        }
+    }
+    /// Define o IBS.
+    pub fn g_ibs_sn(mut self, v: GTributoSnData) -> Self {
+        self.g_ibs_sn = Some(v);
+        self
+    }
+}
