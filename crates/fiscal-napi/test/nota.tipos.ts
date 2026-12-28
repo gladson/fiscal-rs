@@ -11,6 +11,7 @@ export function emitir(base: Base, item: Omit<InvoiceItemData, 'ibsCbs'>): strin
     ...base,
     schemaVersion: 'pL010',
     calculationMethod: 'rtcByDate',
+    faturamentoDiretoSemSt: true,
     cIndOp: '010104',
     references: [{ nfe: { access_key: '' } }],
     items: [{ ...item, ibsCbs: itens[0], identProd: { tpIdentProd: '05', cIdentProd: ['SERIE1'] } }],

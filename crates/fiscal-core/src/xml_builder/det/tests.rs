@@ -77,6 +77,7 @@ fn sample_build_data() -> InvoiceBuildData {
         ver_proc: None,
         only_ascii: false,
         calculation_method: crate::types::CalculationMethod::V2,
+        faturamento_direto_sem_st: false,
     }
 }
 

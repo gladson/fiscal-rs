@@ -119,6 +119,15 @@ export interface InvoiceBuildData {
    * emissão, use `'rtcByDate'`.
    */
   calculationMethod?: CalculationMethod
+  /**
+   * No faturamento direto de veículo novo (`veicProd.tpOp` igual a `'2'`), deixa `vST`, `vFCPST`,
+   * `vICMSMonoReten` e `vIPIDevol` fora do `vNF`, como na exceção 1 da regra W16-10. Padrão:
+   * `false`, que os soma.
+   *
+   * Basta um item com `tpOp` `'2'` para a nota toda sair sem esses valores no `vNF`. Sem esse
+   * item, a opção não faz nada.
+   */
+  faturamentoDiretoSemSt?: boolean
 }
 
 /** Resultado de `buildInvoice`. */

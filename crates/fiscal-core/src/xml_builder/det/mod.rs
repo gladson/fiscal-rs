@@ -490,8 +490,7 @@ pub(crate) fn build_det(
         0
     };
     // Faturamento direto de veículo novo: a VB01-20 não soma ST nem IPI devolvido.
-    let veiculo_direto = item.veic_prod.as_ref().is_some_and(|v| v.tp_op == "2");
-    let v_fora_da_soma = if rtc_by_date && veiculo_direto {
+    let v_fora_da_soma = if rtc_by_date && faturamento_direto(item) {
         icms_totals.v_st.0 + icms_totals.v_icms_mono_reten.0 + icms_totals.v_fcp_st.0 + v_ipi_devol
     } else {
         0
@@ -565,6 +564,11 @@ pub(crate) fn build_det(
         v_item_extra,
         v_prod_liq: v_prod_liq.map(|l| l.v_prod_liq.0),
     })
+}
+
+/// Se o item é faturamento direto de veículo novo (`tpOp` 2).
+pub(crate) fn faturamento_direto(item: &InvoiceItemData) -> bool {
+    item.veic_prod.as_ref().is_some_and(|v| v.tp_op == "2")
 }
 
 /// IBS, CBS e IS do item, com os totais monofásicos, como a regra VB01-10 da

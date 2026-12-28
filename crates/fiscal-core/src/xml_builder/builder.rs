@@ -108,6 +108,7 @@ pub struct InvoiceBuilder<State = Draft> {
     // ASCII sanitization
     only_ascii: bool,
     calculation_method: crate::types::CalculationMethod,
+    faturamento_direto_sem_st: bool,
 
     // Present only after build
     result_xml: Option<String>,
@@ -181,6 +182,7 @@ impl InvoiceBuilder<Draft> {
             v_nf_tot_override: None,
             only_ascii: false,
             calculation_method: crate::types::CalculationMethod::V2,
+            faturamento_direto_sem_st: false,
             result_xml: None,
             result_access_key: None,
             result_signed_xml: None,
@@ -498,6 +500,15 @@ impl InvoiceBuilder<Draft> {
         self
     }
 
+    /// No faturamento direto de veículo novo (`tpOp` 2), deixa a ST fora do `vNF`, como na
+    /// exceção 1 da regra W16-10. O padrão é `false`.
+    ///
+    /// Veja o que sai da soma em [`InvoiceBuildData::faturamento_direto_sem_st`].
+    pub fn faturamento_direto_sem_st(mut self, sem_st: bool) -> Self {
+        self.faturamento_direto_sem_st = sem_st;
+        self
+    }
+
     /// Override the `vNFTot` value (PL_010 only).
     ///
     /// When set, this value is used instead of the auto-calculated
@@ -571,6 +582,7 @@ impl InvoiceBuilder<Draft> {
             v_nf_tot_override: self.v_nf_tot_override,
             only_ascii: self.only_ascii,
             calculation_method: self.calculation_method,
+            faturamento_direto_sem_st: self.faturamento_direto_sem_st,
         };
 
         let result = super::generate_xml(&data)?;
@@ -627,6 +639,7 @@ impl InvoiceBuilder<Draft> {
             v_nf_tot_override: data.v_nf_tot_override,
             only_ascii: data.only_ascii,
             calculation_method: data.calculation_method,
+            faturamento_direto_sem_st: data.faturamento_direto_sem_st,
             result_xml: Some(result.xml),
             result_access_key: Some(result.access_key),
             result_signed_xml: None,
@@ -754,6 +767,7 @@ impl InvoiceBuilder<Built> {
             v_nf_tot_override: self.v_nf_tot_override,
             only_ascii: self.only_ascii,
             calculation_method: self.calculation_method,
+            faturamento_direto_sem_st: self.faturamento_direto_sem_st,
             result_xml: self.result_xml,
             result_access_key: self.result_access_key,
             result_signed_xml: Some(signed_xml),

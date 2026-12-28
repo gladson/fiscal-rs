@@ -198,6 +198,7 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
         data.v_nf_tot_override,
         total_v_item_extra,
         total_prod_liq.map(Cents),
+        data.faturamento_direto_sem_st && data.items.iter().any(det::faturamento_direto),
     )?);
 
     inf_children.push(transp::build_transp(data));

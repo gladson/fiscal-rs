@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   partir de 01/03/2027, e os dois sempre batem entre si, como pedem as regras VB01-10,
   VB01-20 e W60-10. Vale para quem usa `V1` ou `V2`, que calculam o mesmo `vNF`. O padrão não
   mudou.
+- `faturamento_direto_sem_st`: opção que, no faturamento direto de veículo novo (`tpOp` 2),
+  deixa `vST`, `vFCPST`, `vICMSMonoReten` e `vIPIDevol` fora do `vNF`, como na exceção 1 da
+  regra W16-10. O padrão é `false` e a saída não muda para quem não a usa.
 - `try_build_total`, que recusa valores fora do leiaute.
 - Campos novos da NT 2025.002 no item: `gRedBC`, `indTransicao408`, `gALCZFMCBS`, `pDevTrib`,
   `dPerda`, `xDecPag` e `competApur` de `gTransfCred`. No cabeçalho, `refDFeAnt` de
@@ -37,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `InvoiceBuildData` ganhou quatro campos. Quem monta a struct campo a campo em Rust
+- `InvoiceBuildData` ganhou cinco campos. Quem monta a struct campo a campo em Rust
   precisa incluí-los; por JSON ou pelo `InvoiceBuilder`, nada muda.
 - `gTransfCred` sem `competApur` agora é um erro, porque o leiaute atual recusa a nota.
 - `vBCIBSCBS` vazio não sai mais no XML.

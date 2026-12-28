@@ -108,6 +108,14 @@ Em CommonJS, troque o `import` por
 Em TypeScript, declare `const nota: InvoiceBuildData = { ... }`. O editor mostra a descrição
 de cada campo e a tag do XML que ele preenche, e o compilador acusa nome ou valor errado.
 
+## Faturamento direto de veículo novo
+
+Por padrão, o `vNF` soma o ICMS-ST também no faturamento direto (`veicProd.tpOp` igual a
+`'2'`). Para seguir a exceção 1 da regra W16-10, informe `faturamentoDiretoSemSt: true` na
+nota: `vST`, `vFCPST`, `vICMSMonoReten` e `vIPIDevol` continuam no XML, mas ficam fora do
+`vNF`. A exceção vale para a nota toda se um item tiver `tpOp` `'2'`. Confira também os
+pagamentos e a cobrança, que a biblioteca não ajusta.
+
 ## Exemplo: assinar e transmitir
 
 Usando o mesmo objeto `nota`:
