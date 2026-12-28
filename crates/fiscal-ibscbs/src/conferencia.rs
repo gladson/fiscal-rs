@@ -48,7 +48,7 @@ use crate::erro::{Erro, Result, Tributo};
 use crate::vigencia::{aliquota_aceita, vigencia_em};
 
 /// Diferença aceita nos valores calculados, em centavos.
-const TOLERANCIA: i64 = 1;
+pub(crate) const TOLERANCIA: i64 = 1;
 
 /// Diferença aceita na soma de `gTribCompraGov` (UB82a-20), em centavos.
 const TOLERANCIA_COMPRA_GOV: i64 = 4;
@@ -59,10 +59,12 @@ const TOLERANCIA_COMPRA_GOV: i64 = 4;
 pub struct Divergencia {
     /// Número do item, ou `None` nos totais.
     pub item: Option<u32>,
-    /// Código da regra na nota técnica, como `"UB35-10"`.
+    /// Código da regra na nota técnica, como `"UB35-10"`. Na NFS-e, que não numera as
+    /// regras, é o da rejeição, como `"E1530"`, ou um identificador deste crate, quando
+    /// não há código oficial: veja [`GRUPO_AUSENTE`](crate::nfse::GRUPO_AUSENTE).
     pub regra: &'static str,
-    /// Código da rejeição, como 1041.
-    pub rejeicao: u16,
+    /// Código oficial da rejeição, como 1041, ou `None` quando nenhum foi publicado.
+    pub rejeicao: Option<u16>,
     /// O que está errado, com o valor esperado quando há um.
     pub motivo: String,
 }
@@ -78,7 +80,11 @@ impl fmt::Display for Divergencia {
             motivo,
             ..
         } = self;
-        write!(f, "{motivo} (regra {regra}, rejeição {rejeicao})")
+        match rejeicao {
+            None => write!(f, "{motivo} ({regra}, sem código oficial)"),
+            Some(_) if regra.starts_with('E') => write!(f, "{motivo} (rejeição {regra})"),
+            Some(rejeicao) => write!(f, "{motivo} (regra {regra}, rejeição {rejeicao})"),
+        }
     }
 }
 
@@ -151,7 +157,7 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
             divergencias.push(Divergencia {
                 item: Some(item.item_number),
                 regra: "VB01-10",
-                rejeicao: 1105,
+                rejeicao: Some(1105),
                 motivo: diferenca("vItem", Cents(*informado), Cents(*esperado)),
             });
         }
@@ -161,7 +167,7 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
             divergencias.push(Divergencia {
                 item: None,
                 regra: "W60-10",
-                rejeicao: 1094,
+                rejeicao: Some(1094),
                 motivo: diferenca("vNFTot", Cents(total), Cents(soma)),
             });
         }
@@ -170,7 +176,7 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
 }
 
 /// Regra e rejeição.
-type Codigo = (&'static str, u16);
+pub(crate) type Codigo = (&'static str, u16);
 
 /// O que muda de um tributo para outro. As contas são as mesmas.
 struct Regras {
@@ -261,7 +267,7 @@ impl Conferencia<'_> {
         self.divergencias.push(Divergencia {
             item: self.item,
             regra,
-            rejeicao,
+            rejeicao: Some(rejeicao),
             motivo: motivo.into(),
         });
     }
@@ -981,11 +987,15 @@ fn credito_deduzido(d: &IbsCbsData) -> Result<i64> {
 }
 
 /// Base vezes alíquota, em centavos.
-fn parcela(base: i64, aliquota: Rate4) -> i64 {
+pub(crate) fn parcela(base: i64, aliquota: Rate4) -> i64 {
     dividir(i128::from(base) * i128::from(aliquota.0), CEM_POR_CENTO) as i64
 }
 
-fn diferenca(campo: &str, informado: impl fmt::Display, esperado: impl fmt::Display) -> String {
+pub(crate) fn diferenca(
+    campo: &str,
+    informado: impl fmt::Display,
+    esperado: impl fmt::Display,
+) -> String {
     format!("{campo} é {informado}, mas o esperado é {esperado}")
 }
 

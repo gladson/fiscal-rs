@@ -71,7 +71,7 @@ impl Parametros {
         Ok(Rate4(efetiva as i64))
     }
 
-    fn calcular(&self, tributo: Tributo, base: Cents) -> Result<TributoCalculado> {
+    pub(crate) fn calcular(&self, tributo: Tributo, base: Cents) -> Result<TributoCalculado> {
         let efetiva = self.aliquota_efetiva(tributo)?;
         let diferimento = percentual(tributo, "diferimento", self.diferimento.unwrap_or_default())?;
         let bruto = i128::from(base.0) * i128::from(efetiva.0);
@@ -237,7 +237,7 @@ fn percentual(tributo: Tributo, campo: &'static str, valor: Rate4) -> Result<i12
     }
 }
 
-fn centavos(nome: &'static str, valor: i128) -> Result<Cents> {
+pub(crate) fn centavos(nome: &'static str, valor: i128) -> Result<Cents> {
     if valor > VALOR_MAXIMO {
         return Err(Erro::ValorExcedido(nome));
     }

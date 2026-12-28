@@ -16,3 +16,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `adaptadores::nfe`: gera `gIBSCBS` e `IBSCBSTot` da NF-e e da NFC-e a partir do cálculo.
 - `conferir_nfe` e `conferir_valor_total_nfe`: apontam as regras da NT 2025.002 v1.62 que a
   nota não cumpre. Aceitam R$ 0,01 de diferença e recusam R$ 0,02.
+- Módulo `nfse`: prévia (`prever`) e conferência (`conferir_dps` e `conferir_nfse`) do IBS e
+  da CBS da NFS-e nacional 1.02, pelas regras do Anexo I v1.02.

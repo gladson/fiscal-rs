@@ -134,7 +134,10 @@ fn total(nota: &mut InvoiceBuildData) -> &mut IbsCbsTotData {
 /// `(regra, rejeição)` de cada divergência.
 fn regras(nota: &InvoiceBuildData) -> Vec<(&'static str, u16)> {
     let divergencias = conferir_nfe(nota).unwrap();
-    divergencias.iter().map(|d| (d.regra, d.rejeicao)).collect()
+    divergencias
+        .iter()
+        .map(|d| (d.regra, d.rejeicao.unwrap()))
+        .collect()
 }
 
 /// Aplica a alteração a uma nota correta e confere só as regras dos itens. Os totais
