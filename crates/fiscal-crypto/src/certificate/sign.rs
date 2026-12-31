@@ -286,6 +286,44 @@ pub fn sign_mdfe_xml_with_algorithm(
     sign_xml_generic(xml, private_key, certificate, "infMDFe", "MDFe", algorithm)
 }
 
+/// Assina um XML de evento do MDF-e 3.00 (`<eventoMDFe>`) com RSA-SHA1.
+///
+/// Assina o elemento `<infEvento>` (pelo atributo `Id`) e insere `<Signature>`
+/// como filho de `<eventoMDFe>`. A SVRS exige SHA-1 para eventos do MDF-e.
+///
+/// # Errors
+///
+/// Retorna [`FiscalError::Certificate`] se `<infEvento>` ou seu atributo `Id`
+/// estiver ausente, se a chave/certificado PEM for inválido ou se a assinatura falhar.
+pub fn sign_mdfe_event_xml(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+) -> Result<String, FiscalError> {
+    sign_mdfe_event_xml_with_algorithm(xml, private_key, certificate, SignatureAlgorithm::Sha1)
+}
+
+/// Assina um XML de evento do MDF-e 3.00 (`<eventoMDFe>`) com o algoritmo informado.
+///
+/// # Errors
+///
+/// Veja [`sign_mdfe_event_xml`].
+pub fn sign_mdfe_event_xml_with_algorithm(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
+    sign_xml_generic(
+        xml,
+        private_key,
+        certificate,
+        "infEvento",
+        "eventoMDFe",
+        algorithm,
+    )
+}
+
 /// Sign a BP-e (model 63) XML with RSA-SHA1 — `<Signature>` as a child of the
 /// `<BPe>` root, referencing `<infBPe>`.
 ///

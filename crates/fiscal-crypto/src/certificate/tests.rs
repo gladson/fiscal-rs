@@ -924,3 +924,44 @@ fn existing_signers_still_require_uppercase_id() {
     let lowercase = xml.replace(" Id=", " id=");
     assert!(sign_dps_xml(&lowercase, &cert.private_key, &cert.certificate).is_err());
 }
+
+#[test]
+fn sign_mdfe_event_xml_assina_inf_evento_dentro_de_evento_mdfe() {
+    let cert = load_certificate(&test_pfx_cnpj(), PASSWORD).unwrap();
+    let xml = "<eventoMDFe xmlns=\"http://www.portalfiscal.inf.br/mdfe\" versao=\"3.00\"><infEvento Id=\"ID1101124326061234567800019058001000000123100000001501\"><tpAmb>2</tpAmb></infEvento></eventoMDFe>";
+
+    let signed_sha1 = sign_mdfe_event_xml(xml, &cert.private_key, &cert.certificate).unwrap();
+    assert!(
+        signed_sha1.contains("URI=\"#ID1101124326061234567800019058001000000123100000001501\"")
+    );
+    assert!(signed_sha1.contains("xmldsig#rsa-sha1"));
+    assert!(signed_sha1.ends_with("</Signature></eventoMDFe>"));
+
+    let signed_sha256 = sign_mdfe_event_xml_with_algorithm(
+        xml,
+        &cert.private_key,
+        &cert.certificate,
+        SignatureAlgorithm::Sha256,
+    )
+    .unwrap();
+    assert!(signed_sha256.contains("xmldsig-more#rsa-sha256"));
+    assert!(signed_sha256.ends_with("</Signature></eventoMDFe>"));
+
+    // Deve falhar sem fechamento </eventoMDFe> ou sem atributo Id.
+    assert!(
+        sign_mdfe_event_xml(
+            &xml.replace("</eventoMDFe>", ""),
+            &cert.private_key,
+            &cert.certificate
+        )
+        .is_err()
+    );
+    assert!(
+        sign_mdfe_event_xml(
+            &xml.replace(" Id=", " id="),
+            &cert.private_key,
+            &cert.certificate
+        )
+        .is_err()
+    );
+}

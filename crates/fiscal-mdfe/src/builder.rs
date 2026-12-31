@@ -498,7 +498,7 @@ fn build_inf_antt(antt: &InfAntt) -> String {
         children.push(tag("valePed", &[], TagContent::Children(vc)));
     }
     children.extend(antt.inf_contratante.iter().map(build_inf_contratante));
-    children.extend(antt.inf_pag.iter().map(build_inf_pag));
+    children.extend(antt.inf_pag.iter().map(|p| build_inf_pag(p, true)));
     tag("infANTT", &[], TagContent::Children(children))
 }
 
@@ -525,11 +525,11 @@ fn build_inf_contratante(c: &InfContratante) -> String {
     tag("infContratante", &[], TagContent::Children(children))
 }
 
-/// Serializa um bloco `<infPag>` conforme `mdfeModalRodoviario_v3.00.xsd`.
-///
-/// Reutilizado também pelos eventos `110116` e `110118`.
-#[allow(dead_code)]
-pub(crate) fn build_inf_pag(p: &InfPag) -> String {
+/// Serializa um bloco `<infPag>` conforme `mdfeModalRodoviario_v3.00.xsd`
+/// (com `allow_ind_alto_desemp = true`) ou conforme `evPagtoOperMDFe_v3.00.xsd` /
+/// `evAlteracaoPagtoServMDFe_v3.00.xsd` (com `allow_ind_alto_desemp = false`,
+/// pois esses schemas de eventos não possuem a tag `<indAltoDesemp>`).
+pub(crate) fn build_inf_pag(p: &InfPag, allow_ind_alto_desemp: bool) -> String {
     let mut children = Vec::new();
     if let Some(nome) = &p.x_nome {
         children.push(tag("xNome", &[], TagContent::Text(nome)));
@@ -548,7 +548,7 @@ pub(crate) fn build_inf_pag(p: &InfPag) -> String {
     }
 
     children.push(tag("vContrato", &[], TagContent::Text(&p.v_contrato)));
-    if let Some(ind) = &p.ind_alto_desemp {
+    if allow_ind_alto_desemp && let Some(ind) = &p.ind_alto_desemp {
         children.push(tag("indAltoDesemp", &[], TagContent::Text(ind)));
     }
     children.push(tag("indPag", &[], TagContent::Text(&p.ind_pag)));
