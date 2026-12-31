@@ -1,6 +1,6 @@
 [package]
 name = "fiscalbr-nfse"
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 rust-version = "1.88"
 description = "NFS-e Nacional (DPS 1.01 e 1.02) — XML da DPS e dos eventos, com cliente REST experimental"
@@ -17,7 +17,7 @@ all-features = true
 
 [dependencies]
 base64 = { version = "0.22", optional = true }
-fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.6" }
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.7" }
 flate2 = { version = "1", optional = true }
 quick-xml = "0.41"
 reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
@@ -32,8 +32,8 @@ default = []
 national-client = ["dep:base64", "dep:flate2", "dep:reqwest", "dep:rustls", "dep:serde_json", "dep:thiserror"]
 
 [dev-dependencies]
-fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.4" }
-fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.3", features = ["nfse", "nfse_102"] }
+fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.5" }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.4", features = ["nfse", "nfse_102"] }
 tokio = { version = "1.55.0", features = ["macros", "rt", "time"] }
 
 [lib]
