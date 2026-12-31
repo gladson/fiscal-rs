@@ -4,13 +4,16 @@
 
 #![cfg(feature = "client")]
 
+mod common;
+
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
+use fiscal_nfse_mun::error::MunError;
 use fiscal_nfse_mun::model::*;
 use fiscal_nfse_mun::provider::{CredenciaisProvedor, ProviderCtx};
-use fiscal_nfse_mun::registry::resolve;
+use fiscal_nfse_mun::registry::{resolve, resolve_por_nome};
 
 #[derive(Debug, Clone)]
 struct ReqCapturada {
@@ -95,6 +98,7 @@ fn pfx_teste() -> Vec<u8> {
 }
 
 fn ctx_para(url: &str, ibge: &str) -> ProviderCtx {
+    common::inicializar_bloqueio_rede();
     let mut ctx = ProviderCtx::novo(Ambiente::Homologacao, pfx_teste(), "minhasenha");
     ctx.cnpj = Some("06157250000116".into());
     ctx.inscricao_municipal = Some("12345678".into());
@@ -440,4 +444,497 @@ async fn saopaulo_consulta_lote_consulta_por_rps_e_gera_link() {
         .unwrap();
     assert_eq!(res_rps.status, Status::Autorizado);
     assert_eq!(res_rps.numero_nfse.as_deref(), Some("12345"));
+}
+
+#[tokio::test]
+async fn isolamento_rede_intercepta_host_invalid_em_tier1() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let prov = resolve("5300108").unwrap();
+    let ctx = ctx_para("https://tier1-isolamento.invalid/ws", "5300108");
+    let err = prov
+        .consultar_lote("PROT-INVALID", &ctx)
+        .await
+        .expect_err("host .invalid deve ser bloqueado pelo proxy local");
+    assert!(
+        matches!(err, MunError::Transporte(_)),
+        "esperado MunError::Transporte no bloqueio do proxy, veio {err:?}"
+    );
+    let tentativas = escopo.tentativas();
+    assert!(
+        tentativas
+            .iter()
+            .any(|t| t.contains("tier1-isolamento.invalid")),
+        "proxy de bloqueio deveria registrar tier1-isolamento.invalid, veio: {tentativas:?}"
+    );
+}
+
+fn ctx_sem_override(ibge: Option<&str>) -> ProviderCtx {
+    common::inicializar_bloqueio_rede();
+    let mut ctx = ProviderCtx::novo(Ambiente::Producao, pfx_teste(), "minhasenha");
+    ctx.cnpj = Some("06157250000116".into());
+    ctx.inscricao_municipal = Some("12345678".into());
+    ctx.codigo_municipio = ibge.map(str::to_owned);
+    ctx
+}
+
+fn cancel_input() -> CancelInput {
+    CancelInput {
+        numero_nfse: "2026001".into(),
+        codigo_verificacao: Some("VER123".into()),
+        motivo: "Teste recusa".into(),
+        codigo_motivo: Some("1".into()),
+    }
+}
+
+#[tokio::test]
+async fn tier1_issnet_recusa_municipio_sem_mapeamento_outro_provedor_e_cancelar_sem_ibge() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let mock = MockHttp::iniciar(200, "text/xml; charset=utf-8", "<ok/>");
+    let prov = resolve_por_nome("ISSNet").unwrap();
+
+    // Emissão: não mapeado sem override e outro provedor mesmo com override
+    let err_emit_unmapped = prov
+        .emitir(
+            &emit_input("4202909", "SC"),
+            &ctx_sem_override(Some("4202909")),
+        )
+        .await
+        .expect_err("ISSNet deve recusar município não mapeado sem endpoint_override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_emit_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_emit_outro = prov
+        .emitir(
+            &emit_input("3550308", "SP"),
+            &ctx_para(&mock.url, "3550308"),
+        )
+        .await
+        .expect_err("ISSNet deve recusar município de outro provedor");
+    assert!(matches!(err_emit_outro, MunError::MunicipioNaoSuportado(_)));
+
+    // Cancelamento: sem codigo_municipio (com e sem override) e outro provedor
+    let mut ctx_canc_sem_ibge = ctx_para(&mock.url, "5300108");
+    ctx_canc_sem_ibge.codigo_municipio = None;
+    let err_canc_sem_ibge = prov
+        .cancelar(&cancel_input(), &ctx_canc_sem_ibge)
+        .await
+        .expect_err("ISSNet cancelar não deve assumir IBGE padrão");
+    assert!(matches!(err_canc_sem_ibge, MunError::Validacao(_)));
+
+    let err_canc_outro = prov
+        .cancelar(&cancel_input(), &ctx_para(&mock.url, "3550308"))
+        .await
+        .expect_err("ISSNet cancelar deve recusar município de outro provedor");
+    assert!(matches!(err_canc_outro, MunError::MunicipioNaoSuportado(_)));
+
+    // Consulta: não mapeado sem override, sem codigo_municipio sem override e outro provedor
+    let err_cons_unmapped = prov
+        .consultar_lote("PROT-1", &ctx_sem_override(Some("4202909")))
+        .await
+        .expect_err("ISSNet consulta deve recusar município não mapeado sem override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_cons_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_cons_vazio = prov
+        .consultar_lote("PROT-1", &ctx_sem_override(None))
+        .await
+        .expect_err("ISSNet consulta sem codigo_municipio e sem override deve falhar");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(err_cons_vazio, MunError::Validacao(_)));
+
+    let err_cons_outro = prov
+        .consultar_lote("PROT-1", &ctx_para(&mock.url, "3550308"))
+        .await
+        .expect_err("ISSNet consulta deve recusar município de outro provedor");
+    assert!(matches!(err_cons_outro, MunError::MunicipioNaoSuportado(_)));
+
+    assert!(mock.capturadas().is_empty());
+    escopo.assert_nenhuma_tentativa_externa();
+}
+
+#[tokio::test]
+async fn tier1_giss_recusa_municipio_sem_mapeamento_outro_provedor_e_cancelar_sem_ibge() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let mock = MockHttp::iniciar(200, "text/xml; charset=utf-8", "<ok/>");
+    let prov = resolve_por_nome("Giss").unwrap();
+
+    let err_emit_unmapped = prov
+        .emitir(
+            &emit_input("4202909", "SC"),
+            &ctx_sem_override(Some("4202909")),
+        )
+        .await
+        .expect_err("Giss deve recusar município não mapeado sem endpoint_override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_emit_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_emit_outro = prov
+        .emitir(
+            &emit_input("5300108", "DF"),
+            &ctx_para(&mock.url, "5300108"),
+        )
+        .await
+        .expect_err("Giss deve recusar município de outro provedor");
+    assert!(matches!(err_emit_outro, MunError::MunicipioNaoSuportado(_)));
+
+    let mut ctx_canc_sem_ibge = ctx_para(&mock.url, "3518800");
+    ctx_canc_sem_ibge.codigo_municipio = None;
+    let err_canc_sem_ibge = prov
+        .cancelar(&cancel_input(), &ctx_canc_sem_ibge)
+        .await
+        .expect_err("Giss cancelar não deve assumir IBGE padrão");
+    assert!(matches!(err_canc_sem_ibge, MunError::Validacao(_)));
+
+    let err_cons_unmapped = prov
+        .consultar_lote("PROT-1", &ctx_sem_override(Some("4202909")))
+        .await
+        .expect_err("Giss consulta deve recusar município não mapeado sem override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_cons_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_cons_outro = prov
+        .consultar_lote("PROT-1", &ctx_para(&mock.url, "5300108"))
+        .await
+        .expect_err("Giss consulta deve recusar município de outro provedor");
+    assert!(matches!(err_cons_outro, MunError::MunicipioNaoSuportado(_)));
+
+    assert!(mock.capturadas().is_empty());
+    escopo.assert_nenhuma_tentativa_externa();
+}
+
+#[tokio::test]
+async fn tier1_dsf_recusa_municipio_sem_mapeamento_outro_provedor_e_cancelar_sem_ibge() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let mock = MockHttp::iniciar(200, "text/xml; charset=utf-8", "<ok/>");
+    let prov = resolve_por_nome("DSF").unwrap();
+
+    let err_emit_unmapped = prov
+        .emitir(
+            &emit_input("4202909", "SC"),
+            &ctx_sem_override(Some("4202909")),
+        )
+        .await
+        .expect_err("DSF deve recusar município não mapeado sem endpoint_override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_emit_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_emit_outro = prov
+        .emitir(
+            &emit_input("5300108", "DF"),
+            &ctx_para(&mock.url, "5300108"),
+        )
+        .await
+        .expect_err("DSF deve recusar município de outro provedor");
+    assert!(matches!(err_emit_outro, MunError::MunicipioNaoSuportado(_)));
+
+    let mut ctx_canc_sem_ibge = ctx_para(&mock.url, "3552205");
+    ctx_canc_sem_ibge.codigo_municipio = None;
+    let err_canc_sem_ibge = prov
+        .cancelar(&cancel_input(), &ctx_canc_sem_ibge)
+        .await
+        .expect_err("DSF cancelar não deve assumir IBGE padrão");
+    assert!(matches!(err_canc_sem_ibge, MunError::Validacao(_)));
+
+    let faixa = ConsultaFaixaInput {
+        numero_inicial: 1,
+        numero_final: Some(10),
+        pagina: 1,
+    };
+    let err_cons_unmapped = prov
+        .consultar_por_faixa(&faixa, &ctx_sem_override(Some("4202909")))
+        .await
+        .expect_err("DSF consulta deve recusar município não mapeado sem override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_cons_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_cons_outro = prov
+        .consultar_por_faixa(&faixa, &ctx_para(&mock.url, "5300108"))
+        .await
+        .expect_err("DSF consulta deve recusar município de outro provedor");
+    assert!(matches!(err_cons_outro, MunError::MunicipioNaoSuportado(_)));
+
+    assert!(mock.capturadas().is_empty());
+    escopo.assert_nenhuma_tentativa_externa();
+}
+
+#[tokio::test]
+async fn tier1_webiss_recusa_municipio_sem_mapeamento_outro_provedor_e_cancelar_sem_ibge() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let mock = MockHttp::iniciar(200, "text/xml; charset=utf-8", "<ok/>");
+    let prov = resolve_por_nome("WebISS").unwrap();
+
+    let err_emit_unmapped = prov
+        .emitir(
+            &emit_input("4202909", "SC"),
+            &ctx_sem_override(Some("4202909")),
+        )
+        .await
+        .expect_err("WebISS deve recusar município não mapeado sem endpoint_override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_emit_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_emit_outro = prov
+        .emitir(
+            &emit_input("5300108", "DF"),
+            &ctx_para(&mock.url, "5300108"),
+        )
+        .await
+        .expect_err("WebISS deve recusar município de outro provedor");
+    assert!(matches!(err_emit_outro, MunError::MunicipioNaoSuportado(_)));
+
+    let mut ctx_canc_sem_ibge = ctx_para(&mock.url, "2800308");
+    ctx_canc_sem_ibge.codigo_municipio = None;
+    let err_canc_sem_ibge = prov
+        .cancelar(&cancel_input(), &ctx_canc_sem_ibge)
+        .await
+        .expect_err("WebISS cancelar não deve assumir IBGE padrão");
+    assert!(matches!(err_canc_sem_ibge, MunError::Validacao(_)));
+
+    let rps_in = ConsultaRpsInput {
+        numero: 1,
+        serie: "1".into(),
+        tipo: 1,
+    };
+    let err_cons_unmapped = prov
+        .consultar_por_rps(&rps_in, &ctx_sem_override(Some("4202909")))
+        .await
+        .expect_err("WebISS consulta deve recusar município não mapeado sem override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_cons_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_cons_outro = prov
+        .consultar_por_rps(&rps_in, &ctx_para(&mock.url, "5300108"))
+        .await
+        .expect_err("WebISS consulta deve recusar município de outro provedor");
+    assert!(matches!(err_cons_outro, MunError::MunicipioNaoSuportado(_)));
+
+    assert!(mock.capturadas().is_empty());
+    escopo.assert_nenhuma_tentativa_externa();
+}
+
+#[tokio::test]
+async fn tier1_saopaulo_recusa_municipio_sem_mapeamento_outro_provedor_e_cancelar_sem_ibge() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let mock = MockHttp::iniciar(200, "text/xml; charset=utf-8", "<ok/>");
+    let prov = resolve_por_nome("SAOPAULO").unwrap();
+
+    let err_emit_unmapped = prov
+        .emitir(
+            &emit_input("4202909", "SC"),
+            &ctx_sem_override(Some("4202909")),
+        )
+        .await
+        .expect_err("SAOPAULO deve recusar município não mapeado sem endpoint_override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_emit_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_emit_outro = prov
+        .emitir(
+            &emit_input("5300108", "DF"),
+            &ctx_para(&mock.url, "5300108"),
+        )
+        .await
+        .expect_err("SAOPAULO deve recusar município de outro provedor");
+    assert!(matches!(err_emit_outro, MunError::MunicipioNaoSuportado(_)));
+
+    let mut ctx_canc_sem_ibge = ctx_para(&mock.url, "3550308");
+    ctx_canc_sem_ibge.codigo_municipio = None;
+    let err_canc_sem_ibge = prov
+        .cancelar(&cancel_input(), &ctx_canc_sem_ibge)
+        .await
+        .expect_err("SAOPAULO cancelar não deve assumir IBGE padrão");
+    assert!(matches!(err_canc_sem_ibge, MunError::Validacao(_)));
+
+    let err_canc_outro = prov
+        .cancelar(&cancel_input(), &ctx_para(&mock.url, "5300108"))
+        .await
+        .expect_err("SAOPAULO cancelar deve recusar município de outro provedor");
+    assert!(matches!(err_canc_outro, MunError::MunicipioNaoSuportado(_)));
+
+    let err_cons_unmapped = prov
+        .consultar("12345|ABCD", &ctx_sem_override(Some("4202909")))
+        .await
+        .expect_err("SAOPAULO consulta deve recusar município não mapeado sem override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_cons_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_cons_vazio = prov
+        .consultar_lote("99001", &ctx_sem_override(None))
+        .await
+        .expect_err("SAOPAULO consulta sem codigo_municipio e sem override deve falhar");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(err_cons_vazio, MunError::Validacao(_)));
+
+    let err_cons_outro = prov
+        .consultar_lote("99001", &ctx_para(&mock.url, "5300108"))
+        .await
+        .expect_err("SAOPAULO consulta deve recusar município de outro provedor");
+    assert!(matches!(err_cons_outro, MunError::MunicipioNaoSuportado(_)));
+
+    assert!(mock.capturadas().is_empty());
+    escopo.assert_nenhuma_tentativa_externa();
+}
+
+#[tokio::test]
+async fn tier1_simpliss_recusa_municipio_sem_mapeamento_outro_provedor_e_preserva_nacional_municipal()
+ {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let mock = MockHttp::iniciar(200, "text/xml; charset=utf-8", "<ok/>");
+    let prov = resolve_por_nome("Simpliss").unwrap();
+
+    // Emissão: não mapeado sem override e outro provedor com override
+    let err_emit_unmapped = prov
+        .emitir(
+            &emit_input("4202909", "SC"),
+            &ctx_sem_override(Some("4202909")),
+        )
+        .await
+        .expect_err("Simpliss deve recusar município não mapeado sem endpoint_override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_emit_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_emit_outro = prov
+        .emitir(
+            &emit_input("5300108", "DF"),
+            &ctx_para(&mock.url, "5300108"),
+        )
+        .await
+        .expect_err("Simpliss deve recusar município de outro provedor");
+    assert!(matches!(err_emit_outro, MunError::MunicipioNaoSuportado(_)));
+
+    // Cancelamento: sem codigo_municipio (não deve assumir 3541406) e outro provedor
+    let mut ctx_canc_sem_ibge = ctx_para(&mock.url, "3541406");
+    ctx_canc_sem_ibge.codigo_municipio = None;
+    let err_canc_sem_ibge = prov
+        .cancelar(&cancel_input(), &ctx_canc_sem_ibge)
+        .await
+        .expect_err("Simpliss cancelar não deve assumir IBGE padrão");
+    assert!(matches!(err_canc_sem_ibge, MunError::Validacao(_)));
+
+    // Consulta REST (NacionalMunicipal) sem codigo_municipio e sem override (não deve assumir 3547304)
+    let err_cons_vazio = prov
+        .consultar("CHAVE-1", &ctx_sem_override(None))
+        .await
+        .expect_err("Simpliss consultar não deve assumir 3547304");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(err_cons_vazio, MunError::Validacao(_)));
+
+    // Consulta ABRASF com município não mapeado sem override e outro provedor
+    let err_cons_unmapped = prov
+        .consultar_lote("PROT-1", &ctx_sem_override(Some("4202909")))
+        .await
+        .expect_err("Simpliss consultar_lote deve recusar município não mapeado sem override");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(matches!(
+        err_cons_unmapped,
+        MunError::MunicipioNaoSuportado(_)
+    ));
+
+    let err_cons_outro = prov
+        .consultar_lote("PROT-1", &ctx_para(&mock.url, "5300108"))
+        .await
+        .expect_err("Simpliss consultar_lote deve recusar município de outro provedor");
+    assert!(matches!(err_cons_outro, MunError::MunicipioNaoSuportado(_)));
+
+    assert!(mock.capturadas().is_empty());
+
+    // Preserva funcionamento atual de NacionalMunicipal (Santana de Parnaíba 3547304)
+    let chave = "35473042206157250000116000000000001526121234567890";
+    let resp_json = serde_json::json!({ "chaveAcesso": chave }).to_string();
+    let srv_nac = MockHttp::iniciar(200, "application/json", resp_json);
+    let cons_nac = prov
+        .consultar(chave, &ctx_para(&srv_nac.url, "3547304"))
+        .await
+        .unwrap();
+    assert_eq!(cons_nac.status, Status::Autorizado);
+    assert_eq!(srv_nac.capturadas().len(), 1);
+    escopo.assert_nenhuma_tentativa_externa();
+}
+
+#[tokio::test]
+async fn saopaulo_cancelamento_em_homologacao_sem_override_recusa_sem_rede() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let prov = resolve("3550308").unwrap();
+
+    // 1. SAOPAULO::cancelar em homologação sem endpoint_override -> erro tipado pré-rede
+    let mut ctx_hom = ctx_sem_override(Some("3550308"));
+    ctx_hom.ambiente = Ambiente::Homologacao;
+    let err = prov
+        .cancelar(&cancel_input(), &ctx_hom)
+        .await
+        .expect_err("SAOPAULO::cancelar em homologação sem endpoint_override deve ser recusado");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(
+        matches!(err, MunError::Validacao(_)),
+        "esperado MunError::Validacao, veio {err:?}"
+    );
+    assert!(
+        err.to_string().contains("endpoint_override"),
+        "mensagem deve orientar informar endpoint_override: {err}"
+    );
+
+    // 2. Função livre saopaulo::cancelar em homologação sem endpoint_override -> também recusa
+    let err_livre = fiscal_nfse_mun::saopaulo::cancelar(
+        &cancel_input(),
+        &ctx_hom,
+        fiscal_nfse_mun::providers::SaoPaulo::WS,
+    )
+    .await
+    .expect_err("saopaulo::cancelar em homologação sem endpoint_override deve ser recusado");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(
+        matches!(err_livre, MunError::Validacao(_)),
+        "esperado MunError::Validacao na função livre, veio {err_livre:?}"
+    );
+
+    // 3. Homologação COM endpoint_override e Produção COM endpoint_override continuam funcionando
+    let soap_ok = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><CancelamentoNFeResponse><RetornoXML>&lt;RetornoCancelamentoNFe&gt;&lt;Cabecalho&gt;&lt;Sucesso&gt;true&lt;/Sucesso&gt;&lt;/Cabecalho&gt;&lt;/RetornoCancelamentoNFe&gt;</RetornoXML></CancelamentoNFeResponse></soap:Body></soap:Envelope>";
+    let srv = MockHttp::iniciar(200, "text/xml; charset=utf-8", soap_ok);
+
+    let out_hom_ov = prov
+        .cancelar(&cancel_input(), &ctx_para(&srv.url, "3550308"))
+        .await
+        .unwrap();
+    assert_eq!(out_hom_ov.status, Status::Cancelado);
+
+    let mut ctx_prod_ov = ctx_para(&srv.url, "3550308");
+    ctx_prod_ov.ambiente = Ambiente::Producao;
+    let out_prod_ov = prov.cancelar(&cancel_input(), &ctx_prod_ov).await.unwrap();
+    assert_eq!(out_prod_ov.status, Status::Cancelado);
+
+    assert_eq!(srv.capturadas().len(), 2);
+    escopo.assert_nenhuma_tentativa_externa();
 }

@@ -62,6 +62,9 @@ pub struct ProviderCtx {
     pub cnpj: Option<String>,
     /// Código IBGE do município (7 dígitos) para roteamento multi-município.
     pub codigo_municipio: Option<String>,
+    /// Código TOM/SIAFI do município junto à Receita Federal (opcional; usado por
+    /// provedores como IPM para municípios não mapeados no catálogo).
+    pub codigo_tom: Option<String>,
     /// Credenciais opcionais (usuário/senha/token/chave).
     pub credenciais: Option<CredenciaisProvedor>,
     /// Sobrescrita explícita da URL do webservice (útil em homologação local ou mudança de domínio).
@@ -81,6 +84,7 @@ impl ProviderCtx {
             inscricao_municipal: None,
             cnpj: None,
             codigo_municipio: None,
+            codigo_tom: None,
             credenciais: None,
             endpoint_override: None,
             ca_adicional_pem: None,
@@ -103,6 +107,7 @@ impl std::fmt::Debug for ProviderCtx {
             .field("pfx_der", &format!("<{} bytes>", self.pfx_der.len()))
             .field("versao", &self.versao)
             .field("codigo_municipio", &self.codigo_municipio)
+            .field("codigo_tom", &self.codigo_tom)
             .field("credenciais", &self.credenciais)
             .field("endpoint_override", &self.endpoint_override)
             .finish()
@@ -296,5 +301,6 @@ mod tests {
         assert!(!texto.contains("usuario-reservado"));
         assert!(!texto.contains("segredo-super-confidencial"));
         assert!(!texto.contains("tok-123"));
+        assert!(texto.contains("***"));
     }
 }

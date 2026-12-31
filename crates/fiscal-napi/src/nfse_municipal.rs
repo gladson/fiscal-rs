@@ -143,6 +143,8 @@ pub struct NfseMunicipalCredenciais {
 pub struct NfseMunicipalConfiguracao {
     /// Código IBGE do município (7 dígitos).
     pub codigo_municipio: String,
+    /// Código TOM/SIAFI do município (opcional; usado por provedores como IPM).
+    pub codigo_tom: Option<String>,
     /// Ambiente: `'1'` produção, `'2'` homologação.
     #[napi(ts_type = "'1' | '2'")]
     pub ambiente: String,
@@ -761,6 +763,7 @@ fn criar_cliente_municipal(
     ctx.inscricao_municipal = cfg.inscricao_municipal;
     ctx.cnpj = cfg.cnpj;
     ctx.codigo_municipio = Some(cfg.codigo_municipio);
+    ctx.codigo_tom = cfg.codigo_tom;
     ctx.endpoint_override = cfg.endpoint_override;
     ctx.ca_adicional_pem = cfg.ca_adicional_pem;
     ctx.credenciais = cfg.credenciais.map(|c| CredenciaisProvedor {

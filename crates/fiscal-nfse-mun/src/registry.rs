@@ -1,13 +1,15 @@
-//! Roteamento: código IBGE do município → provedor municipal.
+//! Roteamento: código IBGE do município → provedor municipal registrado.
 
 #![cfg(feature = "client")]
 
 use crate::catalog::{DestinoNfse, resolve_municipio};
 use crate::provider::MunicipalProvider;
 use crate::providers::tier2::{BETHA, ELOTECH, FIORILLI, PRONIM, PRONIM_202, SINTESE, TRIBUTUS};
-use crate::providers::{DSF, GISS, ISSNET, SAOPAULO, SIMPLISS, WEBISS};
+use crate::providers::{
+    DSF, EL, GINFES, GISS, IPM, ISS_SALVADOR, ISSNET, SAOPAULO, SIMPLISS, WEBISS,
+};
 
-/// Todos os provedores municipais registrados.
+/// Todos os provedores municipais registrados (Tier 1, Tier 2 e Tier 3).
 static ALL: &[&'static dyn MunicipalProvider] = &[
     // Tier 1
     &SAOPAULO,
@@ -24,6 +26,11 @@ static ALL: &[&'static dyn MunicipalProvider] = &[
     &ELOTECH,
     &TRIBUTUS,
     &SINTESE,
+    // Tier 3
+    &IPM,
+    &EL,
+    &ISS_SALVADOR,
+    &GINFES,
 ];
 
 /// Resolve o provedor municipal para um código IBGE (7 dígitos).
@@ -95,5 +102,87 @@ mod tests {
         assert!(super::resolve("3304557").is_none());
         assert!(super::national_layout_endpoint("3547304", true).is_some());
         assert!(super::national_layout_endpoint("3550308", true).is_none());
+    }
+
+    #[test]
+    fn resolve_provedores_tier_3() {
+        for ibge in ["4104808", "4214805", "4218202"] {
+            assert_eq!(super::resolve(ibge).unwrap().nome(), "IPM", "{ibge}");
+        }
+        assert_eq!(super::resolve("1100205").unwrap().nome(), "EL");
+        assert_eq!(super::resolve("2927408").unwrap().nome(), "ISSSalvador");
+        assert_eq!(super::resolve("3548708").unwrap().nome(), "GINFES");
+
+        assert_eq!(super::resolve_por_nome("ipm").unwrap().nome(), "IPM");
+        assert_eq!(super::resolve_por_nome("el").unwrap().nome(), "EL");
+        assert_eq!(
+            super::resolve_por_nome("isssalvador").unwrap().nome(),
+            "ISSSalvador"
+        );
+        assert_eq!(super::resolve_por_nome("ginfes").unwrap().nome(), "GINFES");
+
+        // Garante que Guarulhos (Tier 1) não foi sobrescrito por GINFES.
+        assert_eq!(super::resolve("3518800").unwrap().nome(), "Giss");
+    }
+
+    #[test]
+    fn ibges_unicos_no_catalogo_e_resolvem_para_provedor_unico_entre_tiers() {
+        use std::collections::HashSet;
+
+        use crate::catalog::{DestinoNfse, listar_municipios_mapeados};
+
+        let lista = listar_municipios_mapeados();
+        let mut vistos_catalogo = HashSet::new();
+        for item in &lista {
+            assert!(
+                vistos_catalogo.insert(item.ibge.as_str()),
+                "IBGE duplicado no catálogo: {}",
+                item.ibge
+            );
+            let matches: Vec<&str> = super::ALL
+                .iter()
+                .filter(|p| p.municipios().contains(&item.ibge.as_str()))
+                .map(|p| p.nome())
+                .collect();
+            match &item.destino {
+                DestinoNfse::PadraoNacional => {
+                    assert!(
+                        matches.is_empty(),
+                        "IBGE {} (Padrão Nacional) não pode ter provedor municipal em ALL: {matches:?}",
+                        item.ibge
+                    );
+                }
+                DestinoNfse::Municipal(b) => {
+                    assert_eq!(
+                        matches,
+                        vec![b.provedor.as_str()],
+                        "IBGE {} deve resolver para um único provedor {} em ALL, veio: {matches:?}",
+                        item.ibge,
+                        b.provedor
+                    );
+                }
+                DestinoNfse::NacionalMunicipal(b) => {
+                    assert_eq!(
+                        matches,
+                        vec![b.provedor.as_str()],
+                        "IBGE {} (NacionalMunicipal) deve resolver para um único provedor {} em ALL, veio: {matches:?}",
+                        item.ibge,
+                        b.provedor
+                    );
+                }
+            }
+        }
+
+        // Também garante que nenhum IBGE aparece em mais de um provedor de ALL (Tiers 1, 2 e 3).
+        let mut vistos_provedores = HashSet::new();
+        for prov in super::ALL {
+            for &ibge in prov.municipios() {
+                assert!(
+                    vistos_provedores.insert(ibge),
+                    "IBGE {ibge} aparece em mais de um provedor em ALL (colisão em {})",
+                    prov.nome()
+                );
+            }
+        }
     }
 }

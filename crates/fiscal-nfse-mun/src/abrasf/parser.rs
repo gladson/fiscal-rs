@@ -64,18 +64,7 @@ pub fn extrair_payload_soap(body: &str) -> String {
             }
             Ok(Event::GeneralRef(e)) if em_wrapper => {
                 if let Ok(ent) = e.decode() {
-                    match ent.as_ref() {
-                        "lt" => acumulado.push('<'),
-                        "gt" => acumulado.push('>'),
-                        "amp" => acumulado.push('&'),
-                        "quot" => acumulado.push('"'),
-                        "apos" => acumulado.push('\''),
-                        outra => {
-                            acumulado.push('&');
-                            acumulado.push_str(outra);
-                            acumulado.push(';');
-                        }
-                    }
+                    acumulado.push_str(&resolver_referencia_xml(&ent));
                 }
             }
             Ok(Event::CData(e)) if em_wrapper => {
@@ -115,18 +104,20 @@ pub fn extrair_payload_soap(body: &str) -> String {
 pub fn parse_resposta_abrasf(body: &str) -> RespostaAbrasf {
     let xml = extrair_payload_soap(body);
     let mut reader = Reader::from_str(&xml);
-    reader.config_mut().trim_text(true);
+    reader.config_mut().trim_text(false);
 
     let mut path: Vec<String> = Vec::new();
     let mut resp = RespostaAbrasf::default();
     let mut nota_atual: Option<NotaAbrasf> = None;
     let mut msg_atual: Option<MensagemRetorno> = None;
     let mut msg_eh_alerta = false;
+    let mut texto_atual = String::new();
     let mut buf = Vec::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
+                texto_atual.clear();
                 let name = local_name(e.name().as_ref());
                 match name.as_str() {
                     "CompNfse" => {
@@ -152,83 +143,92 @@ pub fn parse_resposta_abrasf(body: &str) -> RespostaAbrasf {
                 path.push(name);
             }
             Ok(Event::Text(e)) => {
-                let Ok(decoded) = e.decode() else {
-                    buf.clear();
-                    continue;
-                };
-                let val = decoded.trim();
-                if val.is_empty() {
-                    buf.clear();
-                    continue;
+                if let Ok(decoded) = e.decode() {
+                    texto_atual.push_str(&decoded);
                 }
-                let current = path.last().map(String::as_str).unwrap_or("");
-                let parent = path
-                    .len()
-                    .checked_sub(2)
-                    .and_then(|i| path.get(i))
-                    .map(String::as_str)
-                    .unwrap_or("");
-
-                if let Some(msg) = msg_atual.as_mut() {
-                    match current {
-                        "Codigo" => msg.codigo = val.to_owned(),
-                        "Mensagem" => msg.mensagem = val.to_owned(),
-                        "Correcao" => msg.correcao = Some(val.to_owned()),
-                        _ => {}
-                    }
-                } else if let Some(nota) = nota_atual.as_mut() {
-                    match (parent, current) {
-                        ("InfNfse", "Numero") => nota.numero = Some(val.to_owned()),
-                        ("InfNfse", "CodigoVerificacao") => {
-                            nota.codigo_verificacao = Some(val.to_owned());
-                        }
-                        ("InfNfse", "DataEmissao") => nota.data_emissao = Some(val.to_owned()),
-                        (_, "Url") if val.starts_with("http") => {
-                            nota.link = Some(val.to_owned());
-                        }
-                        _ => {}
-                    }
-                } else {
-                    match current {
-                        "NumeroLote" => resp.numero_lote = Some(val.to_owned()),
-                        "Protocolo" => resp.protocolo = Some(val.to_owned()),
-                        "DataRecebimento" => resp.data_recebimento = Some(val.to_owned()),
-                        "Situacao" => resp.situacao = val.parse().ok(),
-                        "ProximaPagina" => resp.proxima_pagina = val.parse().ok(),
-                        "Numero" if resp.notas.is_empty() && parent == "GerarNfseResposta" => {
-                            let n = NotaAbrasf {
-                                numero: Some(val.to_owned()),
-                                ..Default::default()
-                            };
-                            resp.notas.push(n);
-                        }
-                        "CodigoVerificacao" if parent == "GerarNfseResposta" => {
-                            if let Some(n) = resp.notas.last_mut() {
-                                n.codigo_verificacao = Some(val.to_owned());
-                            }
-                        }
-                        "DataEmissao" if parent == "GerarNfseResposta" => {
-                            if let Some(n) = resp.notas.last_mut() {
-                                n.data_emissao = Some(val.to_owned());
-                            }
-                        }
-                        "Url" if val.starts_with("http") && parent == "GerarNfseResposta" => {
-                            if let Some(n) = resp.notas.last_mut() {
-                                n.link = Some(val.to_owned());
-                            }
-                        }
-                        "faultstring" => {
-                            resp.mensagens.push(MensagemRetorno {
-                                codigo: "SOAP_FAULT".into(),
-                                mensagem: val.to_owned(),
-                                correcao: None,
-                            });
-                        }
-                        _ => {}
-                    }
+            }
+            Ok(Event::GeneralRef(e)) => {
+                if let Ok(ent) = e.decode() {
+                    texto_atual.push_str(&resolver_referencia_xml(&ent));
+                }
+            }
+            Ok(Event::CData(e)) => {
+                if let Ok(raw) = std::str::from_utf8(e.as_ref()) {
+                    texto_atual.push_str(raw);
                 }
             }
             Ok(Event::End(ref e)) => {
+                let val = texto_atual.trim();
+                if !val.is_empty() {
+                    let current = path.last().map(String::as_str).unwrap_or("");
+                    let parent = path
+                        .len()
+                        .checked_sub(2)
+                        .and_then(|i| path.get(i))
+                        .map(String::as_str)
+                        .unwrap_or("");
+
+                    if let Some(msg) = msg_atual.as_mut() {
+                        match current {
+                            "Codigo" => msg.codigo = val.to_owned(),
+                            "Mensagem" => msg.mensagem = val.to_owned(),
+                            "Correcao" => msg.correcao = Some(val.to_owned()),
+                            _ => {}
+                        }
+                    } else if let Some(nota) = nota_atual.as_mut() {
+                        match (parent, current) {
+                            ("InfNfse", "Numero") => nota.numero = Some(val.to_owned()),
+                            ("InfNfse", "CodigoVerificacao") => {
+                                nota.codigo_verificacao = Some(val.to_owned());
+                            }
+                            ("InfNfse", "DataEmissao") => nota.data_emissao = Some(val.to_owned()),
+                            (_, "Url") if val.starts_with("http") => {
+                                nota.link = Some(val.to_owned());
+                            }
+                            _ => {}
+                        }
+                    } else {
+                        match current {
+                            "NumeroLote" => resp.numero_lote = Some(val.to_owned()),
+                            "Protocolo" => resp.protocolo = Some(val.to_owned()),
+                            "DataRecebimento" => resp.data_recebimento = Some(val.to_owned()),
+                            "Situacao" => resp.situacao = val.parse().ok(),
+                            "ProximaPagina" => resp.proxima_pagina = val.parse().ok(),
+                            "Numero" if resp.notas.is_empty() && parent == "GerarNfseResposta" => {
+                                let n = NotaAbrasf {
+                                    numero: Some(val.to_owned()),
+                                    ..Default::default()
+                                };
+                                resp.notas.push(n);
+                            }
+                            "CodigoVerificacao" if parent == "GerarNfseResposta" => {
+                                if let Some(n) = resp.notas.last_mut() {
+                                    n.codigo_verificacao = Some(val.to_owned());
+                                }
+                            }
+                            "DataEmissao" if parent == "GerarNfseResposta" => {
+                                if let Some(n) = resp.notas.last_mut() {
+                                    n.data_emissao = Some(val.to_owned());
+                                }
+                            }
+                            "Url" if val.starts_with("http") && parent == "GerarNfseResposta" => {
+                                if let Some(n) = resp.notas.last_mut() {
+                                    n.link = Some(val.to_owned());
+                                }
+                            }
+                            "faultstring" => {
+                                resp.mensagens.push(MensagemRetorno {
+                                    codigo: "SOAP_FAULT".into(),
+                                    mensagem: val.to_owned(),
+                                    correcao: None,
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                texto_atual.clear();
+
                 let name = local_name(e.name().as_ref());
                 match name.as_str() {
                     "CompNfse" => {
@@ -475,4 +475,32 @@ fn unescape_entities(s: &str) -> String {
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
         .replace("&amp;", "&")
+}
+
+/// Resolve referências de entidade XML nomeadas (`amp`, `lt`, ...) e numéricas (`#225`, `#xE1`).
+pub(crate) fn resolver_referencia_xml(ent: &str) -> String {
+    match ent {
+        "lt" => "<".to_owned(),
+        "gt" => ">".to_owned(),
+        "amp" => "&".to_owned(),
+        "quot" => "\"".to_owned(),
+        "apos" => "'".to_owned(),
+        outra => {
+            if let Some(hex) = outra
+                .strip_prefix("#x")
+                .or_else(|| outra.strip_prefix("#X"))
+                && let Ok(code) = u32::from_str_radix(hex, 16)
+                && let Some(ch) = char::from_u32(code)
+            {
+                return ch.to_string();
+            }
+            if let Some(dec) = outra.strip_prefix('#')
+                && let Ok(code) = dec.parse::<u32>()
+                && let Some(ch) = char::from_u32(code)
+            {
+                return ch.to_string();
+            }
+            format!("&{outra};")
+        }
+    }
 }

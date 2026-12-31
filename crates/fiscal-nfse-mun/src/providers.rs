@@ -32,29 +32,159 @@ pub struct Endpoints {
     pub producao: &'static str,
 }
 
-/// Resolve o endpoint padrão do município no catálogo, com fallback para `padrao`.
-fn endpoint_do_catalogo(ibge: Option<&str>, ambiente: Ambiente, padrao: Endpoints) -> String {
-    if let Some(codigo) = ibge {
-        match resolve_municipio(codigo) {
-            Some(DestinoNfse::Municipal(b)) => {
-                return match ambiente {
+/// Exige `ProviderCtx::endpoint_override` ao cancelar em `Ambiente::Homologacao`
+/// para provedores cujo serviço de cancelamento compartilha o endereço de
+/// produção sem marcação de ambiente (como `IPM` e `SAOPAULO`).
+pub(crate) fn exigir_override_cancelamento_homologacao(
+    provedor: &str,
+    motivo: &str,
+    ctx: &ProviderCtx,
+) -> Result<()> {
+    if ctx.ambiente == Ambiente::Homologacao
+        && ctx
+            .endpoint_override
+            .as_deref()
+            .map(str::trim)
+            .is_none_or(str::is_empty)
+    {
+        return Err(MunError::Validacao(format!(
+            "cancelamento {provedor} em homologação exige ProviderCtx::endpoint_override ({motivo})"
+        )));
+    }
+    Ok(())
+}
+
+/// Exige `ctx.codigo_municipio` com 7 dígitos IBGE no cancelamento, evitando
+/// que qualquer provedor assuma um município padrão no XML ou no roteamento.
+pub(crate) fn exigir_ibge_cancelamento<'a>(
+    provedor: &str,
+    ctx: &'a ProviderCtx,
+) -> Result<&'a str> {
+    ctx.codigo_municipio
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| s.len() == 7 && s.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or_else(|| {
+            MunError::Validacao(format!(
+                "ctx.codigo_municipio (IBGE 7 dígitos) é obrigatório para cancelar NFS-e em {provedor}"
+            ))
+        })
+}
+
+/// Valida o destino no catálogo e resolve a URL efetiva de um provedor municipal
+/// ou `NacionalMunicipal` antes de qualquer acesso à rede.
+///
+/// Regras:
+/// - Município mapeado no catálogo para outro provedor ou `PadraoNacional` é
+///   recusado com [`MunError::MunicipioNaoSuportado`], mesmo com `endpoint_override`.
+/// - Município mapeado para `provedor` (`Municipal` ou `NacionalMunicipal`) usa
+///   `endpoint_override` se informado ou a URL do catálogo para o ambiente; se a
+///   URL do catálogo para o ambiente estiver vazia (ex.: EL em homologação),
+///   devolve [`MunError::Validacao`] orientando informar `endpoint_override`.
+/// - Município não mapeado sem `endpoint_override` devolve
+///   [`MunError::MunicipioNaoSuportado`] (ou usa `gateway_compartilhado`, quando
+///   fornecido por provedor de gateway único como o Ginfes).
+/// - Sem `ibge` e sem `endpoint_override`, devolve [`MunError::Validacao`] (ou
+///   usa `gateway_compartilhado` quando aplicável).
+fn validar_e_resolver_endpoint_interno(
+    provedor: &str,
+    ibge: Option<&str>,
+    ctx: &ProviderCtx,
+    gateway_compartilhado: Option<Endpoints>,
+) -> Result<String> {
+    let override_url = ctx
+        .endpoint_override
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let cod = ibge.map(str::trim).filter(|s| !s.is_empty());
+
+    if let Some(c) = cod {
+        match resolve_municipio(c) {
+            Some(DestinoNfse::Municipal(b)) if b.provedor == provedor => {
+                if let Some(ov) = override_url {
+                    return Ok(ov.to_owned());
+                }
+                let url = match ctx.ambiente {
                     Ambiente::Producao => b.endpoint_producao,
                     Ambiente::Homologacao => b.endpoint_homologacao,
                 };
+                if url.trim().is_empty() {
+                    return Err(MunError::Validacao(format!(
+                        "{provedor} não possui URL pública configurada para este ambiente no município {c}; informe ProviderCtx::endpoint_override"
+                    )));
+                }
+                return Ok(url);
             }
-            Some(DestinoNfse::NacionalMunicipal(b)) => {
-                return match ambiente {
+            Some(DestinoNfse::NacionalMunicipal(b)) if b.provedor == provedor => {
+                if let Some(ov) = override_url {
+                    return Ok(ov.to_owned());
+                }
+                let url = match ctx.ambiente {
                     Ambiente::Producao => b.endpoint_producao,
                     Ambiente::Homologacao => b.endpoint_homologacao,
                 };
+                if url.trim().is_empty() {
+                    return Err(MunError::Validacao(format!(
+                        "{provedor} não possui URL pública configurada para este ambiente no município {c}; informe ProviderCtx::endpoint_override"
+                    )));
+                }
+                return Ok(url);
             }
-            _ => {}
+            Some(_) => {
+                return Err(MunError::MunicipioNaoSuportado(format!(
+                    "município {c} está mapeado para outro provedor/destino, não para {provedor}"
+                )));
+            }
+            None => {
+                if let Some(ov) = override_url {
+                    return Ok(ov.to_owned());
+                }
+                if let Some(gw) = gateway_compartilhado {
+                    return Ok(match ctx.ambiente {
+                        Ambiente::Producao => gw.producao.to_owned(),
+                        Ambiente::Homologacao => gw.homologacao.to_owned(),
+                    });
+                }
+                return Err(MunError::MunicipioNaoSuportado(format!(
+                    "município {c} não está mapeado no catálogo para {provedor}; informe ProviderCtx::endpoint_override"
+                )));
+            }
         }
     }
-    match ambiente {
-        Ambiente::Producao => padrao.producao.to_owned(),
-        Ambiente::Homologacao => padrao.homologacao.to_owned(),
+
+    if let Some(ov) = override_url {
+        return Ok(ov.to_owned());
     }
+    if let Some(gw) = gateway_compartilhado {
+        return Ok(match ctx.ambiente {
+            Ambiente::Producao => gw.producao.to_owned(),
+            Ambiente::Homologacao => gw.homologacao.to_owned(),
+        });
+    }
+    Err(MunError::Validacao(format!(
+        "ctx.codigo_municipio ou ProviderCtx::endpoint_override é obrigatório para {provedor}"
+    )))
+}
+
+/// Valida município e resolve endpoint sem fallback para outro município.
+pub(crate) fn validar_e_resolver_endpoint(
+    provedor: &str,
+    ibge: Option<&str>,
+    ctx: &ProviderCtx,
+) -> Result<String> {
+    validar_e_resolver_endpoint_interno(provedor, ibge, ctx, None)
+}
+
+/// Valida município contra o catálogo (recusando cidades de outros provedores) e
+/// resolve o endpoint de um gateway compartilhado (ex.: Ginfes).
+pub(crate) fn validar_e_resolver_endpoint_gateway(
+    provedor: &str,
+    ibge: Option<&str>,
+    ctx: &ProviderCtx,
+    gateway: Endpoints,
+) -> Result<String> {
+    validar_e_resolver_endpoint_interno(provedor, ibge, ctx, Some(gateway))
 }
 
 /// Macro auxiliar para implementar os 9 métodos ABRASF completos sobre um `AbrasfProfile`.
@@ -64,8 +194,6 @@ macro_rules! impl_abrasf_provider {
         nome: $nome:expr,
         versao: $versao:expr,
         municipios: $municipios:expr,
-        padrao: $padrao:expr,
-        ibge_padrao: $ibge_padrao:expr,
         profile: $profile_fn:expr,
         capabilities: $caps_fn:expr
     ) => {
@@ -85,7 +213,7 @@ macro_rules! impl_abrasf_provider {
             }
             async fn emitir(&self, input: &EmitInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
                 let endpoint =
-                    endpoint_do_catalogo(Some(&input.emitente.c_mun), ctx.ambiente, $padrao);
+                    validar_e_resolver_endpoint($nome, Some(&input.emitente.c_mun), ctx)?;
                 abrasf::executar_gerar_nfse(input, ctx, &endpoint, &$profile_fn()).await
             }
             async fn emitir_lote(
@@ -94,12 +222,12 @@ macro_rules! impl_abrasf_provider {
                 ctx: &ProviderCtx,
             ) -> Result<LoteOutput> {
                 let endpoint =
-                    endpoint_do_catalogo(Some(&input.emitente.c_mun), ctx.ambiente, $padrao);
+                    validar_e_resolver_endpoint($nome, Some(&input.emitente.c_mun), ctx)?;
                 abrasf::executar_enviar_lote(input, ctx, &endpoint, &$profile_fn()).await
             }
             async fn cancelar(&self, input: &CancelInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-                let ibge = ctx.codigo_municipio.as_deref().unwrap_or($ibge_padrao);
-                let endpoint = endpoint_do_catalogo(Some(ibge), ctx.ambiente, $padrao);
+                let ibge = exigir_ibge_cancelamento($nome, ctx)?;
+                let endpoint = validar_e_resolver_endpoint($nome, Some(ibge), ctx)?;
                 abrasf::executar_cancelar_nfse(input, ctx, &endpoint, ibge, &$profile_fn()).await
             }
             async fn substituir(
@@ -107,11 +235,11 @@ macro_rules! impl_abrasf_provider {
                 input: &SubstituirInput,
                 ctx: &ProviderCtx,
             ) -> Result<EmitOutput> {
-                let endpoint = endpoint_do_catalogo(
+                let endpoint = validar_e_resolver_endpoint(
+                    $nome,
                     Some(&input.rps_substituto.emitente.c_mun),
-                    ctx.ambiente,
-                    $padrao,
-                );
+                    ctx,
+                )?;
                 abrasf::executar_substituir_nfse(input, ctx, &endpoint, &$profile_fn()).await
             }
             async fn consultar_lote(
@@ -120,7 +248,7 @@ macro_rules! impl_abrasf_provider {
                 ctx: &ProviderCtx,
             ) -> Result<ConsultaLoteOutput> {
                 let endpoint =
-                    endpoint_do_catalogo(ctx.codigo_municipio.as_deref(), ctx.ambiente, $padrao);
+                    validar_e_resolver_endpoint($nome, ctx.codigo_municipio.as_deref(), ctx)?;
                 abrasf::executar_consultar_lote(protocolo, ctx, &endpoint, &$profile_fn()).await
             }
             async fn consultar_situacao_lote(
@@ -129,7 +257,7 @@ macro_rules! impl_abrasf_provider {
                 ctx: &ProviderCtx,
             ) -> Result<SituacaoLoteOutput> {
                 let endpoint =
-                    endpoint_do_catalogo(ctx.codigo_municipio.as_deref(), ctx.ambiente, $padrao);
+                    validar_e_resolver_endpoint($nome, ctx.codigo_municipio.as_deref(), ctx)?;
                 abrasf::executar_consultar_situacao_lote(protocolo, ctx, &endpoint, &$profile_fn())
                     .await
             }
@@ -139,7 +267,7 @@ macro_rules! impl_abrasf_provider {
                 ctx: &ProviderCtx,
             ) -> Result<EmitOutput> {
                 let endpoint =
-                    endpoint_do_catalogo(ctx.codigo_municipio.as_deref(), ctx.ambiente, $padrao);
+                    validar_e_resolver_endpoint($nome, ctx.codigo_municipio.as_deref(), ctx)?;
                 abrasf::executar_consultar_por_rps(input, ctx, &endpoint, &$profile_fn()).await
             }
             async fn consultar_por_faixa(
@@ -148,7 +276,7 @@ macro_rules! impl_abrasf_provider {
                 ctx: &ProviderCtx,
             ) -> Result<ConsultaListaOutput> {
                 let endpoint =
-                    endpoint_do_catalogo(ctx.codigo_municipio.as_deref(), ctx.ambiente, $padrao);
+                    validar_e_resolver_endpoint($nome, ctx.codigo_municipio.as_deref(), ctx)?;
                 abrasf::executar_consultar_por_faixa(input, ctx, &endpoint, &$profile_fn()).await
             }
             async fn consultar_por_periodo(
@@ -157,7 +285,7 @@ macro_rules! impl_abrasf_provider {
                 ctx: &ProviderCtx,
             ) -> Result<ConsultaListaOutput> {
                 let endpoint =
-                    endpoint_do_catalogo(ctx.codigo_municipio.as_deref(), ctx.ambiente, $padrao);
+                    validar_e_resolver_endpoint($nome, ctx.codigo_municipio.as_deref(), ctx)?;
                 abrasf::executar_consultar_por_periodo(input, ctx, &endpoint, &$profile_fn()).await
             }
             fn gerar_link(&self, params: &LinkParams) -> Option<String> {
@@ -200,8 +328,6 @@ impl_abrasf_provider!(
     nome: "ISSNet",
     versao: "2.04",
     municipios: &["5300108", "5208707", "1600303", "3543402"],
-    padrao: IssNet::ENDPOINTS,
-    ibge_padrao: "5300108",
     profile: IssNet::profile,
     capabilities: IssNet::caps
 );
@@ -241,8 +367,6 @@ impl_abrasf_provider!(
     nome: "Giss",
     versao: "2.04",
     municipios: &["2704302", "3518800", "3547809", "3513801"],
-    padrao: Giss::ENDPOINTS,
-    ibge_padrao: "3518800",
     profile: Giss::profile,
     capabilities: Giss::caps
 );
@@ -275,8 +399,6 @@ impl_abrasf_provider!(
     nome: "DSF",
     versao: "2.03",
     municipios: &["3552205", "1501402", "3509502", "5002704", "2211001", "2507507"],
-    padrao: Dsf::ENDPOINTS,
-    ibge_padrao: "3552205",
     profile: Dsf::profile,
     capabilities: Dsf::caps
 );
@@ -320,8 +442,6 @@ impl_abrasf_provider!(
     nome: "WebISS",
     versao: "2.02",
     municipios: &["2800308", "1721000"],
-    padrao: WebIss::ENDPOINTS,
-    ibge_padrao: "2800308",
     profile: WebIss::profile,
     capabilities: WebIss::caps
 );
@@ -371,29 +491,43 @@ impl MunicipalProvider for SaoPaulo {
         &["3550308"]
     }
     async fn emitir(&self, input: &EmitInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        crate::saopaulo::emit(input, ctx, Self::WS).await
+        let endpoint = validar_e_resolver_endpoint("SAOPAULO", Some(&input.emitente.c_mun), ctx)?;
+        crate::saopaulo::emit(input, ctx, &endpoint).await
     }
     async fn cancelar(&self, input: &CancelInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        crate::saopaulo::cancelar(input, ctx, Self::WS).await
+        exigir_override_cancelamento_homologacao(
+            "SAOPAULO",
+            "CancelamentoNFe não distingue homologação de produção no mesmo endereço",
+            ctx,
+        )?;
+        let ibge = exigir_ibge_cancelamento("SAOPAULO", ctx)?;
+        let endpoint = validar_e_resolver_endpoint("SAOPAULO", Some(ibge), ctx)?;
+        crate::saopaulo::cancelar(input, ctx, &endpoint).await
     }
     async fn consultar(&self, numero_nfse: &str, ctx: &ProviderCtx) -> Result<EmitOutput> {
+        let endpoint =
+            validar_e_resolver_endpoint("SAOPAULO", ctx.codigo_municipio.as_deref(), ctx)?;
         // numero_nfse no formato "numero|codigoVerificacao".
         let (num, cod) = numero_nfse.split_once('|').unwrap_or((numero_nfse, ""));
-        crate::saopaulo::consultar(num, cod, ctx, Self::WS).await
+        crate::saopaulo::consultar(num, cod, ctx, &endpoint).await
     }
     async fn consultar_lote(
         &self,
         protocolo: &str,
         ctx: &ProviderCtx,
     ) -> Result<ConsultaLoteOutput> {
-        crate::saopaulo::consultar_lote(protocolo, ctx, Self::WS).await
+        let endpoint =
+            validar_e_resolver_endpoint("SAOPAULO", ctx.codigo_municipio.as_deref(), ctx)?;
+        crate::saopaulo::consultar_lote(protocolo, ctx, &endpoint).await
     }
     async fn consultar_por_rps(
         &self,
         input: &ConsultaRpsInput,
         ctx: &ProviderCtx,
     ) -> Result<EmitOutput> {
-        crate::saopaulo::consultar_por_rps(input, ctx, Self::WS).await
+        let endpoint =
+            validar_e_resolver_endpoint("SAOPAULO", ctx.codigo_municipio.as_deref(), ctx)?;
+        crate::saopaulo::consultar_por_rps(input, ctx, &endpoint).await
     }
     fn gerar_link(&self, params: &LinkParams) -> Option<String> {
         crate::saopaulo::gerar_link(params)
@@ -585,7 +719,11 @@ fn emit_input_para_dps_102(
     })
 }
 
-async fn simpliss_emitir_nacional(input: &EmitInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
+async fn simpliss_emitir_nacional(
+    input: &EmitInput,
+    ctx: &ProviderCtx,
+    endpoint: &str,
+) -> Result<EmitOutput> {
     let cert = fiscal_crypto::certificate::load_certificate(&ctx.pfx_der, &ctx.senha)
         .map_err(|e| MunError::Assinatura(format!("certificado: {e}")))?;
     let dps_data = emit_input_para_dps_102(input, ctx.ambiente)?;
@@ -598,12 +736,7 @@ async fn simpliss_emitir_nacional(input: &EmitInput, ctx: &ProviderCtx) -> Resul
     let payload = serde_json::json!({
         "dpsXmlGZipB64": fiscal_nfse::national_client::compactar(&dps_assinada)
     });
-    let padrao = endpoint_do_catalogo(
-        Some(&input.emitente.c_mun),
-        ctx.ambiente,
-        Simpliss::ENDPOINTS,
-    );
-    let url = ctx.resolver_endpoint(&padrao);
+    let url = ctx.resolver_endpoint(endpoint);
     let http = ctx.http_client()?;
     let resp = http
         .post(url)
@@ -761,32 +894,21 @@ impl MunicipalProvider for Simpliss {
         &["3547304", "3541406"]
     }
     async fn emitir(&self, input: &EmitInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
+        let endpoint = validar_e_resolver_endpoint("Simpliss", Some(&input.emitente.c_mun), ctx)?;
         if Self::usa_modo_nacional(Some(&input.emitente.c_mun)) {
-            simpliss_emitir_nacional(input, ctx).await
+            simpliss_emitir_nacional(input, ctx, &endpoint).await
         } else {
-            let endpoint = endpoint_do_catalogo(
-                Some(&input.emitente.c_mun),
-                ctx.ambiente,
-                Self::ENDPOINTS_ABRASF,
-            );
             abrasf::executar_gerar_nfse(input, ctx, &endpoint, &Self::profile_abrasf()).await
         }
     }
     async fn emitir_lote(&self, input: &LoteInput, ctx: &ProviderCtx) -> Result<LoteOutput> {
-        let endpoint = endpoint_do_catalogo(
-            Some(&input.emitente.c_mun),
-            ctx.ambiente,
-            Self::ENDPOINTS_ABRASF,
-        );
+        let endpoint = validar_e_resolver_endpoint("Simpliss", Some(&input.emitente.c_mun), ctx)?;
         abrasf::executar_enviar_lote(input, ctx, &endpoint, &Self::profile_abrasf()).await
     }
     async fn consultar(&self, chave_ou_numero: &str, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let padrao = endpoint_do_catalogo(
-            ctx.codigo_municipio.as_deref().or(Some("3547304")),
-            ctx.ambiente,
-            Self::ENDPOINTS,
-        );
-        let base = ctx.resolver_endpoint(&padrao).trim_end_matches('/');
+        let endpoint =
+            validar_e_resolver_endpoint("Simpliss", ctx.codigo_municipio.as_deref(), ctx)?;
+        let base = endpoint.trim_end_matches('/');
         let url = format!("{base}/{chave_ou_numero}");
         let http = ctx.http_client()?;
         let resp = http
@@ -803,16 +925,16 @@ impl MunicipalProvider for Simpliss {
         parse_simpliss_nacional_retorno(status, &body)
     }
     async fn cancelar(&self, input: &CancelInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let ibge = ctx.codigo_municipio.as_deref().unwrap_or("3541406");
-        let endpoint = endpoint_do_catalogo(Some(ibge), ctx.ambiente, Self::ENDPOINTS_ABRASF);
+        let ibge = exigir_ibge_cancelamento("Simpliss", ctx)?;
+        let endpoint = validar_e_resolver_endpoint("Simpliss", Some(ibge), ctx)?;
         abrasf::executar_cancelar_nfse(input, ctx, &endpoint, ibge, &Self::profile_abrasf()).await
     }
     async fn substituir(&self, input: &SubstituirInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let endpoint = endpoint_do_catalogo(
+        let endpoint = validar_e_resolver_endpoint(
+            "Simpliss",
             Some(&input.rps_substituto.emitente.c_mun),
-            ctx.ambiente,
-            Self::ENDPOINTS_ABRASF,
-        );
+            ctx,
+        )?;
         abrasf::executar_substituir_nfse(input, ctx, &endpoint, &Self::profile_abrasf()).await
     }
     async fn consultar_lote(
@@ -820,11 +942,8 @@ impl MunicipalProvider for Simpliss {
         protocolo: &str,
         ctx: &ProviderCtx,
     ) -> Result<ConsultaLoteOutput> {
-        let endpoint = endpoint_do_catalogo(
-            ctx.codigo_municipio.as_deref(),
-            ctx.ambiente,
-            Self::ENDPOINTS_ABRASF,
-        );
+        let endpoint =
+            validar_e_resolver_endpoint("Simpliss", ctx.codigo_municipio.as_deref(), ctx)?;
         abrasf::executar_consultar_lote(protocolo, ctx, &endpoint, &Self::profile_abrasf()).await
     }
     async fn consultar_situacao_lote(
@@ -832,11 +951,8 @@ impl MunicipalProvider for Simpliss {
         protocolo: &str,
         ctx: &ProviderCtx,
     ) -> Result<SituacaoLoteOutput> {
-        let endpoint = endpoint_do_catalogo(
-            ctx.codigo_municipio.as_deref(),
-            ctx.ambiente,
-            Self::ENDPOINTS_ABRASF,
-        );
+        let endpoint =
+            validar_e_resolver_endpoint("Simpliss", ctx.codigo_municipio.as_deref(), ctx)?;
         abrasf::executar_consultar_situacao_lote(protocolo, ctx, &endpoint, &Self::profile_abrasf())
             .await
     }
@@ -845,11 +961,8 @@ impl MunicipalProvider for Simpliss {
         input: &ConsultaRpsInput,
         ctx: &ProviderCtx,
     ) -> Result<EmitOutput> {
-        let endpoint = endpoint_do_catalogo(
-            ctx.codigo_municipio.as_deref(),
-            ctx.ambiente,
-            Self::ENDPOINTS_ABRASF,
-        );
+        let endpoint =
+            validar_e_resolver_endpoint("Simpliss", ctx.codigo_municipio.as_deref(), ctx)?;
         abrasf::executar_consultar_por_rps(input, ctx, &endpoint, &Self::profile_abrasf()).await
     }
     async fn consultar_por_faixa(
@@ -857,11 +970,8 @@ impl MunicipalProvider for Simpliss {
         input: &ConsultaFaixaInput,
         ctx: &ProviderCtx,
     ) -> Result<ConsultaListaOutput> {
-        let endpoint = endpoint_do_catalogo(
-            ctx.codigo_municipio.as_deref(),
-            ctx.ambiente,
-            Self::ENDPOINTS_ABRASF,
-        );
+        let endpoint =
+            validar_e_resolver_endpoint("Simpliss", ctx.codigo_municipio.as_deref(), ctx)?;
         abrasf::executar_consultar_por_faixa(input, ctx, &endpoint, &Self::profile_abrasf()).await
     }
     async fn consultar_por_periodo(
@@ -869,45 +979,25 @@ impl MunicipalProvider for Simpliss {
         input: &ConsultaPeriodoInput,
         ctx: &ProviderCtx,
     ) -> Result<ConsultaListaOutput> {
-        let endpoint = endpoint_do_catalogo(
-            ctx.codigo_municipio.as_deref(),
-            ctx.ambiente,
-            Self::ENDPOINTS_ABRASF,
-        );
+        let endpoint =
+            validar_e_resolver_endpoint("Simpliss", ctx.codigo_municipio.as_deref(), ctx)?;
         abrasf::executar_consultar_por_periodo(input, ctx, &endpoint, &Self::profile_abrasf()).await
     }
 }
 
-// ── Compatibilidade legada (não registrados como padrão em `registry::ALL`) ─
+// ── Provedores Tier 3 (módulos dedicados) ───────────────────────────────────
 
-/// Provedor legado **GINFES** (mantido por retrocompatibilidade; Guarulhos migrou para [`Giss`]).
-pub struct Ginfes;
-pub static GINFES: Ginfes = Ginfes;
-impl Ginfes {
-    pub const ENDPOINTS: Endpoints = Endpoints {
-        homologacao: "https://homologacao.ginfes.com.br/ServiceGinfesImpl",
-        producao: "https://producao.ginfes.com.br/ServiceGinfesImpl",
-    };
-}
-#[async_trait::async_trait]
-impl MunicipalProvider for Ginfes {
-    fn nome(&self) -> &'static str {
-        "GINFES"
-    }
-    fn versao(&self) -> &'static str {
-        "1.00"
-    }
-    fn municipios(&self) -> &'static [&'static str] {
-        &[]
-    }
-    async fn emitir(&self, input: &EmitInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let endpoint = match ctx.ambiente {
-            Ambiente::Producao => Self::ENDPOINTS.producao,
-            Ambiente::Homologacao => Self::ENDPOINTS.homologacao,
-        };
-        abrasf::emit(input, ctx, endpoint, "").await
-    }
-}
+pub mod el;
+pub mod ginfes;
+pub mod ipm;
+pub mod salvador;
+
+pub use el::{EL, El};
+pub use ginfes::{GINFES, Ginfes};
+pub use ipm::{IPM, Ipm};
+pub use salvador::{ISS_SALVADOR, IssSalvador};
+
+// ── Compatibilidade legada (não registrados como padrão em `registry::ALL`) ─
 
 /// Provedor legado **SigISS** (mantido por retrocompatibilidade; Caraguatatuba migrou para [`Giss`]).
 pub struct SigIss;

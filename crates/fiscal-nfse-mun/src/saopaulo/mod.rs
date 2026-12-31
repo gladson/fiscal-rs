@@ -90,6 +90,9 @@ fn digits(s: &str) -> String {
 
 /// Cancela uma NFS-e SP (`CancelamentoNFe`). A `AssinaturaCancelamento` é
 /// `Base64(RSA-SHA1( IM(8 zeros) + NumeroNFe(12 zeros) ))`.
+///
+/// Em [`crate::model::Ambiente::Homologacao`] exige `ctx.endpoint_override`,
+/// porque `CancelamentoNFe` não distingue ambiente no mesmo endereço de produção.
 #[cfg(feature = "client")]
 pub async fn cancelar(
     input: &crate::model::CancelInput,
@@ -98,6 +101,11 @@ pub async fn cancelar(
 ) -> crate::error::Result<crate::model::EmitOutput> {
     use crate::error::MunError;
     use fiscal_core::xml_utils::{TagContent, tag};
+    crate::providers::exigir_override_cancelamento_homologacao(
+        "SAOPAULO",
+        "CancelamentoNFe não distingue homologação de produção no mesmo endereço",
+        ctx,
+    )?;
     let cert = fiscal_crypto::certificate::load_certificate(&ctx.pfx_der, &ctx.senha)
         .map_err(|e| MunError::Assinatura(format!("certificado: {e}")))?;
     let im = digits(ctx.inscricao_municipal.as_deref().unwrap_or(""));
