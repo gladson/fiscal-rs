@@ -114,10 +114,8 @@ pub(crate) fn build_dest(data: &InvoiceBuildData) -> Result<Option<String>, Fisc
     children.push(tag("indIEDest", &[], TagContent::Text(&ind_ie_dest)));
 
     // IE: only when not NFC-e and state_tax_id is present
-    if !is_nfce {
-        if let Some(ref ie) = r.state_tax_id {
-            children.push(tag("IE", &[], TagContent::Text(ie)));
-        }
+    if !is_nfce && let Some(ref ie) = r.state_tax_id {
+        children.push(tag("IE", &[], TagContent::Text(ie)));
     }
 
     // ISUF (SUFRAMA)

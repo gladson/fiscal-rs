@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+. ./scripts/registry.sh
 root=$(mktemp -d /tmp/fiscalbr-workflow-entrypoints.XXXXXX)
 crate_server=''
 trap 'test -z "$crate_server" || kill "$crate_server" 2>/dev/null || :; rm -rf "$root"' EXIT HUP INT TERM
@@ -12,7 +13,7 @@ for name in $names; do
   printf 'npm payload %s\n' "$name" > "$d/package/index.js"
   tar -czf "$root/npm/$name-0.8.1.tgz" -C "$d" package
 done
-for name in fiscalbr-core fiscalbr-ibscbs fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr; do
+for name in $crate_order; do
   printf 'crate payload %s\n' "$name" > "$root/crate/$name-0.8.1.crate"
   printf '{"name":"%s","vers":"0.8.1"}\n' "$name" > "$root/meta/$name.json"
 done
@@ -33,7 +34,7 @@ crate_url="http://127.0.0.1:$(cat "$port")"
 CRATE_PUBLISH_ENDPOINT="$crate_url" CRATE_INDEX_ENDPOINT="$crate_url" CARGO_REGISTRY_TOKEN=test-token \
   ./scripts/publish-crate-archives.sh "$root/crate" "$root/meta"
 kill "$crate_server"; wait "$crate_server" 2>/dev/null || :; crate_server=''
-test "$(wc -l < "$digests" | tr -d ' ')" = 11
+test "$(wc -l < "$digests" | tr -d ' ')" = "$expected_crate_count"
 
 npm_port="$root/npm-port"; npm_digests="$root/npm-digests"
 ruby scripts/fake-npm-registry.rb "$npm_port" "$npm_digests" 4 & npm_server=$!
@@ -51,5 +52,5 @@ for tarball in *.tgz; do
   fi
 done
 wait "$npm_server"
-test "$(wc -l < "$npm_digests" | tr -d ' ')" = 4
-echo 'workflow publish entrypoint integration passed: 15 uploads and pre-upload mutation rejection'
+test "$(wc -l < "$npm_digests" | tr -d ' ')" = "$expected_npm_count"
+echo "workflow publish entrypoint integration passed: $expected_artifact_count uploads and pre-upload mutation rejection"

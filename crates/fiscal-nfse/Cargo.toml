@@ -2,7 +2,7 @@
 name = "fiscalbr-nfse"
 version = "0.1.6"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "NFS-e Nacional (DPS 1.01 e 1.02) — XML da DPS e dos eventos, com cliente REST experimental"
 license = "MIT-0"
 repository = "https://github.com/gladson/fiscal-rs"

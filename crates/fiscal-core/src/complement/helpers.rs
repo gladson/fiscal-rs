@@ -18,11 +18,11 @@ pub(super) fn strip_newlines(s: &str) -> String {
         if c == '\n' || c == '\r' {
             continue;
         }
-        if c == '\\' {
-            if let Some(&'s') = chars.peek() {
-                chars.next(); // consume the 's'
-                continue;
-            }
+        if c == '\\'
+            && let Some(&'s') = chars.peek()
+        {
+            chars.next(); // consume the 's'
+            continue;
         }
         result.push(c);
     }
@@ -41,15 +41,14 @@ pub(super) fn normalize_nfe_proc_attrs(nfe_proc_xml: &str) -> String {
     if let (Some(xmlns_val), Some(versao_val)) = (xmlns, versao) {
         // Find the opening tag range
         let open_pattern = "<nfeProc";
-        if let Some(start) = nfe_proc_xml.find(open_pattern) {
-            if let Some(gt_offset) = nfe_proc_xml[start..].find('>') {
-                let gt_pos = start + gt_offset;
-                let old_opening = &nfe_proc_xml[start..=gt_pos];
-                let new_opening =
-                    format!("<nfeProc xmlns=\"{xmlns_val}\" versao=\"{versao_val}\">");
-                if old_opening != new_opening {
-                    return nfe_proc_xml.replacen(old_opening, &new_opening, 1);
-                }
+        if let Some(start) = nfe_proc_xml.find(open_pattern)
+            && let Some(gt_offset) = nfe_proc_xml[start..].find('>')
+        {
+            let gt_pos = start + gt_offset;
+            let old_opening = &nfe_proc_xml[start..=gt_pos];
+            let new_opening = format!("<nfeProc xmlns=\"{xmlns_val}\" versao=\"{versao_val}\">");
+            if old_opening != new_opening {
+                return nfe_proc_xml.replacen(old_opening, &new_opening, 1);
             }
         }
     }

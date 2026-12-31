@@ -154,12 +154,12 @@ pub fn build_tech_responsible_with_key(tech: &TechResponsibleData, access_key: &
     if let Some(ref phone) = tech.phone {
         children.push(tag("fone", &[], TagContent::Text(phone)));
     }
-    if let (Some(csrt), Some(csrt_id)) = (&tech.csrt, &tech.csrt_id) {
-        if !access_key.is_empty() {
-            children.push(tag("idCSRT", &[], TagContent::Text(csrt_id)));
-            let hash = compute_hash_csrt(csrt, access_key);
-            children.push(tag("hashCSRT", &[], TagContent::Text(&hash)));
-        }
+    if let (Some(csrt), Some(csrt_id)) = (&tech.csrt, &tech.csrt_id)
+        && !access_key.is_empty()
+    {
+        children.push(tag("idCSRT", &[], TagContent::Text(csrt_id)));
+        let hash = compute_hash_csrt(csrt, access_key);
+        children.push(tag("hashCSRT", &[], TagContent::Text(&hash)));
     }
     tag("infRespTec", &[], TagContent::Children(children))
 }

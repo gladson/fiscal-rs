@@ -2,6 +2,8 @@
 set -eu
 
 root=${1:-.}
+script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+. "$script_dir/registry.sh"
 cd "$root"
 
 test "$(git rev-parse --is-inside-work-tree)" = true
@@ -14,7 +16,7 @@ fi
 test -z "$(git ls-tree -r --name-only HEAD | grep -E '(^|/)(\.claude|specs|PlanFlow)(/|$)' || true)"
 test "$head" = "${APPROVED_SHA:-${GITHUB_SHA:-$head}}"
 
-for name in fiscalbr fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr-ibscbs; do
+for name in $crate_order; do
   cargo package --list --allow-dirty -p "$name" | grep -E '(^|/)(\.claude|specs|PlanFlow|credentials|node_modules|target)(/|$)' && exit 1 || :
 done
 

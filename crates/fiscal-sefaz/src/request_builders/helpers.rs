@@ -115,11 +115,11 @@ pub(super) fn validate_access_key(access_key: &str) {
 
 /// Strip XML declaration (`<?xml ... ?>`) from a string.
 pub(super) fn strip_xml_declaration(xml: &str) -> &str {
-    if let Some(start) = xml.find("<?xml") {
-        if let Some(end) = xml[start..].find("?>") {
-            let after = &xml[start + end + 2..];
-            return after.trim_start();
-        }
+    if let Some(start) = xml.find("<?xml")
+        && let Some(end) = xml[start..].find("?>")
+    {
+        let after = &xml[start + end + 2..];
+        return after.trim_start();
     }
     xml
 }

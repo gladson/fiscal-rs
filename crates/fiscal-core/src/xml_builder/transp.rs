@@ -105,17 +105,18 @@ pub(crate) fn build_transp(data: &InvoiceBuildData) -> String {
     // vagao — mutually exclusive with veicTransp/reboque
     let has_veic_or_reboque =
         t.vehicle.is_some() || t.trailers.as_ref().is_some_and(|v| !v.is_empty());
-    if let Some(ref vagao) = t.vagao {
-        if !has_veic_or_reboque {
-            children.push(tag("vagao", &[], TagContent::Text(vagao)));
-        }
+    if let Some(ref vagao) = t.vagao
+        && !has_veic_or_reboque
+    {
+        children.push(tag("vagao", &[], TagContent::Text(vagao)));
     }
 
     // balsa — mutually exclusive with veicTransp/reboque/vagao
-    if let Some(ref balsa) = t.balsa {
-        if !has_veic_or_reboque && t.vagao.is_none() {
-            children.push(tag("balsa", &[], TagContent::Text(balsa)));
-        }
+    if let Some(ref balsa) = t.balsa
+        && !has_veic_or_reboque
+        && t.vagao.is_none()
+    {
+        children.push(tag("balsa", &[], TagContent::Text(balsa)));
     }
 
     // vol (volumes)

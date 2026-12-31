@@ -2,7 +2,7 @@
 name = "fiscalbr-ibscbs"
 version = "0.1.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "EXPERIMENTAL: cálculo do IBS e da CBS para documentos fiscais eletrônicos — alíquotas por data, redução, redutor, diferimento e totais — e tabelas de CST, cClassTrib e cCredPres"
 license = "MIT-0"
 readme = "README.md"

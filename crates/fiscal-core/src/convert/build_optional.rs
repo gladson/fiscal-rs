@@ -7,15 +7,15 @@ use crate::xml_utils::escape_xml;
 impl NFeParser<'_> {
     pub(super) fn build_inf_adic(&self) -> String {
         let mut c = Vec::new();
-        if let Some(v) = self.inf_adic_fields.get("infAdFisco") {
-            if !v.is_empty() {
-                add_child_str(&mut c, "infAdFisco", v);
-            }
+        if let Some(v) = self.inf_adic_fields.get("infAdFisco")
+            && !v.is_empty()
+        {
+            add_child_str(&mut c, "infAdFisco", v);
         }
-        if let Some(v) = self.inf_adic_fields.get("infCpl") {
-            if !v.is_empty() {
-                add_child_str(&mut c, "infCpl", v);
-            }
+        if let Some(v) = self.inf_adic_fields.get("infCpl")
+            && !v.is_empty()
+        {
+            add_child_str(&mut c, "infCpl", v);
         }
         // obsCont (Z04)
         for obs in &self.obs_cont_list {
@@ -52,10 +52,10 @@ impl NFeParser<'_> {
     pub(super) fn build_inf_intermed(&self, d: &Fields) -> String {
         let mut c = Vec::new();
         add_child(&mut c, "CNPJ", d.get("CNPJ").map(|s| s.as_str()));
-        if let Some(v) = d.get("idCadIntTran") {
-            if !v.is_empty() {
-                add_child_str(&mut c, "idCadIntTran", v);
-            }
+        if let Some(v) = d.get("idCadIntTran")
+            && !v.is_empty()
+        {
+            add_child_str(&mut c, "idCadIntTran", v);
         }
         xml_tag("infIntermed", &c.join(""))
     }
@@ -72,10 +72,10 @@ impl NFeParser<'_> {
             "xLocExporta",
             d.get("xLocExporta").map(|s| s.as_str()),
         );
-        if let Some(v) = d.get("xLocDespacho") {
-            if !v.is_empty() {
-                add_child_str(&mut c, "xLocDespacho", v);
-            }
+        if let Some(v) = d.get("xLocDespacho")
+            && !v.is_empty()
+        {
+            add_child_str(&mut c, "xLocDespacho", v);
         }
         xml_tag("exporta", &c.join(""))
     }
@@ -83,10 +83,10 @@ impl NFeParser<'_> {
     pub(super) fn build_compra(&self, d: &Fields) -> String {
         let mut c = Vec::new();
         for &f in &["xNEmp", "xPed", "xCont"] {
-            if let Some(v) = d.get(f) {
-                if !v.is_empty() {
-                    add_child_str(&mut c, f, v);
-                }
+            if let Some(v) = d.get(f)
+                && !v.is_empty()
+            {
+                add_child_str(&mut c, f, v);
             }
         }
         xml_tag("compra", &c.join(""))
@@ -124,10 +124,10 @@ impl NFeParser<'_> {
         add_child(&mut c, "email", d.get("email").map(|s| s.as_str()));
         add_child(&mut c, "fone", d.get("fone").map(|s| s.as_str()));
         for &f in &["CSRT", "idCSRT"] {
-            if let Some(v) = d.get(f) {
-                if !v.is_empty() {
-                    add_child_str(&mut c, f, v);
-                }
+            if let Some(v) = d.get(f)
+                && !v.is_empty()
+            {
+                add_child_str(&mut c, f, v);
             }
         }
         xml_tag("infRespTec", &c.join(""))

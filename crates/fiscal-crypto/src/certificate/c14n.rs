@@ -117,11 +117,11 @@ pub(super) fn extract_element(xml: &str, tag_name: &str) -> Option<String> {
 
 /// Remove any `<Signature ...>...</Signature>` from the XML string (enveloped-signature transform).
 pub(super) fn remove_signature_element(xml: &str) -> String {
-    if let Some(sig_start) = xml.find("<Signature") {
-        if let Some(sig_end_tag) = xml[sig_start..].find("</Signature>") {
-            let sig_end = sig_start + sig_end_tag + "</Signature>".len();
-            return format!("{}{}", &xml[..sig_start], &xml[sig_end..]);
-        }
+    if let Some(sig_start) = xml.find("<Signature")
+        && let Some(sig_end_tag) = xml[sig_start..].find("</Signature>")
+    {
+        let sig_end = sig_start + sig_end_tag + "</Signature>".len();
+        return format!("{}{}", &xml[..sig_start], &xml[sig_end..]);
     }
     xml.to_string()
 }
@@ -138,10 +138,10 @@ pub(super) fn canonicalize_xml(xml: &str) -> String {
     let mut input = xml;
 
     // Remove XML declaration if present
-    if let Some(decl_start) = input.find("<?xml") {
-        if let Some(decl_end) = input[decl_start..].find("?>") {
-            input = input[decl_start + decl_end + 2..].trim_start();
-        }
+    if let Some(decl_start) = input.find("<?xml")
+        && let Some(decl_end) = input[decl_start..].find("?>")
+    {
+        input = input[decl_start + decl_end + 2..].trim_start();
     }
 
     let mut result = String::with_capacity(input.len());

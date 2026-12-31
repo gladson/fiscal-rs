@@ -1,4 +1,4 @@
-FROM rust:1.85-slim
+FROM rust:1.88-slim
 RUN apt-get update && apt-get install -y libssl-dev pkg-config git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN git clone --depth 1 https://github.com/JoaoHenriqueBarbosa/fiscal-rs.git .

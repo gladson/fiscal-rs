@@ -264,10 +264,10 @@ fn generate_xml(data: &InvoiceBuildData) -> Result<InvoiceXmlResult, FiscalError
     }
     // agropecuario — only emitted when schema is PL_010 or later
     // (matching PHP: if ($this->schema < 10) { return; })
-    if data.schema_version.is_pl010() {
-        if let Some(ref agro) = data.agropecuario {
-            inf_children.push(optional::build_agropecuario(agro));
-        }
+    if data.schema_version.is_pl010()
+        && let Some(ref agro) = data.agropecuario
+    {
+        inf_children.push(optional::build_agropecuario(agro));
     }
 
     // Matches PHP sped-nfe: no xmlns on infNFe (inherited from NFe parent),

@@ -2,7 +2,7 @@
 name = "fiscalbr-core"
 version = "0.7.6"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Core types, tax calculations, and XML builder for Brazilian fiscal documents"
 license = "MIT-0"
 readme = "README.md"

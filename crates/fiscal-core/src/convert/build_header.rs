@@ -16,10 +16,10 @@ impl NFeParser<'_> {
         add_child(&mut c, "serie", d.get("serie").map(|s| s.as_str()));
         add_child(&mut c, "nNF", d.get("nNF").map(|s| s.as_str()));
         add_child(&mut c, "dhEmi", d.get("dhEmi").map(|s| s.as_str()));
-        if let Some(v) = d.get("dhSaiEnt") {
-            if !v.is_empty() {
-                add_child_str(&mut c, "dhSaiEnt", v);
-            }
+        if let Some(v) = d.get("dhSaiEnt")
+            && !v.is_empty()
+        {
+            add_child_str(&mut c, "dhSaiEnt", v);
         }
         add_child(&mut c, "tpNF", d.get("tpNF").map(|s| s.as_str()));
         add_child(&mut c, "idDest", d.get("idDest").map(|s| s.as_str()));
@@ -32,10 +32,10 @@ impl NFeParser<'_> {
         add_child(&mut c, "finNFe", d.get("finNFe").map(|s| s.as_str()));
         add_child(&mut c, "indFinal", d.get("indFinal").map(|s| s.as_str()));
         add_child(&mut c, "indPres", d.get("indPres").map(|s| s.as_str()));
-        if let Some(v) = d.get("indIntermed") {
-            if !v.is_empty() {
-                add_child_str(&mut c, "indIntermed", v);
-            }
+        if let Some(v) = d.get("indIntermed")
+            && !v.is_empty()
+        {
+            add_child_str(&mut c, "indIntermed", v);
         }
         add_child(&mut c, "procEmi", d.get("procEmi").map(|s| s.as_str()));
         add_child(&mut c, "verProc", d.get("verProc").map(|s| s.as_str()));
@@ -82,11 +82,12 @@ impl NFeParser<'_> {
             c.push(xml_tag("NFref", &xml_tag("refECF", &ec.join(""))));
         }
 
-        if let (Some(dhcont), Some(xjust)) = (d.get("dhCont"), d.get("xJust")) {
-            if !dhcont.is_empty() && !xjust.is_empty() {
-                add_child_str(&mut c, "dhCont", dhcont);
-                add_child_str(&mut c, "xJust", xjust);
-            }
+        if let (Some(dhcont), Some(xjust)) = (d.get("dhCont"), d.get("xJust"))
+            && !dhcont.is_empty()
+            && !xjust.is_empty()
+        {
+            add_child_str(&mut c, "dhCont", dhcont);
+            add_child_str(&mut c, "xJust", xjust);
         }
 
         // gCompraGov (B31)

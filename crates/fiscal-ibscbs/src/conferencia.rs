@@ -156,15 +156,15 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
             });
         }
     }
-    if let Some(&total) = valores_no_xml(&xml, "vNFTot")?.first() {
-        if total != soma {
-            divergencias.push(Divergencia {
-                item: None,
-                regra: "W60-10",
-                rejeicao: Some(1094),
-                motivo: diferenca("vNFTot", Cents(total), Cents(soma)),
-            });
-        }
+    if let Some(&total) = valores_no_xml(&xml, "vNFTot")?.first()
+        && total != soma
+    {
+        divergencias.push(Divergencia {
+            item: None,
+            regra: "W60-10",
+            rejeicao: Some(1094),
+            motivo: diferenca("vNFTot", Cents(total), Cents(soma)),
+        });
     }
     Ok(divergencias)
 }

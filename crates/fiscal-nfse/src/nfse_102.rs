@@ -379,10 +379,10 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
         });
     }
     validate_decimal("valores.v_serv", &data.valores.v_serv, 15)?;
-    if let Some(t) = &data.valores.trib {
-        if let Some(p) = &t.trib_mun.p_aliq {
-            validate_decimal("valores.trib.trib_mun.p_aliq", p, 3)?;
-        }
+    if let Some(t) = &data.valores.trib
+        && let Some(p) = &t.trib_mun.p_aliq
+    {
+        validate_decimal("valores.trib.trib_mun.p_aliq", p, 3)?;
     }
     if data.serv.c_loc_prestacao.is_some() == data.serv.c_pais_prestacao.is_some() {
         return Err(BuildError {
@@ -394,14 +394,14 @@ pub fn validate(data: &DpsBuildData) -> Result<(), BuildError> {
     if let Some(v) = &data.serv.c_loc_prestacao {
         validate_fixed_digits("serv.c_loc_prestacao", v, 7)?;
     }
-    if let Some(v) = &data.serv.c_pais_prestacao {
-        if v.len() != 2 || !v.chars().all(|c| c.is_ascii_uppercase()) {
-            return Err(BuildError {
-                field: "serv.c_pais_prestacao",
-                rule: "TSCodPaisISO [A-Z]{2}",
-                value: v.clone(),
-            });
-        }
+    if let Some(v) = &data.serv.c_pais_prestacao
+        && (v.len() != 2 || !v.chars().all(|c| c.is_ascii_uppercase()))
+    {
+        return Err(BuildError {
+            field: "serv.c_pais_prestacao",
+            rule: "TSCodPaisISO [A-Z]{2}",
+            value: v.clone(),
+        });
     }
     for (field, end) in [
         ("prest.end", data.prest.end.as_ref()),
@@ -599,33 +599,33 @@ fn validate_ibscbs(i: &Ibscbs) -> Result<(), BuildError> {
             value: i.c_class_trib.clone(),
         });
     }
-    if let Some(v) = &i.ind_final {
-        if !["0", "1"].contains(&v.as_str()) {
-            return Err(BuildError {
-                field: "ibscbs.ind_final",
-                rule: "enum XSD",
-                value: v.clone(),
-            });
-        }
+    if let Some(v) = &i.ind_final
+        && !["0", "1"].contains(&v.as_str())
+    {
+        return Err(BuildError {
+            field: "ibscbs.ind_final",
+            rule: "enum XSD",
+            value: v.clone(),
+        });
     }
-    if let Some(v) = &i.c_ind_op {
-        if v.len() != 6 || !v.chars().all(|c| c.is_ascii_digit()) {
-            return Err(BuildError {
-                field: "ibscbs.c_ind_op",
-                rule: "6 dígitos",
-                value: v.clone(),
-            });
-        }
+    if let Some(v) = &i.c_ind_op
+        && (v.len() != 6 || !v.chars().all(|c| c.is_ascii_digit()))
+    {
+        return Err(BuildError {
+            field: "ibscbs.c_ind_op",
+            rule: "6 dígitos",
+            value: v.clone(),
+        });
     }
     if let Some(g) = &i.g_ibscbs {
-        if let Some(v) = &g.c_cred_pres {
-            if v.len() != 2 || !v.chars().all(|c| c.is_ascii_digit()) {
-                return Err(BuildError {
-                    field: "ibscbs.g_ibscbs.c_cred_pres",
-                    rule: "padrão [0-9]{2}",
-                    value: v.clone(),
-                });
-            }
+        if let Some(v) = &g.c_cred_pres
+            && (v.len() != 2 || !v.chars().all(|c| c.is_ascii_digit()))
+        {
+            return Err(BuildError {
+                field: "ibscbs.g_ibscbs.c_cred_pres",
+                rule: "padrão [0-9]{2}",
+                value: v.clone(),
+            });
         }
         if g.cst_reg.is_some() != g.c_class_trib_reg.is_some() {
             return Err(BuildError {
@@ -634,23 +634,23 @@ fn validate_ibscbs(i: &Ibscbs) -> Result<(), BuildError> {
                 value: "grupo incompleto".into(),
             });
         }
-        if let Some(v) = &g.cst_reg {
-            if v.len() != 3 || !v.chars().all(|c| c.is_ascii_digit()) {
-                return Err(BuildError {
-                    field: "ibscbs.g_ibscbs.cst_reg",
-                    rule: "padrão [0-9]{3}",
-                    value: v.clone(),
-                });
-            }
+        if let Some(v) = &g.cst_reg
+            && (v.len() != 3 || !v.chars().all(|c| c.is_ascii_digit()))
+        {
+            return Err(BuildError {
+                field: "ibscbs.g_ibscbs.cst_reg",
+                rule: "padrão [0-9]{3}",
+                value: v.clone(),
+            });
         }
-        if let Some(v) = &g.c_class_trib_reg {
-            if v.len() != 6 || !v.chars().all(|c| c.is_ascii_digit()) {
-                return Err(BuildError {
-                    field: "ibscbs.g_ibscbs.c_class_trib_reg",
-                    rule: "padrão [0-9]{6}",
-                    value: v.clone(),
-                });
-            }
+        if let Some(v) = &g.c_class_trib_reg
+            && (v.len() != 6 || !v.chars().all(|c| c.is_ascii_digit()))
+        {
+            return Err(BuildError {
+                field: "ibscbs.g_ibscbs.c_class_trib_reg",
+                rule: "padrão [0-9]{6}",
+                value: v.clone(),
+            });
         }
         let dif = [
             g.p_dif_uf.as_ref(),

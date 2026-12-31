@@ -54,22 +54,22 @@ pub fn attach_protocol(request_xml: &str, response_xml: &str) -> Result<String, 
         let dig_val = extract_xml_tag_value(prot, "digVal");
         let ch_nfe = extract_xml_tag_value(prot, "chNFe");
 
-        if let (Some(dn), Some(dv)) = (&digest_nfe, &dig_val) {
-            if let (Some(ak), Some(cn)) = (&access_key, &ch_nfe) {
-                if dn == dv && ak == cn {
-                    // Exact match — validate status
-                    let c_stat = extract_xml_tag_value(prot, "cStat").unwrap_or_default();
-                    if !VALID_PROTOCOL_STATUSES.contains(&c_stat.as_str()) {
-                        let x_motivo = extract_xml_tag_value(prot, "xMotivo").unwrap_or_default();
-                        return Err(FiscalError::SefazRejection {
-                            code: c_stat,
-                            message: x_motivo,
-                        });
-                    }
-                    matched_prot = Some(prot.clone());
-                    break;
-                }
+        if let (Some(dn), Some(dv)) = (&digest_nfe, &dig_val)
+            && let (Some(ak), Some(cn)) = (&access_key, &ch_nfe)
+            && dn == dv
+            && ak == cn
+        {
+            // Exact match — validate status
+            let c_stat = extract_xml_tag_value(prot, "cStat").unwrap_or_default();
+            if !VALID_PROTOCOL_STATUSES.contains(&c_stat.as_str()) {
+                let x_motivo = extract_xml_tag_value(prot, "xMotivo").unwrap_or_default();
+                return Err(FiscalError::SefazRejection {
+                    code: c_stat,
+                    message: x_motivo,
+                });
             }
+            matched_prot = Some(prot.clone());
+            break;
         }
     }
 
