@@ -1,4 +1,4 @@
-//! NFS-e Municipal (ABRASF 1.00..2.04, São Paulo PMSP e Simpliss) para o Node.js.
+//! NFS-e Municipal (ABRASF 1.00..2.04, EloTech, São Paulo PMSP e Simpliss) para o Node.js.
 //!
 //! Segue o padrão tipado do pacote: `#[napi(object)]` + `deny_unknown_fields` +
 //! `Retorno<T>` / `Falha` com erro estruturado. Valores monetários são sempre
@@ -17,11 +17,12 @@ use fiscal_nfse_mun::model::{
     Tomador,
 };
 use fiscal_nfse_mun::provider::{CredenciaisProvedor, MunicipalProvider, ProviderCtx};
-use fiscal_nfse_mun::registry::resolve;
+use fiscal_nfse_mun::registry::{resolve, resolve_por_nome};
 use napi::Env;
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use crate::retorno::{Falha, Retorno, ler};
@@ -152,7 +153,11 @@ pub struct NfseMunicipalConfiguracao {
     /// CNPJ do prestador.
     pub cnpj: Option<String>,
     /// Credenciais opcionais (usuário/senha/token/chave).
+    #[serde(default, deserialize_with = "credenciais_sem_eco")]
     pub credenciais: Option<NfseMunicipalCredenciais>,
+    /// Nome do provedor (ex.: `'Fiorilli'`), só para município fora do catálogo. Exige
+    /// `endpointOverride`.
+    pub provedor: Option<String>,
     /// Sobrescrita explícita da URL do webservice.
     pub endpoint_override: Option<String>,
     /// Autoridades certificadoras adicionais em PEM.
@@ -689,6 +694,54 @@ fn validar_ibge(codigo: &str) -> Result<(), Falha> {
     }
 }
 
+/// Lê as credenciais sem repetir o valor recebido na mensagem de erro.
+fn credenciais_sem_eco<'de, D: Deserializer<'de>>(
+    entrada: D,
+) -> Result<Option<NfseMunicipalCredenciais>, D::Error> {
+    let valor = Value::deserialize(entrada)?;
+    if valor.is_null() {
+        return Ok(None);
+    }
+    serde_json::from_value(valor).map(Some).map_err(|_| {
+        D::Error::custom(
+            "esperado objeto com usuario, senha, fraseSecreta, chaveAcesso ou token, em texto",
+        )
+    })
+}
+
+/// Provedor do município, ou o indicado em `provedor` quando o município não está no catálogo.
+fn escolher_provedor(
+    cfg: &NfseMunicipalConfiguracao,
+) -> Result<&'static dyn MunicipalProvider, Falha> {
+    let do_municipio = resolve(&cfg.codigo_municipio);
+    let Some(nome) = cfg.provedor.as_deref() else {
+        return do_municipio
+            .ok_or_else(|| MunError::MunicipioNaoSuportado(cfg.codigo_municipio.clone()).into());
+    };
+    let indicado = resolve_por_nome(nome)
+        .ok_or_else(|| Falha::entrada("provedor", "provedor municipal desconhecido"))?;
+    if resolve_municipio(&cfg.codigo_municipio).is_some() {
+        return match do_municipio {
+            Some(p) if p.nome() == indicado.nome() => Ok(p),
+            _ => Err(Falha::entrada(
+                "provedor",
+                "o catálogo indica outro destino para este município",
+            )),
+        };
+    }
+    if cfg
+        .endpoint_override
+        .as_deref()
+        .is_none_or(|u| u.trim().is_empty())
+    {
+        return Err(Falha::entrada(
+            "endpointOverride",
+            "obrigatório quando o município não está no catálogo",
+        ));
+    }
+    Ok(indicado)
+}
+
 fn criar_cliente_municipal(
     pfx: &[u8],
     passphrase: &str,
@@ -701,8 +754,7 @@ fn criar_cliente_municipal(
         "2" => Ambiente::Homologacao,
         _ => return Err(Falha::entrada("ambiente", "esperado '1' ou '2'")),
     };
-    let provider = resolve(&cfg.codigo_municipio)
-        .ok_or_else(|| MunError::MunicipioNaoSuportado(cfg.codigo_municipio.clone()))?;
+    let provider = escolher_provedor(&cfg)?;
     let mut ctx = ProviderCtx::novo(ambiente, pfx.to_vec(), passphrase);
     ctx.versao = u8::try_from(cfg.versao.unwrap_or(1))
         .map_err(|_| Falha::entrada("versao", "esperado inteiro 1..255"))?;

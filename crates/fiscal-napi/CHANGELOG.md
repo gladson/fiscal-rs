@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dos campos do JSON ainda precisa ser confirmada no Swagger.
 - `index.d.ts` traz o tipo `InvoiceBuildData` e os dos grupos dela, com a descrição de cada
   campo em português. O pacote publicado mantém os comentários.
+- `NfseMunicipalClient` atende Fiorilli, Betha, Pronim, EloTech, Tributus e Sintese. Para município
+  fora do catálogo, informe `provedor` e `endpointOverride`.
 - `calcularIbsCbs`, `conferirNfe` e `conferirNfse`: cálculo e conferência do IBS e da CBS.
   Experimentais.
 - `faturamentoDiretoSemSt`: opção da nota que deixa a ST fora do `vNF` no faturamento direto

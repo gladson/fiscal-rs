@@ -1,6 +1,6 @@
 //! Parametrização do motor ABRASF (`AbrasfProfile`).
 //!
-//! Captura as 8 dimensões reais de variação entre versões (1.00 a 2.04) e
+//! Captura as dimensões reais de variação entre versões (1.00 a 2.04) e
 //! provedores ABRASF (ISSNet, Giss, DSF, WebISS, SimplISS, etc.), eliminando
 //! duplicação de código XML/SOAP por prefeitura.
 
@@ -58,6 +58,57 @@ pub enum SoapStyle {
     CabecDadosEscapado,
     /// Insere o elemento `*Envio` diretamente no corpo SOAP (ex.: DSF ABRASF 2.03).
     LiteralInline,
+    /// Igual a [`Self::CabecDadosEscapado`], mas o elemento da operação não leva o sufixo
+    /// `Request` (Betha).
+    CabecDadosSemSufixo,
+    /// Elemento `*Envio` inline, seguido de `<username>` e `<password>` dentro da operação
+    /// (Fiorilli).
+    LiteralComCredenciais,
+    /// Payload escapado em `<xmlEnvio>` e `<cabecalho>` no `soap:Header` (Pronim).
+    XmlEnvioComCabecalho,
+    /// Elemento `*Envio` como filho direto do `soap:Body`, sem elemento de operação (EloTech).
+    CorpoDireto,
+}
+
+impl SoapStyle {
+    /// `true` quando usuário e senha vão no corpo SOAP. Nesse caso o transporte não os
+    /// repete no cabeçalho HTTP `Authorization`.
+    pub const fn credenciais_no_corpo(self) -> bool {
+        matches!(self, Self::LiteralComCredenciais | Self::CorpoDireto)
+    }
+}
+
+/// Como o WSDL do provedor nomeia as operações ABRASF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NomesOperacao {
+    /// Nomes da ABRASF (`GerarNfse`, `RecepcionarLoteRps`, ...).
+    Abrasf,
+    /// Nomes da ABRASF com inicial minúscula (`gerarNfse`; Fiorilli).
+    InicialMinuscula,
+    /// A consulta por faixa se chama `ConsultarNfseFaixa` (Betha).
+    Betha,
+    /// O lote síncrono se chama `EnviarLoteRpsSincrono` (Pronim).
+    Pronim,
+}
+
+impl NomesOperacao {
+    /// Converte o nome ABRASF da operação para o nome usado no WSDL do provedor.
+    pub fn nome(self, operacao: &str) -> String {
+        match (self, operacao) {
+            (Self::InicialMinuscula, op) => {
+                let mut letras = op.chars();
+                letras
+                    .next()
+                    .map(|c| c.to_ascii_lowercase())
+                    .into_iter()
+                    .chain(letras)
+                    .collect()
+            }
+            (Self::Betha, "ConsultarNfsePorFaixa") => "ConsultarNfseFaixa".into(),
+            (Self::Pronim, "RecepcionarLoteRpsSincrono") => "EnviarLoteRpsSincrono".into(),
+            (_, op) => op.to_owned(),
+        }
+    }
 }
 
 /// Versão do envelope SOAP.
@@ -105,7 +156,7 @@ impl Default for AssinaturaRegras {
     }
 }
 
-/// Perfil completo de um provedor ABRASF (8 dimensões parametrizadas).
+/// Perfil completo de um provedor ABRASF.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AbrasfProfile {
     /// 1. Versão ABRASF (1.00 a 2.04).
@@ -115,7 +166,11 @@ pub struct AbrasfProfile {
     /// Versão SOAP (1.1 ou 1.2).
     pub soap_version: SoapVersion,
     /// 3. Template de `SOAPAction` (suporta `{op}`, ex.: `"http://nfse.abrasf.org.br/{op}"` ou `""`).
+    ///
+    /// `{interface}` vira `INFSEConsultas` nas consultas e `INFSEGeracao` nas demais (Pronim).
     pub soap_action_template: &'static str,
+    /// Nomes das operações no WSDL do provedor.
+    pub nomes_operacao: NomesOperacao,
     /// Namespace do serviço SOAP (ex.: `"http://nfse.abrasf.org.br"`).
     pub namespace_servico: &'static str,
     /// Namespace dos schemas XML (ex.: `"http://www.abrasf.org.br/nfse.xsd"`).
@@ -140,6 +195,7 @@ impl AbrasfProfile {
             soap_style: SoapStyle::CabecDadosEscapado,
             soap_version: SoapVersion::Soap11,
             soap_action_template: "http://nfse.abrasf.org.br/{op}",
+            nomes_operacao: NomesOperacao::Abrasf,
             namespace_servico: "http://nfse.abrasf.org.br",
             namespace_xml: "http://www.abrasf.org.br/nfse.xsd",
             assinatura: AssinaturaRegras {
@@ -163,6 +219,7 @@ impl AbrasfProfile {
             soap_style: SoapStyle::LiteralInline,
             soap_version: SoapVersion::Soap11,
             soap_action_template: "",
+            nomes_operacao: NomesOperacao::Abrasf,
             namespace_servico: "http://nfse.abrasf.org.br",
             namespace_xml: "http://www.abrasf.org.br/nfse.xsd",
             assinatura: AssinaturaRegras {
@@ -212,9 +269,16 @@ impl AbrasfProfile {
         }
     }
 
-    /// Resolve o `SOAPAction` para o nome da operação SOAP.
+    /// Resolve o `SOAPAction` para o nome ABRASF da operação.
     pub fn soap_action(&self, operacao: &str) -> String {
-        self.soap_action_template.replace("{op}", operacao)
+        let interface = if operacao.starts_with("Consultar") {
+            "INFSEConsultas"
+        } else {
+            "INFSEGeracao"
+        };
+        self.soap_action_template
+            .replace("{interface}", interface)
+            .replace("{op}", &self.nomes_operacao.nome(operacao))
     }
 
     /// Formata a data conforme `formato_data` do perfil.

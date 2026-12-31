@@ -10,6 +10,7 @@
 //! - [`provider`]: trait [`MunicipalProvider`] e contexto [`ProviderCtx`]
 //! - [`catalog`]: catálogo declarativo IBGE → [`catalog::DestinoNfse`]
 //! - [`abrasf`]: motor ABRASF parametrizável por [`abrasf::AbrasfProfile`]
+//! - [`abrasf::elotech`]: dialeto da EloTech sobre o mesmo motor
 //! - [`saopaulo`]: provedor PMSP v1/v2
 
 pub mod abrasf;

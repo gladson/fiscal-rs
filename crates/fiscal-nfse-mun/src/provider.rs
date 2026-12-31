@@ -38,7 +38,7 @@ pub struct CredenciaisProvedor {
 impl std::fmt::Debug for CredenciaisProvedor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CredenciaisProvedor")
-            .field("usuario", &self.usuario)
+            .field("usuario", &self.usuario.as_ref().map(|_| "***"))
             .field("senha", &self.senha.as_ref().map(|_| "***"))
             .field("frase_secreta", &self.frase_secreta.as_ref().map(|_| "***"))
             .field("chave_acesso", &self.chave_acesso.as_ref().map(|_| "***"))
@@ -287,13 +287,13 @@ mod tests {
     #[test]
     fn credenciais_mascaram_segredos_no_debug() {
         let cred = CredenciaisProvedor {
-            usuario: Some("fiscal".into()),
+            usuario: Some("usuario-reservado".into()),
             senha: Some("segredo-super-confidencial".into()),
             token: Some("tok-123".into()),
             ..Default::default()
         };
         let texto = format!("{cred:?}");
-        assert!(texto.contains("fiscal"));
+        assert!(!texto.contains("usuario-reservado"));
         assert!(!texto.contains("segredo-super-confidencial"));
         assert!(!texto.contains("tok-123"));
     }
