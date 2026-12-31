@@ -146,6 +146,61 @@ pub enum Erro {
     /// O `fiscal-core` não conseguiu gerar a nota.
     #[error("a nota não pôde ser gerada: {0}")]
     NotaInvalida(String),
+
+    /// O cClassTrib de um catálogo dinâmico pertence a outro CST.
+    #[error("o cClassTrib {c_class_trib} não pertence ao CST {cst}")]
+    CatalogoClassificacaoIncompativel {
+        /// CST informado.
+        cst: String,
+        /// cClassTrib informado.
+        c_class_trib: String,
+    },
+
+    /// O código de um catálogo dinâmico existe, mas não vale na data.
+    #[error("o código {codigo} não está vigente em {data}")]
+    CatalogoForaDeVigencia {
+        /// Código informado.
+        codigo: String,
+        /// Data pedida.
+        data: FiscalDate,
+    },
+
+    /// O indicador de local de operação (`cIndOp`) não existe na tabela.
+    #[error("o cIndOp {0:?} não existe na tabela de indicadores de operação")]
+    IndicadorOperacaoInexistente(String),
+
+    /// O JSON da API SVRS Conformidade Fácil (CFF) é inválido.
+    #[error("JSON CFF inválido: {0}")]
+    JsonCffInvalido(String),
+
+    /// A redução da base de cálculo é negativa ou maior que a própria base.
+    #[error("redução da base de cálculo de {tributo} inválida ({campo})")]
+    ReducaoBaseInvalida {
+        /// Tributo afetado.
+        tributo: Tributo,
+        /// Campo informado (`vRedBCIBS` ou `vRedBCCBS`).
+        campo: &'static str,
+    },
+
+    /// Devolução de tributo (`gDevTrib`) inválida ou não permitida no contexto.
+    #[error("devolução de tributo inválida: {0}")]
+    DevolucaoInvalida(String),
+
+    /// Parâmetro de crédito presumido inválido ou incompatível com a tabela/contexto.
+    #[error("crédito presumido inválido: {0}")]
+    CreditoPresumidoInvalido(String),
+
+    /// A quantidade tributável é negativa.
+    #[error("a quantidade tributável não pode ser negativa")]
+    QuantidadeNegativa,
+
+    /// Alíquota ad rem negativa.
+    #[error("a alíquota ad rem de {0} não pode ser negativa")]
+    AliquotaAdRemNegativa(Tributo),
+
+    /// Parâmetros inválidos para cálculo do Imposto Seletivo.
+    #[error("Imposto Seletivo inválido: {0}")]
+    ImpostoSeletivoInvalido(String),
 }
 
 /// Resultado das operações deste crate.

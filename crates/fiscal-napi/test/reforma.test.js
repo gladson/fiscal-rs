@@ -217,3 +217,77 @@ test('conferirNfse lê a NFS-e nacional devolvida', () => {
   assert.ok(fiscal.conferirNfse(errada).length > 0)
   assert.throws(() => fiscal.conferirNfse('<outro/>'), /NFS-e nacional/)
 })
+
+test('motor completo: base NF-e, redução BC, devolução, crédito presumido, compra gov, monofasia e IS', () => {
+  const vBc = fiscal.calcularBaseNfeIbsCbs('2027-03-01', {
+    vProd: 100000,
+    vFrete: 5000,
+    vDesc: 3000,
+    vIs: 6000,
+    vIcms: 18000,
+  })
+  assert.equal(vBc, 90000)
+
+  const gov = fiscal.calcularIbsCbsComContexto(
+    '2027-03-01',
+    { documento: 'nfe', tpEnteGov: '1' },
+    [{ cst: '000', cClassTrib: '000001', base: 100000 }],
+  )
+  assert.equal(gov.itens[0].gIbsCbs.gCbs.gRed.pRedAliq, '0.0000')
+  assert.ok(gov.itens[0].gTribCompraGov)
+
+  const esp = fiscal.calcularIbsCbs('2027-03-01', [
+    {
+      cst: '000',
+      cClassTrib: '000003',
+      base: 100000,
+      devolucaoCbs: 1000,
+      creditoPresumido: { cCredPres: '11', percentualIbs: 500 },
+    },
+    {
+      cst: '550',
+      cClassTrib: '550001',
+      base: 100000,
+      tributacaoRegular: { cstReg: '200', cClassTribReg: '200034' },
+    },
+    {
+      cst: '620',
+      cClassTrib: '620001',
+      base: 0,
+      monofasia: {
+        padrao: { quantidade: 1000000, adRemIbs: 12500, adRemCbs: 7500 },
+        diferimento: { pDifIbs: 200000, pDifCbs: 100000 },
+      },
+    },
+  ])
+  assert.equal(esp.itens[0].gIbsCbs.vIbs, '0.50')
+  assert.equal(esp.itens[0].gIbsCbs.gCbs.gDevTrib.vDevTrib, '10.00')
+  assert.equal(esp.itens[1].gTribRegular.vTribRegCbs, '41.60')
+  assert.equal(esp.itens[2].gIbsCbsMono.vTotIbsMonoItem, '100.00')
+  assert.equal(esp.total.gMonoVIbsMono, '125.00')
+
+  const mono = fiscal.calcularMonofasia({
+    padrao: { quantidade: 1000000, adRemIbs: 12500, adRemCbs: 7500 },
+  })
+  assert.equal(mono.vTotIbsMonoItem, '125.00')
+
+  const is = fiscal.calcularImpostoSeletivo({
+    cstIs: '000',
+    cClassTribIs: '000001',
+    base: 100000,
+    aliquotaAdValorem: 50000,
+    unidadeTributavel: 'LT',
+    quantidadeTributavel: 100000,
+    aliquotaEspecifica: 15000,
+  })
+  assert.equal(is.vAdValorem, 5000)
+  assert.equal(is.vEspecifico, 1500)
+  assert.equal(is.vIs, 6500)
+  assert.equal(is.isData.vIs, '65.00')
+
+  const isTot = fiscal.totalizarImpostoSeletivo([
+    { cstIs: '000', cClassTribIs: '000001', base: 100000, aliquotaAdValorem: 50000 },
+    { cstIs: '000', cClassTribIs: '000002', unidadeTributavel: 'LT', quantidadeTributavel: 100000, aliquotaEspecifica: 15000 },
+  ])
+  assert.equal(isTot.vIs, '65.00')
+})

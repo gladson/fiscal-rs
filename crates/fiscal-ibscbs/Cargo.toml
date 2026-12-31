@@ -11,9 +11,15 @@ include = ["Cargo.toml", "CHANGELOG.md", "README.md", "LICENSE", "LICENSE-ORIGIN
 keywords = ["ibs", "cbs", "imposto", "fiscal", "brazil"]
 categories = ["finance"]
 
+[features]
+default = ["serde"]
+serde = ["dep:serde", "dep:serde_json"]
+
 [dependencies]
 fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.6" }
 quick-xml = "0.41"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", features = ["raw_value"], optional = true }
 thiserror = "2"
 
 [lib]

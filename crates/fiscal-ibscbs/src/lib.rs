@@ -23,13 +23,31 @@ pub mod classificacao;
 pub mod conferencia;
 /// Erros do crate.
 pub mod erro;
+pub mod imposto_seletivo;
+pub mod monofasia;
 pub mod nfse;
 pub mod vigencia;
 
-pub use calculo::{Item, ItemCalculado, Parametros, Totais, TributoCalculado, totalizar};
-pub use classificacao::{classificar, credito_presumido};
+pub use calculo::{
+    CredPresCalculado, Item, ItemCalculado, Parametros, ParametrosCredPres, ParametrosTribRegular,
+    ParcelaCredPres, Totais, TribCompraGovCalculado, TribRegularCalculado, TributoCalculado,
+    totalizar, totalizar_com_monofasia,
+};
+pub use classificacao::{
+    Anexo, CatalogoTributario, CompraGovernamental, ContextoOperacao, EnteGovernamental,
+    IndicadorOperacao, PercentualCredPres, TipoCodigoAnexo, classificar, credito_presumido,
+    indicador_operacao,
+};
 pub use conferencia::{Divergencia, conferir_campos_nfe, conferir_nfe, conferir_valor_total_nfe};
 pub use erro::{Erro, Result, Tributo};
+pub use imposto_seletivo::{
+    ImpostoSeletivoCalculado, ItemImpostoSeletivo, TotaisImpostoSeletivo, totalizar_is,
+};
+pub use monofasia::{
+    DiferimentoMonofasico, DiferimentoMonofasicoCalculado, ItemMonofasico, ItemMonofasicoCalculado,
+    ParcelaMonofasica, ParcelaMonofasicaCalculada, Quantidade4, TotaisMonofasia,
+    totalizar_monofasia,
+};
 pub use vigencia::{Aliquotas, Vigencia, vigencia_em};
 
 #[doc = include_str!("../README.md")]

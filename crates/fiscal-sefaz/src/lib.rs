@@ -31,5 +31,11 @@ mod soap;
 #[cfg(feature = "client")]
 pub mod client;
 
+/// Cliente HTTP/mTLS para a API SVRS Conformidade Fácil (CFF) com cache diário.
+///
+/// Requer a feature `client` (habilitada por padrão).
+#[cfg(feature = "client")]
+pub mod cff;
+
 // Re-export status_codes from fiscal-core for convenience
 pub use fiscal_core::status_codes;

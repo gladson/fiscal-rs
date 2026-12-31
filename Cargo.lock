@@ -634,6 +634,7 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-xsd",
  "quick-xml",
+ "serde",
  "serde_json",
  "thiserror",
 ]
@@ -712,6 +713,7 @@ dependencies = [
  "base64 0.22.1",
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-ibscbs",
  "fiscalbr-mdfe",
  "fiscalbr-xsd",
  "flate2",
@@ -721,6 +723,9 @@ dependencies = [
  "reqwest",
  "rustls",
  "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
  "url",
 ]

@@ -167,9 +167,9 @@ fn base_negativa_e_valor_fora_do_leiaute_sao_recusados() {
         assert!(matches!(calcular(base), Err(Erro::ValorExcedido(_))));
     }
     let maior = calcular(MAXIMO).unwrap();
-    assert!(totalizar(&[maior]).is_ok());
+    assert!(totalizar(std::slice::from_ref(&maior)).is_ok());
     assert!(matches!(
-        totalizar(&[maior, maior]),
+        totalizar(&[maior.clone(), maior]),
         Err(Erro::ValorExcedido(_))
     ));
 }
