@@ -515,11 +515,13 @@ pub fn sign_abrasf_xml(
     )
 }
 
-/// Assina um elemento ABRASF genérico (`signed_tag` com atributo `Id`) e insere
-/// `<Signature>` como último filho de `parent_tag`, usando SHA-1 ou SHA-256.
+/// Assina um elemento ABRASF ou proprietário (`signed_tag` com atributo `Id` ou
+/// `id`) e insere `<Signature>` como último filho de `parent_tag`, usando SHA-1
+/// ou SHA-256.
 ///
 /// Útil para lotes (`LoteRps`), RPS 1.00 (`InfRps`), cancelamento
-/// (`InfPedidoCancelamento`) e substituição (`SubstituicaoNfse`).
+/// (`InfPedidoCancelamento`), substituição (`SubstituicaoNfse`) e layouts
+/// municipais com atributo `id` minúsculo.
 ///
 /// # Errors
 ///
@@ -533,12 +535,15 @@ pub fn sign_abrasf_element_with_algorithm(
     parent_tag: &str,
     algorithm: SignatureAlgorithm,
 ) -> Result<String, FiscalError> {
-    sign_xml_generic(
+    let id =
+        extract_element_id(xml, signed_tag).or_else(|_| extract_lowercase_id(xml, signed_tag))?;
+    sign_element(
         xml,
         private_key,
         certificate,
         signed_tag,
         parent_tag,
+        &id,
         algorithm,
     )
 }

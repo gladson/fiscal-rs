@@ -134,7 +134,7 @@ impl DestinoStatic {
 }
 
 /// Catálogo declarativo de municípios brasileiros mapeados (todas as 27 capitais
-/// e principais polos de serviços cobertos pelos provedores Tier 1, Tier 2 e Padrão Nacional).
+/// e principais polos de serviços cobertos pelos provedores Tier 1, Tier 2, Tier 3 e Padrão Nacional).
 static CATALOGO: &[RegistroStatic] = &[
     // ── Padrão Nacional (14 capitais aderentes + grandes polos) ─────────────
     RegistroStatic {
@@ -531,6 +531,98 @@ static CATALOGO: &[RegistroStatic] = &[
             ),
         },
     },
+    // ── IPM — Atende.Net XML próprio (NTE 35/2021 v2.9 / NTE 122/2025 v1.7) ─
+    RegistroStatic {
+        ibge: "4104808",
+        nome: "Cascavel",
+        uf: "PR",
+        destino: DestinoStatic::Municipal {
+            provedor: "IPM",
+            versao: "2.9",
+            producao: "https://cascavel.atende.net/?pg=rest&service=WNERestServiceNFSe",
+            homologacao: "https://cascavel.atende.net/?pg=rest&service=WNERestServiceNFSe",
+            aliquota_dividir_100: false,
+            observacao: Some(
+                "IPM Atende.Net (TOM 7493): homologação via tag <nfse_teste>1</nfse_teste>.",
+            ),
+        },
+    },
+    RegistroStatic {
+        ibge: "4214805",
+        nome: "Rio do Sul",
+        uf: "SC",
+        destino: DestinoStatic::Municipal {
+            provedor: "IPM",
+            versao: "2.9",
+            producao: "https://riodosul.atende.net/?pg=rest&service=WNERestServiceNFSe",
+            homologacao: "https://riodosul.atende.net/?pg=rest&service=WNERestServiceNFSe",
+            aliquota_dividir_100: false,
+            observacao: Some(
+                "IPM Atende.Net (TOM 8291): homologação via tag <nfse_teste>1</nfse_teste>.",
+            ),
+        },
+    },
+    RegistroStatic {
+        ibge: "4218202",
+        nome: "Timbó",
+        uf: "SC",
+        destino: DestinoStatic::Municipal {
+            provedor: "IPM",
+            versao: "2.9",
+            producao: "https://timbo.atende.net/?pg=rest&service=WNERestServiceNFSe",
+            homologacao: "https://timbo.atende.net/?pg=rest&service=WNERestServiceNFSe",
+            aliquota_dividir_100: false,
+            observacao: Some(
+                "IPM Atende.Net (TOM 8357): homologação via tag <nfse_teste>1</nfse_teste>.",
+            ),
+        },
+    },
+    // ── EL (E&L Produções de Software) — ABRASF 2.04 JAX-WS ─────────────────
+    RegistroStatic {
+        ibge: "1100205",
+        nome: "Porto Velho",
+        uf: "RO",
+        destino: DestinoStatic::Municipal {
+            provedor: "EL",
+            versao: "2.04",
+            producao: "https://nfse-backend.portovelho.ro.gov.br/producao/NfseWSService",
+            homologacao: "",
+            aliquota_dividir_100: false,
+            observacao: Some(
+                "EL ABRASF 2.04 (WSDL oficial em produção); sem URL pública de homologação — informe endpoint_override em homologação.",
+            ),
+        },
+    },
+    // ── ISSSalvador — ABRASF 1.00 customizado SEFAZ Salvador ────────────────
+    RegistroStatic {
+        ibge: "2927408",
+        nome: "Salvador",
+        uf: "BA",
+        destino: DestinoStatic::Municipal {
+            provedor: "ISSSalvador",
+            versao: "1.00",
+            producao: "https://nfse.salvador.ba.gov.br/rps",
+            homologacao: "https://notahml.salvador.ba.gov.br/rps",
+            aliquota_dividir_100: true,
+            observacao: Some(
+                "Nota Salvador ABRASF 1.00 (WCF por serviço); cancelamento somente por processo administrativo.",
+            ),
+        },
+    },
+    // ── GINFES — ABRASF 1.00 / V3 (ServiceGinfesImpl) ───────────────────────
+    RegistroStatic {
+        ibge: "3548708",
+        nome: "São Bernardo do Campo",
+        uf: "SP",
+        destino: DestinoStatic::Municipal {
+            provedor: "GINFES",
+            versao: "1.00",
+            producao: "https://producao.ginfes.com.br/ServiceGinfesImpl",
+            homologacao: "https://homologacao.ginfes.com.br/ServiceGinfesImpl",
+            aliquota_dividir_100: true,
+            observacao: Some("Ginfes ABRASF 1.00 / V3 (ServiceGinfesImpl)."),
+        },
+    },
 ];
 
 /// Resolve o destino de emissão de NFS-e para um código IBGE de 7 dígitos.
@@ -597,6 +689,33 @@ mod tests {
         assert!(matches!(
             resolve_municipio("3552205"),
             Some(DestinoNfse::Municipal(b)) if b.provedor == "DSF" && b.versao == "2.03"
+        ));
+    }
+
+    #[test]
+    fn resolve_municipais_tier3() {
+        for ibge in ["4104808", "4214805", "4218202"] {
+            assert!(
+                matches!(
+                    resolve_municipio(ibge),
+                    Some(DestinoNfse::Municipal(b)) if b.provedor == "IPM"
+                ),
+                "IBGE {ibge} deve resolver para IPM"
+            );
+        }
+        assert!(matches!(
+            resolve_municipio("1100205"),
+            Some(DestinoNfse::Municipal(b)) if b.provedor == "EL" && b.versao == "2.04"
+        ));
+        assert!(matches!(
+            resolve_municipio("2927408"),
+            Some(DestinoNfse::Municipal(b))
+                if b.provedor == "ISSSalvador" && b.versao == "1.00" && b.aliquota_dividir_100
+        ));
+        assert!(matches!(
+            resolve_municipio("3548708"),
+            Some(DestinoNfse::Municipal(b))
+                if b.provedor == "GINFES" && b.versao == "1.00" && b.aliquota_dividir_100
         ));
     }
 

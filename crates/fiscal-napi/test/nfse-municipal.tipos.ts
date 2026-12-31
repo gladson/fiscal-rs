@@ -36,6 +36,7 @@ export async function emitirMunicipal(
 ): Promise<[NfseMunicipalCapabilities, NfseMunicipalEmitOutput, NfseMunicipalLoteOutput, string | null]> {
   const cfg: NfseMunicipalConfiguracao = {
     codigoMunicipio: '5300108',
+    codigoTom: '7493',
     ambiente: '2',
     cnpj: '12345678000190',
     inscricaoMunicipal: '12345678',

@@ -878,36 +878,19 @@ impl MunicipalProvider for Simpliss {
     }
 }
 
-// ── Compatibilidade legada (não registrados como padrão em `registry::ALL`) ─
+// ── Provedores Tier 3 (módulos dedicados) ───────────────────────────────────
 
-/// Provedor legado **GINFES** (mantido por retrocompatibilidade; Guarulhos migrou para [`Giss`]).
-pub struct Ginfes;
-pub static GINFES: Ginfes = Ginfes;
-impl Ginfes {
-    pub const ENDPOINTS: Endpoints = Endpoints {
-        homologacao: "https://homologacao.ginfes.com.br/ServiceGinfesImpl",
-        producao: "https://producao.ginfes.com.br/ServiceGinfesImpl",
-    };
-}
-#[async_trait::async_trait]
-impl MunicipalProvider for Ginfes {
-    fn nome(&self) -> &'static str {
-        "GINFES"
-    }
-    fn versao(&self) -> &'static str {
-        "1.00"
-    }
-    fn municipios(&self) -> &'static [&'static str] {
-        &[]
-    }
-    async fn emitir(&self, input: &EmitInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let endpoint = match ctx.ambiente {
-            Ambiente::Producao => Self::ENDPOINTS.producao,
-            Ambiente::Homologacao => Self::ENDPOINTS.homologacao,
-        };
-        abrasf::emit(input, ctx, endpoint, "").await
-    }
-}
+pub mod el;
+pub mod ginfes;
+pub mod ipm;
+pub mod salvador;
+
+pub use el::{EL, El};
+pub use ginfes::{GINFES, Ginfes};
+pub use ipm::{IPM, Ipm};
+pub use salvador::{ISS_SALVADOR, IssSalvador};
+
+// ── Compatibilidade legada (não registrados como padrão em `registry::ALL`) ─
 
 /// Provedor legado **SigISS** (mantido por retrocompatibilidade; Caraguatatuba migrou para [`Giss`]).
 pub struct SigIss;
