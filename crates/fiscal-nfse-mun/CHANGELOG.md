@@ -13,10 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   catálogo, pela Betha. Tributus e Sintese usam o perfil 2.04 padrão, não confirmado com o
   provedor. A EloTech vai sem assinatura WS-Security: onde a prefeitura a exigir, a emissão não
   funciona.
+- `AbrasfProfile::novo` e os métodos `com_*` criam um perfil ABRASF próprio.
 
 ### Changed
 
-- **Incompatível:** `AbrasfProfile` tem o campo `nomes_operacao`, e `SoapStyle` tem variantes novas.
 - O `Debug` de `CredenciaisProvedor` mascara também o usuário.
 - **Incompatível:** `build_lote_rps` e `build_lote_rps_v2` devolvem `Result`.
 

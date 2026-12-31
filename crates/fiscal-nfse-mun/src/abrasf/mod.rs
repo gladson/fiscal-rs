@@ -27,6 +27,9 @@ pub use xml_ops::{
 };
 pub use xml_rps::{build_enviar_lote_rps, build_gerar_nfse_com_perfil};
 
+/// Algoritmo de [`AssinaturaRegras::algoritmo`].
+pub use fiscal_crypto::certificate::SignatureAlgorithm;
+
 use fiscal_core::types::CertificateData;
 use fiscal_crypto::certificate::sign_abrasf_element_with_algorithm;
 

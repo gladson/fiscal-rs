@@ -52,7 +52,10 @@ impl VersaoAbrasf {
 }
 
 /// Estilo de envelopamento SOAP do payload ABRASF.
+///
+/// Pode ganhar variantes: fora do crate, um `match` precisa do braço `_`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SoapStyle {
     /// Envia `<nfseCabecMsg>` e `<nfseDadosMsg>` com XML escapado (padrão ISSNet, Giss, WebISS, ABRASF 2.02/2.04).
     CabecDadosEscapado,
@@ -157,7 +160,34 @@ impl Default for AssinaturaRegras {
 }
 
 /// Perfil completo de um provedor ABRASF.
+///
+/// Pode ganhar campos. Para criar um perfil próprio, comece por [`AbrasfProfile::novo`] e troque
+/// só o que muda no provedor, com os métodos `com_*`:
+///
+/// ```
+/// use fiscal_nfse_mun::abrasf::{
+///     AbrasfProfile, AssinaturaRegras, SoapStyle, VersaoAbrasf, transport::montar_envelope_soap,
+/// };
+///
+/// let perfil = AbrasfProfile::novo(VersaoAbrasf::V2_02)
+///     .com_soap_style(SoapStyle::CabecDadosSemSufixo)
+///     .com_namespace_servico("http://nfse.exemplo.gov.br/ws")
+///     .com_soap_action("http://nfse.exemplo.gov.br/ws/{op}")
+///     .com_assinatura(AssinaturaRegras {
+///         assinar_lote: false,
+///         ..Default::default()
+///     });
+///
+/// assert_eq!(
+///     perfil.soap_action("GerarNfse"),
+///     "http://nfse.exemplo.gov.br/ws/GerarNfse"
+/// );
+/// let envelope = montar_envelope_soap("GerarNfse", "<GerarNfseEnvio/>", &perfil)?;
+/// assert!(envelope.contains("<nfse:GerarNfse><nfseCabecMsg>"));
+/// # Ok::<(), fiscal_nfse_mun::MunError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AbrasfProfile {
     /// 1. Versão ABRASF (1.00 a 2.04).
     pub versao: VersaoAbrasf,
@@ -188,6 +218,95 @@ pub struct AbrasfProfile {
 }
 
 impl AbrasfProfile {
+    /// Perfil padrão da versão informada, igual ao preset dela ([`Self::v2_04`] e os demais).
+    pub const fn novo(versao: VersaoAbrasf) -> Self {
+        match versao {
+            VersaoAbrasf::V1_00 => Self::v1_00(),
+            VersaoAbrasf::V2_00 => Self::v2_00(),
+            VersaoAbrasf::V2_01 => Self::v2_01(),
+            VersaoAbrasf::V2_02 => Self::v2_02(),
+            VersaoAbrasf::V2_03 => Self::v2_03(),
+            VersaoAbrasf::V2_04 => Self::v2_04(),
+        }
+    }
+
+    /// Troca o estilo do envelope SOAP.
+    #[must_use]
+    pub const fn com_soap_style(mut self, estilo: SoapStyle) -> Self {
+        self.soap_style = estilo;
+        self
+    }
+
+    /// Troca a versão do SOAP.
+    #[must_use]
+    pub const fn com_soap_version(mut self, versao: SoapVersion) -> Self {
+        self.soap_version = versao;
+        self
+    }
+
+    /// Troca o template de `SOAPAction` (`{op}` vira o nome da operação; `""` envia vazio).
+    #[must_use]
+    pub const fn com_soap_action(mut self, template: &'static str) -> Self {
+        self.soap_action_template = template;
+        self
+    }
+
+    /// Troca os nomes das operações no WSDL.
+    #[must_use]
+    pub const fn com_nomes_operacao(mut self, nomes: NomesOperacao) -> Self {
+        self.nomes_operacao = nomes;
+        self
+    }
+
+    /// Troca o namespace do serviço SOAP.
+    #[must_use]
+    pub const fn com_namespace_servico(mut self, namespace: &'static str) -> Self {
+        self.namespace_servico = namespace;
+        self
+    }
+
+    /// Troca o namespace dos schemas XML.
+    #[must_use]
+    pub const fn com_namespace_xml(mut self, namespace: &'static str) -> Self {
+        self.namespace_xml = namespace;
+        self
+    }
+
+    /// Define se o elemento raiz leva o prefixo `nfse:`.
+    #[must_use]
+    pub const fn com_namespace_qualificado(mut self, qualificado: bool) -> Self {
+        self.namespace_qualificado = qualificado;
+        self
+    }
+
+    /// Troca as regras de assinatura.
+    #[must_use]
+    pub const fn com_assinatura(mut self, regras: AssinaturaRegras) -> Self {
+        self.assinatura = regras;
+        self
+    }
+
+    /// Define se a alíquota vai dividida por 100 (`"2.00"` vira `"0.0200"`).
+    #[must_use]
+    pub const fn com_aliquota_dividir_100(mut self, dividir: bool) -> Self {
+        self.aliquota_dividir_100 = dividir;
+        self
+    }
+
+    /// Troca o formato das datas.
+    #[must_use]
+    pub const fn com_formato_data(mut self, formato: FormatoDataAbrasf) -> Self {
+        self.formato_data = formato;
+        self
+    }
+
+    /// Define o template do link da nota (`{numero}`, `{codigo}`, `{cnpj}`, `{im}` e `{ibge}`).
+    #[must_use]
+    pub const fn com_link_template(mut self, template: &'static str) -> Self {
+        self.link_template = Some(template);
+        self
+    }
+
     /// Preset ABRASF 2.04 padrão (`CabecDadosEscapado`, SOAP 1.1).
     pub const fn v2_04() -> Self {
         Self {

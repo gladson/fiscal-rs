@@ -514,6 +514,8 @@ static CATALOGO: &[RegistroStatic] = &[
     },
     // ── Betha — ABRASF 2.02 ─────────────────────────────────────────────────
     // Provedor e endpoint publicados pela Diretoria de Fiscalização Tributária de Lages.
+    // Um município pode migrar para o Padrão Nacional depois de entrar aqui. Se o endereço mudar,
+    // `ProviderCtx::endpoint_override` sempre é aceito e vale mais que o do catálogo.
     RegistroStatic {
         ibge: "4209300",
         nome: "Lages",

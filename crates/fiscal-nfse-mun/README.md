@@ -43,8 +43,9 @@ Para municípios que aderiram ao Ambiente Nacional, use
   verdade.
 - Para os outros municípios, pegue o provedor pelo nome e informe o endereço. Sem ele, a chamada
   falha antes do envio.
-- Várias prefeituras desligaram o webservice ABRASF em 2026, ao migrar para o Padrão Nacional.
-  Confira a situação do município antes de integrar.
+- Municípios podem migrar para o Padrão Nacional, inclusive os do catálogo; várias prefeituras
+  desligaram o webservice ABRASF em 2026. Confira a situação do município antes de integrar.
+- `endpoint_override` sempre é aceito e vale mais que o endereço do catálogo.
 
 ```rust,ignore
 use fiscal_nfse_mun::{Ambiente, CredenciaisProvedor, ProviderCtx, registry};
@@ -59,6 +60,22 @@ ctx.credenciais = Some(CredenciaisProvedor {
     ..Default::default()
 });
 ```
+
+### Perfil próprio
+
+Para um provedor ABRASF que o crate não traz, crie um `AbrasfProfile` a partir da versão e troque
+só o que muda:
+
+```rust
+use fiscal_nfse_mun::abrasf::{AbrasfProfile, SoapStyle, VersaoAbrasf};
+
+let perfil = AbrasfProfile::novo(VersaoAbrasf::V2_02)
+    .com_soap_style(SoapStyle::CabecDadosSemSufixo)
+    .com_namespace_servico("http://nfse.exemplo.gov.br/ws")
+    .com_soap_action("http://nfse.exemplo.gov.br/ws/{op}");
+```
+
+As funções `abrasf::executar_*` recebem o perfil e o endereço.
 
 ## Uso
 
