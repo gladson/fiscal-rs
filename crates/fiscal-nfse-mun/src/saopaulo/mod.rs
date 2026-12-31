@@ -73,7 +73,8 @@ pub async fn emit(
     let metodo = transport::metodo(ctx.ambiente);
     let envelope = transport::soap_envio(metodo, &signed, if v2 { 2 } else { 1 });
     let http = ctx.http_client()?;
-    let (status, body) = transport::post_envio(&http, endpoint, metodo, &envelope).await?;
+    let url = ctx.resolver_endpoint(endpoint);
+    let (status, body) = transport::post_envio(&http, url, metodo, &envelope).await?;
     let mut out = transport::parse_retorno(status, &body);
     // Debug: quando rejeitado, guarda o lote assinado enviado (pra auditoria/diff).
     if out.xml.is_none() {
@@ -151,9 +152,9 @@ pub async fn cancelar(
     .map_err(|e| MunError::Assinatura(format!("assinatura lote: {e}")))?;
 
     let http = ctx.http_client()?;
+    let url = ctx.resolver_endpoint(endpoint);
     let envelope = transport::soap_envio("CancelamentoNFe", &signed, ctx.versao.max(1));
-    let (status, body) =
-        transport::post_envio(&http, endpoint, "CancelamentoNFe", &envelope).await?;
+    let (status, body) = transport::post_envio(&http, url, "CancelamentoNFe", &envelope).await?;
     let mut out = transport::parse_retorno(status, &body);
     if matches!(out.status, crate::model::Status::Autorizado) {
         out.status = crate::model::Status::Cancelado;
@@ -217,9 +218,129 @@ pub async fn consultar(
     .map_err(|e| MunError::Assinatura(format!("assinatura lote: {e}")))?;
 
     let http = ctx.http_client()?;
+    let url = ctx.resolver_endpoint(endpoint);
     let envelope = transport::soap_envio("ConsultaNFe", &signed, ctx.versao.max(1));
-    let (status, body) = transport::post_envio(&http, endpoint, "ConsultaNFe", &envelope).await?;
+    let (status, body) = transport::post_envio(&http, url, "ConsultaNFe", &envelope).await?;
     Ok(transport::parse_retorno(status, &body))
+}
+
+/// Consulta um lote de RPS em São Paulo pelo número do protocolo/lote (`ConsultaLote`).
+#[cfg(feature = "client")]
+pub async fn consultar_lote(
+    numero_lote: &str,
+    ctx: &crate::provider::ProviderCtx,
+    endpoint: &str,
+) -> crate::error::Result<crate::model::ConsultaLoteOutput> {
+    use fiscal_core::xml_utils::{TagContent, tag};
+    let cert = fiscal_crypto::certificate::load_certificate(&ctx.pfx_der, &ctx.senha)
+        .map_err(|e| MunError::Assinatura(format!("certificado: {e}")))?;
+    let cnpj = digits(ctx.cnpj.as_deref().unwrap_or(""));
+    let lote = digits(numero_lote);
+    if lote.is_empty() {
+        return Err(MunError::Validacao(
+            "número do lote inválido para consulta SP".into(),
+        ));
+    }
+    let cabecalho = tag(
+        "Cabecalho",
+        &[("Versao", "1"), ("xmlns", "")],
+        TagContent::Children(vec![
+            tag(
+                "CPFCNPJRemetente",
+                &[],
+                TagContent::Children(vec![tag("CNPJ", &[], TagContent::Text(&cnpj))]),
+            ),
+            tag("NumeroLote", &[], TagContent::Text(&lote)),
+        ]),
+    );
+    let pedido = tag(
+        "PedidoConsultaLote",
+        &[("xmlns", SP_NS)],
+        TagContent::Children(vec![cabecalho]),
+    );
+    let signed = fiscal_crypto::certificate::sign_sp_lote_xml(
+        &pedido,
+        "PedidoConsultaLote",
+        &cert.private_key,
+        &cert.certificate,
+    )
+    .map_err(|e| MunError::Assinatura(format!("assinatura consulta lote: {e}")))?;
+    let http = ctx.http_client()?;
+    let url = ctx.resolver_endpoint(endpoint);
+    let envelope = transport::soap_envio("ConsultaLote", &signed, ctx.versao.max(1));
+    let (status, body) = transport::post_envio(&http, url, "ConsultaLote", &envelope).await?;
+    Ok(transport::parse_consulta_lote(status, &body))
+}
+
+/// Consulta uma NFS-e em São Paulo pela chave do RPS (`ConsultaNFe` com `ChaveRPS`).
+#[cfg(feature = "client")]
+pub async fn consultar_por_rps(
+    input: &crate::model::ConsultaRpsInput,
+    ctx: &crate::provider::ProviderCtx,
+    endpoint: &str,
+) -> crate::error::Result<crate::model::EmitOutput> {
+    use fiscal_core::xml_utils::{TagContent, tag};
+    let cert = fiscal_crypto::certificate::load_certificate(&ctx.pfx_der, &ctx.senha)
+        .map_err(|e| MunError::Assinatura(format!("certificado: {e}")))?;
+    let im = digits(ctx.inscricao_municipal.as_deref().unwrap_or(""));
+    let cnpj = digits(ctx.cnpj.as_deref().unwrap_or(""));
+
+    let detalhe = tag(
+        "Detalhe",
+        &[("xmlns", "")],
+        TagContent::Children(vec![tag(
+            "ChaveRPS",
+            &[],
+            TagContent::Children(vec![
+                tag("InscricaoPrestador", &[], TagContent::Text(&im)),
+                tag("SerieRPS", &[], TagContent::Text(&input.serie)),
+                tag(
+                    "NumeroRPS",
+                    &[],
+                    TagContent::Text(&input.numero.to_string()),
+                ),
+            ]),
+        )]),
+    );
+    let cabecalho = tag(
+        "Cabecalho",
+        &[("Versao", "1"), ("xmlns", "")],
+        TagContent::Children(vec![tag(
+            "CPFCNPJRemetente",
+            &[],
+            TagContent::Children(vec![tag("CNPJ", &[], TagContent::Text(&cnpj))]),
+        )]),
+    );
+    let pedido = tag(
+        "PedidoConsultaNFe",
+        &[("xmlns", SP_NS)],
+        TagContent::Children(vec![cabecalho, detalhe]),
+    );
+    let signed = fiscal_crypto::certificate::sign_sp_lote_xml(
+        &pedido,
+        "PedidoConsultaNFe",
+        &cert.private_key,
+        &cert.certificate,
+    )
+    .map_err(|e| MunError::Assinatura(format!("assinatura consulta RPS: {e}")))?;
+    let http = ctx.http_client()?;
+    let url = ctx.resolver_endpoint(endpoint);
+    let envelope = transport::soap_envio("ConsultaNFe", &signed, ctx.versao.max(1));
+    let (status, body) = transport::post_envio(&http, url, "ConsultaNFe", &envelope).await?;
+    Ok(transport::parse_retorno(status, &body))
+}
+
+/// Gera o link determinístico de visualização da NFS-e no portal da Prefeitura de São Paulo.
+pub fn gerar_link(params: &crate::model::LinkParams) -> Option<String> {
+    let im = digits(params.inscricao_municipal.as_deref()?);
+    let cod = params.codigo_verificacao.as_deref()?;
+    if im.is_empty() || cod.is_empty() || params.numero_nfse.trim().is_empty() {
+        return None;
+    }
+    Some(format!(
+        "https://nfe.prefeitura.sp.gov.br/contribuinte/notaprint.aspx?inscricao={im}&nf={}&verificacao={cod}",
+        digits(&params.numero_nfse)
+    ))
 }
 
 /// Assinatura RPS **v1** (Inscrição Municipal com 8 posições).

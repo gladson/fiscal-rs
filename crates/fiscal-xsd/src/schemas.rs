@@ -56,7 +56,7 @@ pub use nfse_via_101::{NFSE_VIA_ARQUIVOS, nfse_via, nfse_via_evento};
 mod abrasf_203;
 
 #[cfg(feature = "abrasf")]
-pub use abrasf_203::abrasf_gerar_nfse;
+pub use abrasf_203::{abrasf_203, abrasf_gerar_nfse};
 
 #[cfg(feature = "saopaulo")]
 mod saopaulo_v01;

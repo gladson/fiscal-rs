@@ -37,4 +37,4 @@ pub use provider::{CredenciaisProvedor, ProviderCtx};
 #[cfg(feature = "client")]
 pub use provider::MunicipalProvider;
 #[cfg(feature = "client")]
-pub use registry::{is_municipal, national_layout_endpoint, resolve};
+pub use registry::{is_municipal, national_layout_endpoint, resolve, resolve_por_nome};
