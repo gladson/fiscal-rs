@@ -21,3 +21,8 @@ static SCHEMA: XsdSchema = XsdSchema::new("abrasf_203", FILES, "nfse.xsd");
 pub fn abrasf_gerar_nfse() -> &'static XsdSchema {
     &SCHEMA
 }
+
+/// Alias semântico para o schema completo ABRASF 2.03 (`nfse.xsd`).
+pub fn abrasf_203() -> &'static XsdSchema {
+    &SCHEMA
+}

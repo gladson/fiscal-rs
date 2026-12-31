@@ -696,3 +696,150 @@ fn enderecos_oficiais_sao_https() {
         assert!(texto.contains(esperado) && !texto.contains("PRIVATE KEY"));
     }
 }
+
+// ── DANFSE e Parâmetros Municipais ──────────────────────────────────────────
+
+#[tokio::test]
+async fn obter_danfse_baixa_pdf_e_valida_cabecalho_e_limite() {
+    let pdf_valido = b"%PDF-1.4\n%conteudo de teste\n%%EOF";
+    let mut resposta_ok = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        pdf_valido.len()
+    )
+    .into_bytes();
+    resposta_ok.extend_from_slice(pdf_valido);
+
+    let servidor = Servidor::novo(Acao::Crua(resposta_ok));
+    let baixado = servidor.sefin().obter_danfse(CHAVE).await.unwrap();
+    assert_eq!(baixado, pdf_valido);
+    let pedidos = servidor.pedidos();
+    assert_eq!(pedidos[0].metodo, "GET");
+    assert_eq!(pedidos[0].alvo, format!("/danfse/{CHAVE}"));
+
+    // Resposta 200 sem cabeçalho %PDF- deve ser recusada.
+    let nao_pdf = Servidor::novo(Acao::Responder(200, "<html>nao e pdf</html>".into()));
+    assert!(matches!(
+        nao_pdf.sefin().obter_danfse(CHAVE).await,
+        Err(Erro::RespostaIlegivel(_))
+    ));
+
+    // Resposta acima do limite configurado é abortada.
+    let mut grande = b"%PDF-1.4\n".to_vec();
+    grande.extend(std::iter::repeat_n(b'0', 2048));
+    let mut resp_grande = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        grande.len()
+    )
+    .into_bytes();
+    resp_grande.extend_from_slice(&grande);
+    let srv_grande = Servidor::novo(Acao::Crua(resp_grande));
+    let mut cfg = srv_grande.configuracao(Servico::Sefin);
+    cfg.limite_resposta = 512;
+    let cli = Cliente::novo(&cliente_aceito(), cfg).unwrap();
+    assert_eq!(
+        cli.obter_danfse(CHAVE).await,
+        Err(Erro::LimiteResposta(512))
+    );
+
+    // Chave inválida não sai do cliente.
+    assert_entrada(servidor.sefin().obter_danfse("123").await, "chave");
+}
+
+#[tokio::test]
+async fn consultar_parametros_municipais_cobre_todos_os_seis_subrecursos() {
+    let corpo = json!({"mensagem": "Parâmetros recuperados", "parametros": {"aderente": true}});
+    let servidor = Servidor::json(200, corpo.clone());
+    let sefin = servidor.sefin();
+
+    let consultas = [
+        ConsultaParametroMunicipal::Convenio,
+        ConsultaParametroMunicipal::Aliquota {
+            c_trib_nac: "010101".into(),
+            competencia: "2026-12".into(),
+        },
+        ConsultaParametroMunicipal::HistoricoAliquota {
+            c_trib_nac: "010101".into(),
+        },
+        ConsultaParametroMunicipal::RegimesEspeciais {
+            c_trib_nac: "010101".into(),
+            competencia: "2026-12-01".into(),
+        },
+        ConsultaParametroMunicipal::Retencoes {
+            competencia: "2026-12".into(),
+        },
+        ConsultaParametroMunicipal::Beneficios {
+            n_bm: Some("12345678901234".into()),
+            competencia: Some("2026-12".into()),
+        },
+    ];
+
+    for consulta in consultas {
+        let res = sefin
+            .consultar_parametros("3550308", consulta)
+            .await
+            .unwrap();
+        assert_eq!(res.c_mun, "3550308");
+        assert_eq!(res.resposta, corpo);
+    }
+
+    let alvos: Vec<_> = servidor.pedidos().into_iter().map(|p| p.alvo).collect();
+    assert_eq!(
+        alvos,
+        [
+            "/parametros_municipais/3550308/convenio",
+            "/parametros_municipais/3550308/010101/aliquota?competencia=2026-12",
+            "/parametros_municipais/3550308/010101/historicoaliquota",
+            "/parametros_municipais/3550308/010101/regimesespeciais?competencia=2026-12-01",
+            "/parametros_municipais/3550308/retencoes?competencia=2026-12",
+            "/parametros_municipais/3550308/beneficios?nBM=12345678901234&competencia=2026-12",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn consultar_parametros_valida_entradas_antes_de_enviar() {
+    let servidor = Servidor::json(200, json!({}));
+    let sefin = servidor.sefin();
+
+    assert_entrada(
+        sefin
+            .consultar_parametros("35503", ConsultaParametroMunicipal::Convenio)
+            .await,
+        "c_mun",
+    );
+    assert_entrada(
+        sefin
+            .consultar_parametros(
+                "3550308",
+                ConsultaParametroMunicipal::HistoricoAliquota {
+                    c_trib_nac: "0101".into(),
+                },
+            )
+            .await,
+        "c_trib_nac",
+    );
+    assert_entrada(
+        sefin
+            .consultar_parametros(
+                "3550308",
+                ConsultaParametroMunicipal::Retencoes {
+                    competencia: "2026-13".into(),
+                },
+            )
+            .await,
+        "competencia",
+    );
+    assert_entrada(
+        sefin
+            .consultar_parametros(
+                "3550308",
+                ConsultaParametroMunicipal::Beneficios {
+                    n_bm: Some("123".into()),
+                    competencia: None,
+                },
+            )
+            .await,
+        "n_bm",
+    );
+    assert!(servidor.pedidos().is_empty());
+}

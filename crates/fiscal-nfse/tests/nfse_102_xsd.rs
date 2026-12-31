@@ -39,6 +39,7 @@ fn sample() -> DpsBuildData {
             c_nbs: None,
             c_int_contrib: None,
             x_desc_serv: "Servico de teste & validacao".into(),
+            ..Default::default()
         },
         valores: Valores {
             v_serv: "100.00".into(),
@@ -47,10 +48,13 @@ fn sample() -> DpsBuildData {
                     trib_issqn: "1".into(),
                     tp_ret_issqn: "1".into(),
                     p_aliq: Some("5.00".into()),
+                    ..Default::default()
                 },
                 trib_fed: None,
                 ind_tot_trib: "0".into(),
+                tot_trib: None,
             }),
+            ..Default::default()
         },
         ibscbs: Some(Ibscbs {
             ind_final: Some("1".into()),
@@ -58,6 +62,7 @@ fn sample() -> DpsBuildData {
             cst: "000".into(),
             c_class_trib: "000001".into(),
             g_ibscbs: None,
+            ..Default::default()
         }),
     }
 }
@@ -364,4 +369,155 @@ fn datetime_clock_frontiers_are_checked_by_xsd_and_preflight() {
             "datetime {invalid}"
         );
     }
+}
+
+#[test]
+fn novos_blocos_102_validam_contra_xsd_oficial() {
+    let mut data = sample();
+    data.serv.com_ext = Some(ComercioExterior {
+        md_prestacao: "1".into(),
+        vinc_prest: "0".into(),
+        tp_moeda: "220".into(),
+        n_fatura: Some("20260001".into()),
+        v_fatura: Some("1500.00".into()),
+        mec_af_comex_p: "00".into(),
+        mec_af_comex_t: "00".into(),
+        mov_temp_bens: "0".into(),
+        n_duimp: None,
+        n_due: None,
+        mdic: "0".into(),
+        n_cont_cambio: None,
+    });
+    data.serv.obra = Some(Obra {
+        insc_imob_fisc: Some("123456".into()),
+        c_obra: Some("OBRA-001".into()),
+        ..Default::default()
+    });
+    data.serv.atv_evento = Some(AtividadeEvento {
+        x_nome: "Congresso Tecnico".into(),
+        dt_ini: "2026-12-20".into(),
+        dt_fim: "2026-12-22".into(),
+        c_mun: Some("3550308".into()),
+        id_atv_evt: Some("EVT-2026".into()),
+        end: None,
+    });
+    data.serv.info_compl = Some(InfoComplementar {
+        id_doc_tec: Some("ART123456".into()),
+        doc_ref: Some("CONTRATO-99".into()),
+        x_ped: Some("PED-10".into()),
+        g_item_ped: vec!["1".into(), "2".into()],
+        x_inf_comp: Some("Observacoes adicionais da prestacao".into()),
+    });
+    data.valores.v_receb = Some("100.00".into());
+    data.valores.v_desc_cond_incond = Some(Descontos {
+        v_desc_incond: Some("5.00".into()),
+        v_desc_cond: Some("2.00".into()),
+    });
+    data.valores.v_ajuste_bc = Some(AjusteBc {
+        p_ajuste_bc_issqn: None,
+        v_ajuste_bc_issqn: Some("10.00".into()),
+        documentos: vec![DocAjusteBc {
+            tp_ajuste_bc: "2".into(),
+            x_tp_ajuste_bc: None,
+            v_tot_doc: "10.00".into(),
+            v_ajuste_aplic: "10.00".into(),
+            dt_emi_doc: Some("2026-12-19".into()),
+            dt_comp_doc: Some("2026-12-19".into()),
+            dfe_nacional: Some(DocDfeNacional {
+                tipo_chave_dfe: "1".into(),
+                x_tipo_chave_dfe: None,
+                chave_dfe: "35503082212345678000190000000000000126121234567890".into(),
+            }),
+            doc_fiscal_outro: None,
+            doc_outro: None,
+            fornec: None,
+        }],
+        v_ajuste_bc_ibscbs_com_ext: Some("-5.00".into()),
+    });
+    let trib = data.valores.trib.as_mut().unwrap();
+    trib.trib_mun.c_pais_result = Some("BR".into());
+    trib.trib_mun.tp_imunidade = Some("0".into());
+    trib.trib_mun.exig_susp = Some(ExigibilidadeSuspensa {
+        tp_susp: "1".into(),
+        n_processo: "123456789012345678901234567890".into(),
+    });
+    trib.trib_mun.bm = Some(BeneficioMunicipal {
+        n_bm: "12345678901234".into(),
+        v_red_bc_bm: None,
+        p_red_bc_bm: Some("10.00".into()),
+    });
+    trib.tot_trib = Some(TotTrib::Valores {
+        v_tot_trib_fed: "12.00".into(),
+        v_tot_trib_est: "0.00".into(),
+        v_tot_trib_mun: "5.00".into(),
+    });
+    let ibs = data.ibscbs.as_mut().unwrap();
+    ibs.tp_oper = Some("1".into());
+    ibs.g_ref_nfse = vec!["35503082212345678000190000000000000126121234567890".into()];
+    ibs.tp_ente_gov = Some("3".into());
+    ibs.imovel = Some(ImovelIbscbs {
+        c_mun: "3550308".into(),
+        g_locacao: Some(LocacaoImovelIbscbs {
+            p_copropriedade: "100.00".into(),
+            v_tot_oper: "100.00".into(),
+            v_desc_incond_tot: Some("5.00".into()),
+            v_desc_cond_tot: None,
+            d_venc_orig: Some("2026-12-30".into()),
+        }),
+        g_unid_imob: vec![UnidadeImobiliariaIbscbs {
+            insc_imob_fisc: Some("SQL-123".into()),
+            c_cib: Some("12345678".into()),
+            end: None,
+        }],
+    });
+
+    let xml = build_dps_xml(&data).unwrap();
+    fiscal_xsd::schemas::nfse_102::dps()
+        .validate(&xml)
+        .unwrap_or_else(|e| panic!("{xml}\n{}", e.join("\n")));
+
+    // Valida também as outras opções de totTrib (percentuais e Simples Nacional).
+    for tot in [
+        TotTrib::Percentuais {
+            p_tot_trib_fed: "12.00".into(),
+            p_tot_trib_est: "0.00".into(),
+            p_tot_trib_mun: "5.00".into(),
+        },
+        TotTrib::SimplesNacional("6.00".into()),
+        TotTrib::Indicador("0".into()),
+    ] {
+        data.valores.trib.as_mut().unwrap().tot_trib = Some(tot);
+        let xml = build_dps_xml(&data).unwrap();
+        fiscal_xsd::schemas::nfse_102::dps()
+            .validate(&xml)
+            .unwrap_or_else(|e| panic!("{xml}\n{}", e.join("\n")));
+    }
+}
+
+#[test]
+fn obra_e_evento_com_endereco_e_deserializacao_retrocompativel() {
+    let mut data = sample();
+    data.serv.obra = Some(Obra {
+        insc_imob_fisc: None,
+        c_obra: None,
+        c_cib: None,
+        end: Some(EnderecoObraEvento {
+            cep: Some("01310100".into()),
+            end_ext: None,
+            x_lgr: "Av Paulista".into(),
+            nro: "1000".into(),
+            x_cpl: Some("Conj 10".into()),
+            x_bairro: "Bela Vista".into(),
+        }),
+    });
+    let xml = build_dps_xml(&data).unwrap();
+    fiscal_xsd::schemas::nfse_102::dps()
+        .validate(&xml)
+        .unwrap_or_else(|e| panic!("{xml}\n{}", e.join("\n")));
+
+    // JSON legado sem os novos campos deve deserializar normalmente.
+    let json = serde_json::to_value(sample()).unwrap();
+    let roundtrip: DpsBuildData = serde_json::from_value(json).unwrap();
+    assert!(roundtrip.serv.com_ext.is_none());
+    assert!(roundtrip.valores.v_desc_cond_incond.is_none());
 }

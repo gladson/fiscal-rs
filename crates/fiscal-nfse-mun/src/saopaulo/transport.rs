@@ -34,6 +34,7 @@ pub fn soap_action(metodo: &str) -> &'static str {
         "EnvioRPS" => "http://www.prefeitura.sp.gov.br/nfe/ws/envioRPS",
         "CancelamentoNFe" => "http://www.prefeitura.sp.gov.br/nfe/ws/cancelamentoNFe",
         "ConsultaNFe" => "http://www.prefeitura.sp.gov.br/nfe/ws/consultaNFe",
+        "ConsultaLote" => "http://www.prefeitura.sp.gov.br/nfe/ws/consultaLote",
         _ => "",
     }
 }
@@ -134,4 +135,34 @@ pub async fn post_envio(
         .await
         .map_err(|e| MunError::Transporte(format!("read body: {e}")))?;
     Ok((status, body))
+}
+
+/// Interpreta retorno de `ConsultaLote` da PMSP em [`crate::model::ConsultaLoteOutput`].
+pub fn parse_consulta_lote(http_status: u16, body: &str) -> crate::model::ConsultaLoteOutput {
+    let out = parse_retorno(http_status, body);
+    let mut notas = Vec::new();
+    let mut mensagens = Vec::new();
+    let situacao = match out.status {
+        Status::Autorizado => {
+            notas.push(out);
+            crate::model::SituacaoLote::ProcessadoComSucesso
+        }
+        _ => {
+            if let Some(motivo) = out.motivo {
+                mensagens.push(crate::model::MensagemRetorno {
+                    codigo: String::new(),
+                    mensagem: motivo,
+                    correcao: None,
+                });
+            }
+            crate::model::SituacaoLote::ProcessadoComErro
+        }
+    };
+    crate::model::ConsultaLoteOutput {
+        situacao,
+        notas,
+        mensagens,
+        alertas: Vec::new(),
+        raw: body.to_owned(),
+    }
 }

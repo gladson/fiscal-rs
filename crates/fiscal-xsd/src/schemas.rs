@@ -39,11 +39,12 @@ mod nfse_101;
 #[cfg(feature = "nfse")]
 pub use nfse_101::{dps, nfse_evento};
 
+/// Schemas oficiais da NFS-e Nacional 1.02 (NT 009).
 #[cfg(feature = "nfse_102")]
-mod nfse_102;
+pub mod nfse_102;
 
 #[cfg(feature = "nfse_102")]
-pub use nfse_102::{cnc, dps as dps_102, evento, nfse};
+pub use nfse_102::{cnc, dps as dps_102, evento, evento_retorno, nfse};
 
 #[cfg(feature = "nfse-via")]
 mod nfse_via_101;
@@ -55,7 +56,7 @@ pub use nfse_via_101::{NFSE_VIA_ARQUIVOS, nfse_via, nfse_via_evento};
 mod abrasf_203;
 
 #[cfg(feature = "abrasf")]
-pub use abrasf_203::abrasf_gerar_nfse;
+pub use abrasf_203::{abrasf_203, abrasf_gerar_nfse};
 
 #[cfg(feature = "saopaulo")]
 mod saopaulo_v01;

@@ -70,6 +70,7 @@ const SEFIN_RESTRITA: &str = "https://sefin.producaorestrita.nfse.gov.br/API/Sef
 const ADN_PRODUCAO: &str = "https://adn.nfse.gov.br/contribuintes";
 const ADN_RESTRITA: &str = "https://adn.producaorestrita.nfse.gov.br/contribuintes";
 const JSON: &str = "application/json";
+const PDF: &str = "application/pdf";
 
 /// Ambiente do Sistema Nacional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,6 +217,54 @@ pub struct EventoRegistrado {
     /// XML do evento gerado pelo Sistema Nacional.
     pub xml: String,
     /// Resposta completa.
+    pub resposta: Value,
+}
+
+/// Tipo de consulta aos parâmetros municipais do Sistema Nacional.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum ConsultaParametroMunicipal {
+    /// Dados do convênio do município (`/parametros_municipais/{cMun}/convenio`).
+    Convenio,
+    /// Alíquota vigente para o serviço na competência (`/parametros_municipais/{cMun}/{cTribNac}/aliquota`).
+    Aliquota {
+        /// Código de tributação nacional com 6 dígitos.
+        c_trib_nac: String,
+        /// Competência em `AAAA-MM` ou `AAAA-MM-DD`.
+        competencia: String,
+    },
+    /// Histórico de alíquotas do serviço (`/parametros_municipais/{cMun}/{cTribNac}/historicoaliquota`).
+    HistoricoAliquota {
+        /// Código de tributação nacional com 6 dígitos.
+        c_trib_nac: String,
+    },
+    /// Regimes especiais aplicáveis (`/parametros_municipais/{cMun}/{cTribNac}/regimesespeciais`).
+    RegimesEspeciais {
+        /// Código de tributação nacional com 6 dígitos.
+        c_trib_nac: String,
+        /// Competência em `AAAA-MM` ou `AAAA-MM-DD`.
+        competencia: String,
+    },
+    /// Regras de retenções municipais (`/parametros_municipais/{cMun}/retencoes`).
+    Retencoes {
+        /// Competência em `AAAA-MM` ou `AAAA-MM-DD`.
+        competencia: String,
+    },
+    /// Benefícios municipais (`/parametros_municipais/{cMun}/beneficios`).
+    Beneficios {
+        /// Número do benefício municipal (14 dígitos), quando filtrado.
+        n_bm: Option<String>,
+        /// Competência em `AAAA-MM` ou `AAAA-MM-DD`, quando filtrada.
+        competencia: Option<String>,
+    },
+}
+
+/// Resultado de uma consulta de parâmetros municipais.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParametroMunicipal {
+    /// Código IBGE do município consultado (7 dígitos).
+    pub c_mun: String,
+    /// Resposta JSON completa devolvida pelo Sistema Nacional.
     pub resposta: Value,
 }
 
@@ -498,6 +547,129 @@ impl Cliente {
             )
             .map_err(Erro::RespostaIlegivel)?;
         Ok(Some(EventoRegistrado { xml, resposta }))
+    }
+
+    /// Baixa o PDF oficial do DANFSE pela chave de acesso da NFS-e.
+    ///
+    /// Valida o cabeçalho `%PDF-` e respeita `limite_resposta`.
+    pub async fn obter_danfse(&self, chave: &str) -> Result<Vec<u8>> {
+        self.exigir(Servico::Sefin)?;
+        conferir_chave(chave)?;
+        let rota = preencher(&self.contrato.rota_danfse, &[("chave", chave)])?;
+        let resposta = self
+            .ler_com_accept(self.get(self.url(&rota)?), PDF)
+            .await
+            .map_err(|f| self.falha_de_consulta(f))?;
+        if !resposta.sucesso() {
+            return Err(self.recusa(resposta));
+        }
+        match resposta.corpo {
+            CorpoResposta::Bytes(bytes) if bytes.starts_with(b"%PDF-") => Ok(bytes),
+            _ => Err(Erro::RespostaIlegivel(
+                "a resposta não é um PDF válido (%PDF-)".into(),
+            )),
+        }
+    }
+
+    /// Consulta os parâmetros municipais no Sistema Nacional (convênio, alíquota,
+    /// histórico de alíquota, regimes especiais, retenções ou benefícios).
+    pub async fn consultar_parametros(
+        &self,
+        c_mun: &str,
+        consulta: ConsultaParametroMunicipal,
+    ) -> Result<ParametroMunicipal> {
+        self.exigir(Servico::Sefin)?;
+        conferir_municipio(c_mun)?;
+        let c = &self.contrato;
+        let (rota, query): (String, Vec<(&str, String)>) = match consulta {
+            ConsultaParametroMunicipal::Convenio => (
+                preencher(&c.rota_param_convenio, &[("cMun", c_mun)])?,
+                Vec::new(),
+            ),
+            ConsultaParametroMunicipal::Aliquota {
+                c_trib_nac,
+                competencia,
+            } => {
+                conferir_trib_nac(&c_trib_nac)?;
+                conferir_competencia(&competencia)?;
+                (
+                    preencher(
+                        &c.rota_param_aliquota,
+                        &[("cMun", c_mun), ("cTribNac", &c_trib_nac)],
+                    )?,
+                    vec![("competencia", competencia)],
+                )
+            }
+            ConsultaParametroMunicipal::HistoricoAliquota { c_trib_nac } => {
+                conferir_trib_nac(&c_trib_nac)?;
+                (
+                    preencher(
+                        &c.rota_param_historico_aliquota,
+                        &[("cMun", c_mun), ("cTribNac", &c_trib_nac)],
+                    )?,
+                    Vec::new(),
+                )
+            }
+            ConsultaParametroMunicipal::RegimesEspeciais {
+                c_trib_nac,
+                competencia,
+            } => {
+                conferir_trib_nac(&c_trib_nac)?;
+                conferir_competencia(&competencia)?;
+                (
+                    preencher(
+                        &c.rota_param_regimes_especiais,
+                        &[("cMun", c_mun), ("cTribNac", &c_trib_nac)],
+                    )?,
+                    vec![("competencia", competencia)],
+                )
+            }
+            ConsultaParametroMunicipal::Retencoes { competencia } => {
+                conferir_competencia(&competencia)?;
+                (
+                    preencher(&c.rota_param_retencoes, &[("cMun", c_mun)])?,
+                    vec![("competencia", competencia)],
+                )
+            }
+            ConsultaParametroMunicipal::Beneficios { n_bm, competencia } => {
+                let mut params = Vec::new();
+                if let Some(bm) = n_bm {
+                    if bm.len() != 14 || !bm.bytes().all(|b| b.is_ascii_digit()) {
+                        return Err(Erro::entrada("n_bm", "esperados 14 dígitos"));
+                    }
+                    params.push(("nBM", bm));
+                }
+                if let Some(comp) = competencia {
+                    conferir_competencia(&comp)?;
+                    params.push(("competencia", comp));
+                }
+                (
+                    preencher(&c.rota_param_beneficios, &[("cMun", c_mun)])?,
+                    params,
+                )
+            }
+        };
+        let mut url = self.url(&rota)?;
+        if !query.is_empty() {
+            let mut pares = url.query_pairs_mut();
+            for (k, v) in &query {
+                pares.append_pair(k, v);
+            }
+        }
+        let resposta = self
+            .ler(self.get(url))
+            .await
+            .map_err(|f| self.falha_de_consulta(f))?;
+        if !resposta.sucesso() {
+            return Err(self.recusa(resposta));
+        }
+        match resposta.corpo {
+            CorpoResposta::Json(corpo) => Ok(ParametroMunicipal {
+                c_mun: c_mun.to_owned(),
+                resposta: corpo,
+            }),
+            _ => Err(Erro::RespostaIlegivel("não é um JSON válido".into())),
+        }
     }
 
     // ── ADN ─────────────────────────────────────────────────────────────────
@@ -788,7 +960,15 @@ impl Cliente {
 
     /// Faz o pedido e lê a resposta, sem passar do limite de bytes.
     async fn ler(&self, pedido: RequestBuilder) -> std::result::Result<Resposta, Falha> {
-        let mut resposta = pedido.header(ACCEPT, JSON).send().await.map_err(|e| {
+        self.ler_com_accept(pedido, JSON).await
+    }
+
+    async fn ler_com_accept(
+        &self,
+        pedido: RequestBuilder,
+        accept: &str,
+    ) -> std::result::Result<Resposta, Falha> {
+        let mut resposta = pedido.header(ACCEPT, accept).send().await.map_err(|e| {
             if e.is_connect() {
                 Falha::Conexao(causa(e))
             } else {
@@ -814,6 +994,8 @@ impl Cliente {
         }
         let corpo = if bytes.is_empty() {
             CorpoResposta::Vazio
+        } else if accept == PDF && bytes.starts_with(b"%PDF-") {
+            CorpoResposta::Bytes(bytes)
         } else {
             match serde_json::from_slice(&bytes) {
                 Ok(json) => CorpoResposta::Json(json),
@@ -826,6 +1008,57 @@ impl Cliente {
             corpo,
         })
     }
+}
+
+fn conferir_municipio(c_mun: &str) -> Result<()> {
+    if c_mun.len() == 7 && c_mun.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(());
+    }
+    Err(Erro::entrada("c_mun", "esperados 7 dígitos IBGE"))
+}
+
+fn conferir_trib_nac(c_trib_nac: &str) -> Result<()> {
+    if c_trib_nac.len() == 6 && c_trib_nac.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(());
+    }
+    Err(Erro::entrada("c_trib_nac", "esperados 6 dígitos"))
+}
+
+fn conferir_competencia(competencia: &str) -> Result<()> {
+    let valida = match competencia.len() {
+        7 => {
+            let b = competencia.as_bytes();
+            competencia.starts_with("20")
+                && b[2].is_ascii_digit()
+                && b[3].is_ascii_digit()
+                && b[4] == b'-'
+                && b[5].is_ascii_digit()
+                && b[6].is_ascii_digit()
+                && matches!(
+                    &competencia[5..7],
+                    "01" | "02"
+                        | "03"
+                        | "04"
+                        | "05"
+                        | "06"
+                        | "07"
+                        | "08"
+                        | "09"
+                        | "10"
+                        | "11"
+                        | "12"
+                )
+        }
+        10 => competencia.starts_with("20") && competencia.parse::<FiscalDate>().is_ok(),
+        _ => false,
+    };
+    if valida {
+        return Ok(());
+    }
+    Err(Erro::entrada(
+        "competencia",
+        "esperada data AAAA-MM ou AAAA-MM-DD válida",
+    ))
 }
 
 fn conferir_chave(chave: &str) -> Result<()> {

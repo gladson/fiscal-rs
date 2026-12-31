@@ -6,6 +6,7 @@ pub mod client;
 pub mod contingency;
 pub mod ibs_cbs;
 pub mod mdfe;
+pub mod nfse_municipal;
 pub mod nfse_nacional;
 pub mod nfse_via;
 pub mod retorno;
