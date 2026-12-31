@@ -1,13 +1,17 @@
 //! Transporte SOAP 1.1/1.2 parametrizado para o motor ABRASF.
 //!
-//! Suporta os dois estilos de envelope reais do mercado brasileiro:
+//! Os dois estilos mais comuns são:
 //! - [`SoapStyle::CabecDadosEscapado`]: `<nfseCabecMsg>` + `<nfseDadosMsg>` escapados (ISSNet, Giss, WebISS, ABRASF 2.02/2.04).
 //! - [`SoapStyle::LiteralInline`]: elemento `*Envio` inline no corpo SOAP (DSF 2.03).
+//!
+//! Os outros estilos de [`SoapStyle`] atendem provedores com envelope próprio: Betha, Fiorilli,
+//! Pronim e EloTech.
 
 use crate::abrasf::parser::parse_emit_output;
 use crate::abrasf::profile::{AbrasfProfile, SoapStyle, SoapVersion};
 use crate::error::{MunError, Result};
 use crate::model::EmitOutput;
+use crate::provider::CredenciaisProvedor;
 
 const SOAP11_NS: &str = "http://schemas.xmlsoap.org/soap/envelope/";
 const SOAP12_NS: &str = "http://www.w3.org/2003/05/soap-envelope";
@@ -36,43 +40,106 @@ pub fn build_cabecalho(profile: &AbrasfProfile) -> String {
 /// `operacao` é o nome da operação SOAP no WSDL (ex.: `"GerarNfse"`,
 /// `"RecepcionarLoteRps"`, `"RecepcionarLoteRpsSincrono"`, `"CancelarNfse"`,
 /// `"SubstituirNfse"`, `"ConsultarLoteRps"`, `"ConsultarNfsePorRps"`, etc.).
+///
+/// # Errors
+///
+/// Devolve [`MunError::CredenciaisAusentes`] se o perfil leva usuário e senha no corpo SOAP;
+/// para esses, use [`montar_envelope_soap_com_credenciais`].
 pub fn montar_envelope_soap(
     operacao: &str,
     payload_xml: &str,
     profile: &AbrasfProfile,
+) -> Result<String> {
+    montar_envelope_soap_com_credenciais(operacao, payload_xml, profile, None)
+}
+
+/// Monta o envelope SOAP como [`montar_envelope_soap`], com as credenciais que alguns
+/// provedores exigem dentro do corpo SOAP.
+///
+/// # Errors
+///
+/// Devolve [`MunError::CredenciaisAusentes`] se o perfil exige usuário e senha e um deles
+/// falta ou está vazio.
+pub fn montar_envelope_soap_com_credenciais(
+    operacao: &str,
+    payload_xml: &str,
+    profile: &AbrasfProfile,
+    credenciais: Option<&CredenciaisProvedor>,
 ) -> Result<String> {
     let soap_ns = match profile.soap_version {
         SoapVersion::Soap11 => SOAP11_NS,
         SoapVersion::Soap12 => SOAP12_NS,
     };
     let svc_ns = profile.namespace_servico;
+    let nome = profile.nomes_operacao.nome(operacao);
+    let sem_declaracao = |xml: &str| -> String {
+        xml.trim_start()
+            .strip_prefix("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+            .unwrap_or(xml)
+            .to_owned()
+    };
+    let mut header = String::new();
 
     let body_content = match profile.soap_style {
-        SoapStyle::CabecDadosEscapado => {
+        SoapStyle::CabecDadosEscapado | SoapStyle::CabecDadosSemSufixo => {
+            let sufixo = if profile.soap_style == SoapStyle::CabecDadosEscapado {
+                "Request"
+            } else {
+                ""
+            };
             let cabec = escape_xml(&build_cabecalho(profile));
             let dados = escape_xml(payload_xml);
             format!(
-                "<nfse:{operacao}Request>\
+                "<nfse:{nome}{sufixo}>\
 <nfseCabecMsg>{cabec}</nfseCabecMsg>\
 <nfseDadosMsg>{dados}</nfseDadosMsg>\
-</nfse:{operacao}Request>"
+</nfse:{nome}{sufixo}>"
             )
         }
         SoapStyle::LiteralInline => {
-            let sem_decl = payload_xml
-                .trim_start()
-                .strip_prefix("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                .unwrap_or(payload_xml);
-            format!("<nfse:{operacao}>{sem_decl}</nfse:{operacao}>")
+            let sem_decl = sem_declaracao(payload_xml);
+            format!("<nfse:{nome}>{sem_decl}</nfse:{nome}>")
         }
+        SoapStyle::LiteralComCredenciais => {
+            let (usuario, senha) = usuario_e_senha(credenciais)?;
+            format!(
+                "<nfse:{nome}>{}<username>{}</username><password>{}</password></nfse:{nome}>",
+                sem_declaracao(payload_xml),
+                escape_xml(usuario),
+                escape_xml(senha)
+            )
+        }
+        SoapStyle::XmlEnvioComCabecalho => {
+            let v = profile.versao.versao_cabecalho();
+            header = format!(
+                "<soapenv:Header><nfse:cabecalho versao=\"{v}\">\
+<nfse:versaoDados>{v}</nfse:versaoDados></nfse:cabecalho></soapenv:Header>"
+            );
+            format!(
+                "<nfse:{nome}><nfse:xmlEnvio>{}</nfse:xmlEnvio></nfse:{nome}>",
+                escape_xml(payload_xml)
+            )
+        }
+        SoapStyle::CorpoDireto => sem_declaracao(payload_xml),
     };
 
     Ok(format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
 <soapenv:Envelope xmlns:soapenv=\"{soap_ns}\" xmlns:nfse=\"{svc_ns}\">\
-<soapenv:Body>{body_content}</soapenv:Body>\
+{header}<soapenv:Body>{body_content}</soapenv:Body>\
 </soapenv:Envelope>"
     ))
+}
+
+/// Usuário e senha preenchidos, ou erro que diz só o que falta.
+fn usuario_e_senha(credenciais: Option<&CredenciaisProvedor>) -> Result<(&str, &str)> {
+    let preenchido = |v: &'_ Option<String>| v.as_deref().is_some_and(|s| !s.trim().is_empty());
+    credenciais
+        .filter(|c| preenchido(&c.usuario) && preenchido(&c.senha))
+        .and_then(|c| Some((c.usuario.as_deref()?, c.senha.as_deref()?)))
+        .ok_or(MunError::CredenciaisAusentes(
+            "o provedor exige usuario e senha em credenciais",
+        ))
 }
 
 /// Extrai o `<Rps>...</Rps>` (já assinado) do `GerarNfseEnvio` standalone.
@@ -135,7 +202,9 @@ pub async fn post_soap(
         }
     };
 
-    if let Some(cred) = &ctx.credenciais {
+    if let Some(cred) = &ctx.credenciais
+        && !profile.soap_style.credenciais_no_corpo()
+    {
         if let Some(token) = &cred.token {
             req = req.header("Authorization", format!("Bearer {token}"));
         } else if let (Some(u), Some(s)) = (&cred.usuario, &cred.senha) {

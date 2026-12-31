@@ -134,7 +134,7 @@ impl DestinoStatic {
 }
 
 /// Catálogo declarativo de municípios brasileiros mapeados (todas as 27 capitais
-/// e principais polos de serviços cobertos pelos provedores Tier 1 e Padrão Nacional).
+/// e principais polos de serviços cobertos pelos provedores Tier 1, Tier 2 e Padrão Nacional).
 static CATALOGO: &[RegistroStatic] = &[
     // ── Padrão Nacional (14 capitais aderentes + grandes polos) ─────────────
     RegistroStatic {
@@ -510,6 +510,25 @@ static CATALOGO: &[RegistroStatic] = &[
             homologacao: "https://homologacao.webiss.com.br/ws/nfse.asmx",
             aliquota_dividir_100: false,
             observacao: Some("WebISS ABRASF 2.02."),
+        },
+    },
+    // ── Betha — ABRASF 2.02 ─────────────────────────────────────────────────
+    // Provedor e endpoint publicados pela Diretoria de Fiscalização Tributária de Lages.
+    // Um município pode migrar para o Padrão Nacional depois de entrar aqui. Se o endereço mudar,
+    // `ProviderCtx::endpoint_override` sempre é aceito e vale mais que o do catálogo.
+    RegistroStatic {
+        ibge: "4209300",
+        nome: "Lages",
+        uf: "SC",
+        destino: DestinoStatic::Municipal {
+            provedor: "Betha",
+            versao: "2.02",
+            producao: "https://nota-eletronica.betha.cloud/rps/ws",
+            homologacao: "https://nota-eletronica.betha.cloud/rps/ws",
+            aliquota_dividir_100: false,
+            observacao: Some(
+                "Endereço único da Betha: o contribuinte ativa a homologação no portal dela.",
+            ),
         },
     },
 ];

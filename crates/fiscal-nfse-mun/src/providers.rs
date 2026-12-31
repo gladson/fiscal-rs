@@ -7,8 +7,12 @@
 //! - **DSF** (ABRASF 2.03 completo): Sorocaba (`3552205`), Belém (`1501402`), Campinas (`3509502`), Campo Grande (`5002704`), Teresina (`2211001`), João Pessoa (`2507507`)
 //! - **WebISS** (ABRASF 2.02 + certificado/credenciais): Aracaju (`2800308`), Palmas (`1721000`)
 //! - **Simpliss**: Santana de Parnaíba (`3547304`, DPS Nacional em `/v2/nfsen`) e Presidente Prudente (`3541406`, ABRASF 2.03)
+//!
+//! Os provedores ABRASF Tier 2 ficam em [`tier2`].
 
 #![cfg(feature = "client")]
+
+pub mod tier2;
 
 use crate::abrasf::{self, AbrasfProfile};
 use crate::capabilities::{AutenticacaoSuportada, ProviderCapabilities};

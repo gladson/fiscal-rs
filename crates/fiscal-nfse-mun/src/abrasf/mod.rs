@@ -3,6 +3,7 @@
 //! Centraliza geração XML, assinatura XMLDSig, envelopes SOAP 1.1/1.2 e parsing
 //! `quick-xml` parametrizados por [`AbrasfProfile`].
 
+pub mod elotech;
 pub mod parser;
 pub mod profile;
 pub mod transport;
@@ -16,7 +17,8 @@ pub use parser::{
     parse_substituicao_output,
 };
 pub use profile::{
-    AbrasfProfile, AssinaturaRegras, FormatoDataAbrasf, SoapStyle, SoapVersion, VersaoAbrasf,
+    AbrasfProfile, AssinaturaRegras, FormatoDataAbrasf, NomesOperacao, SoapStyle, SoapVersion,
+    VersaoAbrasf,
 };
 pub use xml_ops::{
     build_cancelar_nfse, build_consultar_lote_rps, build_consultar_nfse_por_faixa,
@@ -24,6 +26,9 @@ pub use xml_ops::{
     build_consultar_nfse_servico_tomado, build_consultar_situacao_lote_rps, build_substituir_nfse,
 };
 pub use xml_rps::{build_enviar_lote_rps, build_gerar_nfse_com_perfil};
+
+/// Algoritmo de [`AssinaturaRegras::algoritmo`].
+pub use fiscal_crypto::certificate::SignatureAlgorithm;
 
 use fiscal_core::types::CertificateData;
 use fiscal_crypto::certificate::sign_abrasf_element_with_algorithm;
@@ -226,7 +231,7 @@ pub async fn executar_gerar_nfse(
     {
         transport::soap_gerar_nfse(&signed)?
     } else {
-        transport::montar_envelope_soap("GerarNfse", &signed, profile)?
+        montar_envelope(ctx, "GerarNfse", &signed, profile)?
     };
     let (status, body) =
         transport::post_soap(ctx, endpoint, "GerarNfse", &envelope, profile).await?;
@@ -260,7 +265,7 @@ pub async fn executar_enviar_lote(
     } else {
         "RecepcionarLoteRps"
     };
-    let envelope = transport::montar_envelope_soap(op, &signed, profile)?;
+    let envelope = montar_envelope(ctx, op, &signed, profile)?;
     let (status, body) = transport::post_soap(ctx, endpoint, op, &envelope, profile).await?;
     Ok(parse_lote_output(status, &body, input.modo_sincrono))
 }
@@ -288,7 +293,7 @@ pub async fn executar_cancelar_nfse(
         profile,
     )?;
     let signed = assinar_cancelar_nfse(&xml, &cert, profile)?;
-    let envelope = transport::montar_envelope_soap("CancelarNfse", &signed, profile)?;
+    let envelope = montar_envelope(ctx, "CancelarNfse", &signed, profile)?;
     let (status, body) =
         transport::post_soap(ctx, endpoint, "CancelarNfse", &envelope, profile).await?;
     Ok(parse_cancelamento_output(status, &body, &input.numero_nfse))
@@ -304,7 +309,7 @@ pub async fn executar_substituir_nfse(
 ) -> Result<crate::model::EmitOutput> {
     let cert = carregar_cert(ctx)?;
     let signed = build_e_assinar_substituicao(input, &cert, profile)?;
-    let envelope = transport::montar_envelope_soap("SubstituirNfse", &signed, profile)?;
+    let envelope = montar_envelope(ctx, "SubstituirNfse", &signed, profile)?;
     let (status, body) =
         transport::post_soap(ctx, endpoint, "SubstituirNfse", &envelope, profile).await?;
     Ok(parse_substituicao_output(status, &body))
@@ -323,7 +328,7 @@ pub async fn executar_consultar_lote(
     })?;
     let xml =
         build_consultar_lote_rps(cnpj, ctx.inscricao_municipal.as_deref(), protocolo, profile)?;
-    let envelope = transport::montar_envelope_soap("ConsultarLoteRps", &xml, profile)?;
+    let envelope = montar_envelope(ctx, "ConsultarLoteRps", &xml, profile)?;
     let (_status, body) =
         transport::post_soap(ctx, endpoint, "ConsultarLoteRps", &envelope, profile).await?;
     Ok(parse_consulta_lote_output(&body))
@@ -346,7 +351,7 @@ pub async fn executar_consultar_situacao_lote(
         protocolo,
         profile,
     )?;
-    let envelope = transport::montar_envelope_soap("ConsultarSituacaoLoteRps", &xml, profile)?;
+    let envelope = montar_envelope(ctx, "ConsultarSituacaoLoteRps", &xml, profile)?;
     let (_status, body) = transport::post_soap(
         ctx,
         endpoint,
@@ -371,7 +376,7 @@ pub async fn executar_consultar_por_rps(
     })?;
     let xml =
         build_consultar_nfse_por_rps(input, cnpj, ctx.inscricao_municipal.as_deref(), profile)?;
-    let envelope = transport::montar_envelope_soap("ConsultarNfsePorRps", &xml, profile)?;
+    let envelope = montar_envelope(ctx, "ConsultarNfsePorRps", &xml, profile)?;
     let (status, body) =
         transport::post_soap(ctx, endpoint, "ConsultarNfsePorRps", &envelope, profile).await?;
     Ok(parse_emit_output(status, &body))
@@ -390,7 +395,7 @@ pub async fn executar_consultar_por_faixa(
     })?;
     let xml =
         build_consultar_nfse_por_faixa(input, cnpj, ctx.inscricao_municipal.as_deref(), profile)?;
-    let envelope = transport::montar_envelope_soap("ConsultarNfsePorFaixa", &xml, profile)?;
+    let envelope = montar_envelope(ctx, "ConsultarNfsePorFaixa", &xml, profile)?;
     let (_status, body) =
         transport::post_soap(ctx, endpoint, "ConsultarNfsePorFaixa", &envelope, profile).await?;
     Ok(parse_lista_output(&body))
@@ -427,9 +432,25 @@ pub async fn executar_consultar_por_periodo(
             )?,
         ),
     };
-    let envelope = transport::montar_envelope_soap(op, &xml, profile)?;
+    let envelope = montar_envelope(ctx, op, &xml, profile)?;
     let (_status, body) = transport::post_soap(ctx, endpoint, op, &envelope, profile).await?;
     Ok(parse_lista_output(&body))
+}
+
+/// Monta o envelope com as credenciais do contexto, para os perfis que as levam no corpo SOAP.
+#[cfg(feature = "client")]
+fn montar_envelope(
+    ctx: &crate::provider::ProviderCtx,
+    operacao: &str,
+    payload_xml: &str,
+    profile: &AbrasfProfile,
+) -> Result<String> {
+    transport::montar_envelope_soap_com_credenciais(
+        operacao,
+        payload_xml,
+        profile,
+        ctx.credenciais.as_ref(),
+    )
 }
 
 #[cfg(feature = "client")]

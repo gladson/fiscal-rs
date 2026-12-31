@@ -1,14 +1,30 @@
-//! Roteamento: código IBGE do município → provedor municipal Tier 1.
+//! Roteamento: código IBGE do município → provedor municipal.
 
 #![cfg(feature = "client")]
 
 use crate::catalog::{DestinoNfse, resolve_municipio};
 use crate::provider::MunicipalProvider;
+use crate::providers::tier2::{BETHA, ELOTECH, FIORILLI, PRONIM, PRONIM_202, SINTESE, TRIBUTUS};
 use crate::providers::{DSF, GISS, ISSNET, SAOPAULO, SIMPLISS, WEBISS};
 
-/// Todos os provedores municipais Tier 1 registrados.
-static ALL: &[&'static dyn MunicipalProvider] =
-    &[&SAOPAULO, &ISSNET, &GISS, &DSF, &WEBISS, &SIMPLISS];
+/// Todos os provedores municipais registrados.
+static ALL: &[&'static dyn MunicipalProvider] = &[
+    // Tier 1
+    &SAOPAULO,
+    &ISSNET,
+    &GISS,
+    &DSF,
+    &WEBISS,
+    &SIMPLISS,
+    // Tier 2
+    &FIORILLI,
+    &BETHA,
+    &PRONIM,
+    &PRONIM_202,
+    &ELOTECH,
+    &TRIBUTUS,
+    &SINTESE,
+];
 
 /// Resolve o provedor municipal para um código IBGE (7 dígitos).
 ///
@@ -19,6 +35,9 @@ pub fn resolve(ibge: &str) -> Option<&'static dyn MunicipalProvider> {
 }
 
 /// Resolve um provedor registrado pelo nome canônico (insensível a maiúsculas/minúsculas).
+///
+/// Serve para municípios fora do catálogo: informe `codigo_municipio` e `endpoint_override` no
+/// [`crate::provider::ProviderCtx`].
 pub fn resolve_por_nome(nome: &str) -> Option<&'static dyn MunicipalProvider> {
     ALL.iter()
         .copied()

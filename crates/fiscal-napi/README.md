@@ -420,6 +420,32 @@ const { situacao } = await cliente.consultarProtocolo(protocolo)
 - As regras do Anexo IV que o crate para Rust confere localmente ainda não estão
   disponíveis aqui.
 
+## NFS-e municipal: provedores ABRASF Tier 2
+
+`NfseMunicipalClient` atende também Fiorilli, Betha, Pronim, EloTech, Tributus e Sintese. Se o
+município não está no catálogo, informe `provedor` e `endpointOverride`:
+
+```js
+const cliente = new NfseMunicipalClient(pfx, senha, {
+  codigoMunicipio, // código IBGE
+  ambiente: '1',
+  cnpj,
+  inscricaoMunicipal,
+  provedor: 'Fiorilli',
+  endpointOverride: 'https://endereco-da-prefeitura/IssWebWS',
+  credenciais: { usuario, senha: senhaDoWebservice },
+})
+const { status, numeroNfse, motivo } = await cliente.emitir(input)
+```
+
+- **Tributus e Sintese**: o perfil ABRASF 2.04 **não foi confirmado com o provedor**, que não publica
+  documentação técnica.
+- **EloTech**: as mensagens **não são assinadas**. Onde a prefeitura exigir a assinatura "OASIS"
+  (WS-Security), a emissão não funciona. A emissão é só por lote: use `emitirLote` com um RPS.
+- **Betha**: em homologação, `endpointOverride` é obrigatório, porque o endereço é o mesmo da
+  produção.
+- **Pronim**: o padrão é a ABRASF 2.03; para município na 2.02, use `provedor: 'Pronim 2.02'`.
+
 ## Leitura de arquivos INI
 
 Para sistemas que já exportam documentos em INI. Cada função recebe o texto do arquivo e

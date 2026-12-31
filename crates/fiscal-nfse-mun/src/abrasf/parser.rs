@@ -135,7 +135,8 @@ pub fn parse_resposta_abrasf(body: &str) -> RespostaAbrasf {
                     "InfNfse" if nota_atual.is_none() => {
                         nota_atual = Some(NotaAbrasf::default());
                     }
-                    "Confirmacao"
+                    // A EloTech nomeia o elemento `ConfirmacaoCancelamento`.
+                    "Confirmacao" | "ConfirmacaoCancelamento"
                         if path
                             .iter()
                             .any(|p| p == "RetCancelamento" || p == "NfseCancelamento") =>

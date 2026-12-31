@@ -343,7 +343,7 @@ fn build_rps_v2(e: &Emitente, r: &Rps, profile: &AbrasfProfile) -> Result<String
     Ok(tag("Rps", &[], TagContent::Children(vec![inf_decl])))
 }
 
-fn build_valores_servico(r: &Rps, profile: &AbrasfProfile) -> Result<String> {
+pub(crate) fn build_valores_servico(r: &Rps, profile: &AbrasfProfile) -> Result<String> {
     let s = &r.servico;
     let mut valores = vec![tag(
         "ValorServicos",
@@ -439,7 +439,7 @@ pub(crate) fn build_identificacao_prestador(cnpj: &str, im: Option<&str>) -> Str
     tag("Prestador", &[], TagContent::Children(prest))
 }
 
-fn build_cpfcnpj(doc: &str) -> String {
+pub(crate) fn build_cpfcnpj(doc: &str) -> String {
     let d = digits(doc);
     let inner = if d.len() == 11 {
         tag("Cpf", &[], TagContent::Text(&d))

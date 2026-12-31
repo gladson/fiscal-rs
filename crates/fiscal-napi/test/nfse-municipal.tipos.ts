@@ -59,5 +59,17 @@ export async function emitirMunicipal(
   return [caps, nota, lote, link]
 }
 
+/** Município fora do catálogo: provedor indicado pelo nome, com endereço informado. */
+export function clienteForaDoCatalogo(pfx: Pfx): NfseMunicipalCapabilities {
+  const cfg: NfseMunicipalConfiguracao = {
+    codigoMunicipio: '3100104',
+    ambiente: '1',
+    provedor: 'Fiorilli',
+    endpointOverride: 'https://webservice.exemplo/IssWebWS',
+    credenciais: { usuario: 'usuario', senha: 'senha' },
+  }
+  return new NfseMunicipalClient(pfx, 'senha', cfg).capabilities()
+}
+
 // @ts-expect-error ambiente só aceita '1' ou '2'
 export const ambienteInvalido: NfseMunicipalConfiguracao = { codigoMunicipio: '5300108', ambiente: '3' }
