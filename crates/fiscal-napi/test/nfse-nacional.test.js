@@ -137,6 +137,29 @@ test('gera a DPS com o identificador e os dados informados', () => {
   assert.ok(gerar((d) => { d.ide.nDps = 123456789012345 }).xml.includes('<nDPS>123456789012345</nDPS>'))
 })
 
+test('endereço no exterior e valor abaixo de 1 seguem o leiaute', () => {
+  const comEndereco = (mudar = () => {}) =>
+    gerar((d) => {
+      const exterior = { cPais: 'PT', cEnd: '1200-093', xCidade: 'Lisboa', xEst: 'Lisboa' }
+      mudar(exterior)
+      d.toma = {
+        doc: { nif: 'PT501442600' },
+        xNome: 'CLIENTE DO EXTERIOR',
+        end: { exterior, xLgr: 'Rua do Carmo', nro: '8', xBairro: 'Chiado' },
+      }
+      d.valores.vServ = '0.50'
+    }).xml
+  const xml = comEndereco()
+  assert.ok(
+    xml.includes(
+      '<endExt><cPais>PT</cPais><cEndPost>1200-093</cEndPost><xCidade>Lisboa</xCidade>' +
+        '<xEstProvReg>Lisboa</xEstProvReg></endExt>',
+    ),
+  )
+  assert.ok(xml.includes('<vServ>0.50</vServ>'))
+  assert.throws(() => comEndereco((e) => delete e.cEnd), /cEndPost/)
+})
+
 test('gera a DPS que substitui outra nota', async () => {
   const { xml } = gerar(undefined, { chSubstda: CHAVE, cMotivo: '99', xMotivo: 'Erro na descrição' })
   assert.ok(xml.includes(

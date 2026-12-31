@@ -246,11 +246,11 @@ pub struct NfseNacionalEnderecoNacional {
 pub struct NfseNacionalEnderecoExterior {
     /// Código ISO do país, com 2 letras.
     pub c_pais: String,
-    /// Código postal.
+    /// Código postal (`cEndPost`). O leiaute exige.
     pub c_end: Option<String>,
     /// Cidade.
     pub x_cidade: String,
-    /// Estado, província ou região.
+    /// Estado, província ou região (`xEstProvReg`). O leiaute exige.
     pub x_est: Option<String>,
 }
 

@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   de veículo novo. O padrão não muda.
 - `taxRegime: 'mei'`, o `CRT` 4. `conferirNfe` aponta CSOSN e CFOP que o MEI não pode usar.
 - `addInfPaa`: inclui o Provedor de Assinatura e Autorização no XML.
+- `icmsVBc` no item: base do ICMS (`vBC`) diferente do valor do produto, para redução de base,
+  desconto ou frete na base. É opcional e, sem ele, a base continua sendo o `vProd`.
 
 ### Changed
 
@@ -36,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - O FCP-ST (`icmsVFcpSt`) dos itens com CSOSN 201, 202, 203 e 900 entra em `vFCPST` e em
   `vNF`, como já entrava com CST. **O valor da nota muda** para quem informa esse campo.
+- NFS-e Nacional: o endereço no exterior sai com `cEndPost` e `xEstProvReg`, como pede o
+  leiaute 1.02, e exige `cEnd` e `xEst`. Valores entre 0 e 1, como `0.50`, são aceitos.
 
 ## [0.2.0](https://github.com/gladson/fiscal-rs/releases/tag/fiscal-napi-v0.2.0) - 2026-03-14
 

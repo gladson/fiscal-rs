@@ -147,6 +147,18 @@ test('soIbsCbs tira ICMS, PIS e COFINS', () => {
   assert.doesNotMatch(xml, /<ICMS>|<PIS>|<COFINS>/)
 })
 
+test('icmsVBc informa a base do ICMS no item e no total', () => {
+  const bases = (icmsVBc) => {
+    const n = nota((n) => Object.assign(n.items[0], { icmsCst: '20', icmsModBc: 3, icmsRedBc: 2000 }))
+    if (icmsVBc !== undefined) n.items[0].icmsVBc = icmsVBc
+    const { xml } = fiscal.buildInvoice(n)
+    return [/<ICMS20>.*?<vBC>([^<]*)</, /<ICMSTot><vBC>([^<]*)</].map((padrao) => xml.match(padrao)[1])
+  }
+  assert.deepEqual(bases(80000), ['800.00', '800.00'])
+  assert.deepEqual(bases(undefined), ['1000.00', '1000.00'])
+  assert.deepEqual(bases(null), ['1000.00', '1000.00'])
+})
+
 test('faturamentoDiretoSemSt tira a ST do vNF só quando pedido', () => {
   const vNF = (opcao, tpOp = '2') => {
     const n = nota((n) => {
