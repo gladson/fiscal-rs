@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `faturamentoDiretoSemSt`: opção da nota que deixa a ST fora do `vNF` no faturamento direto
   de veículo novo. O padrão não muda.
 - `taxRegime: 'mei'`, o `CRT` 4. `conferirNfe` aponta CSOSN e CFOP que o MEI não pode usar.
+- `gerarDanfePdf`, `gerarDanfcePdf`, `gerarDamdfePdf` e `gerarDanfsePdf`: PDF da NF-e, da NFC-e,
+  do MDF-e e da NFS-e em um `Buffer`, a partir do XML e sem navegador.
+- `parseNfeXml` e `parseMdfeXml`: leem o XML para os dados que `buildInvoice` e `buildMdfeXml`
+  recebem.
+- `verifyXmlSignature`: confere as assinaturas do XML. Não valida o certificado.
 - `addInfPaa`: inclui o Provedor de Assinatura e Autorização no XML.
 - `icmsVBc` no item: base do ICMS (`vBC`) diferente do valor do produto, para redução de base,
   desconto ou frete na base. É opcional e, sem ele, a base continua sendo o `vProd`.

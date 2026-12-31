@@ -5,10 +5,15 @@
 //! quanto o elemento interno do modal (`<rodo>`, `<aereo>`, `<aquav>`, `<ferrov>`)
 //! contra o respectivo schema oficial do modal.
 
+use fiscal_core::FiscalError;
+use fiscal_core::newtypes::Cents;
 use fiscal_core::{FiscalDate, FiscalDateTime, FiscalOffset};
 use fiscal_crypto::certificate::load_certificate;
 use fiscal_mdfe::types::*;
-use fiscal_mdfe::{MDFE_NAMESPACE, build_mdfe_xml, put_mdfe_qr_code, sign_mdfe_xml};
+use fiscal_mdfe::{
+    MDFE_NAMESPACE, attach_mdfe_protocol, build_mdfe_xml, parse_mdfe_xml, put_mdfe_qr_code,
+    sign_mdfe_xml,
+};
 
 fn test_pfx() -> Vec<u8> {
     let path = concat!(
@@ -185,7 +190,18 @@ fn validar_completo(data: &MdfeBuildData, com_qr: bool, ctx: &str) -> String {
         );
     }
 
+    ida_e_volta(&xml, &final_xml, com_qr, ctx);
     final_xml
+}
+
+/// Lê o documento assinado e emite de novo: o XML tem de sair igual, byte a byte.
+fn ida_e_volta(sem_assinatura: &str, final_xml: &str, com_qr: bool, ctx: &str) {
+    let lido = parse_mdfe_xml(final_xml).unwrap_or_else(|e| panic!("{ctx}: falha ao ler: {e}"));
+    assert_eq!(build_mdfe_xml(&lido.mdfe).unwrap(), sem_assinatura, "{ctx}");
+    assert!(final_xml.contains(&format!("Id=\"MDFe{}\"", lido.access_key)));
+    assert_eq!(lido.qr_code.is_some(), com_qr);
+    assert!(lido.signature_digest.is_some());
+    assert!(lido.protocol.is_none());
 }
 
 #[test]
@@ -559,16 +575,28 @@ fn xsd_aquav() {
         n_viag: "1".to_string(),
         c_prt_emb: "BRRIG".to_string(),
         c_prt_dest: "BRSSZ".to_string(),
-        prt_trans: None,
+        prt_trans: Some("BRPNG".to_string()),
         tp_nav: Some("1".to_string()),
         inf_term_carreg: vec![TermCarreg {
             c_term_carreg: "12345678".to_string(),
             x_term_carreg: "Terminal A".to_string(),
         }],
-        inf_term_descarreg: vec![],
-        inf_emb_comb: vec![],
-        inf_unid_carga_vazia: vec![],
-        inf_unid_transp_vazia: vec![],
+        inf_term_descarreg: vec![TermDescarreg {
+            c_term_descarreg: "87654321".to_string(),
+            x_term_descarreg: "Terminal B".to_string(),
+        }],
+        inf_emb_comb: vec![EmbComb {
+            c_emb_comb: "COMB01".to_string(),
+            x_balsa: "Balsa 1".to_string(),
+        }],
+        inf_unid_carga_vazia: vec![UnidCargaVazia {
+            id_unid_carga_vazia: "MSKU1234567".to_string(),
+            tp_unid_carga_vazia: "1".to_string(),
+        }],
+        inf_unid_transp_vazia: vec![UnidTranspVazia {
+            id_unid_transp_vazia: "ABC1D23".to_string(),
+            tp_unid_transp_vazia: "1".to_string(),
+        }],
         mmsi: Some("123456789".to_string()),
     });
     validar_completo(&data, true, "MDF-e Aquaviário");
@@ -581,7 +609,7 @@ fn xsd_ferrov() {
     data.modal = Modal::Ferrov(Ferrov {
         trem: Trem {
             x_pref: "TREM01".to_string(),
-            dh_trem: None,
+            dh_trem: Some("2026-06-04T09:30:00-03:00".to_string()),
             x_ori: "POA".to_string(),
             x_dest: "SPO".to_string(),
             q_vag: "2".to_string(),
@@ -633,5 +661,69 @@ fn xsd_emitente_cpf_serie_920_e_validacao_faixa() {
         &data,
         true,
         "MDF-e emitente CPF Regime Especial NFF (tpEmis=3)",
+    );
+}
+
+#[test]
+fn le_mdfe_proc_com_protocolo_prefixo_e_indentacao() {
+    let assinado = validar_completo(&base_rodo(), true, "MDF-e para protocolar");
+    let lido = parse_mdfe_xml(&assinado).unwrap();
+    let digest = lido.signature_digest.unwrap();
+    let chave = &lido.access_key;
+    let protocolo = format!(
+        "<retConsReciMDFe xmlns=\"{MDFE_NAMESPACE}\"><protMDFe versao=\"3.00\"><infProt>\
+         <tpAmb>2</tpAmb><verAplic>RS1</verAplic><chMDFe>{chave}</chMDFe>\
+         <dhRecbto>2026-06-04T09:31:00-03:00</dhRecbto><nProt>943260000000001</nProt>\
+         <digVal>{digest}</digVal><cStat>100</cStat><xMotivo>Autorizado o uso do MDF-e</xMotivo>\
+         </infProt></protMDFe></retConsReciMDFe>"
+    );
+    let proc = attach_mdfe_protocol(&assinado, &protocolo).unwrap();
+    let sem_declaracao = proc.split_once("?>").map_or(proc.as_str(), |(_, x)| x);
+    let com_prefixo = sem_declaracao
+        .replace("</", "\u{1}")
+        .replace('<', "<m:")
+        .replace('\u{1}', "</m:");
+    for xml in [proc.as_str(), &com_prefixo, &proc.replace("><", ">\n<")] {
+        let lido = parse_mdfe_xml(xml).unwrap();
+        let protocolo = lido.protocol.unwrap();
+        assert_eq!(protocolo.n_prot.as_deref(), Some("943260000000001"));
+        assert_eq!(protocolo.c_stat, "100");
+        assert_eq!(protocolo.dig_val.as_deref(), Some(digest.as_str()));
+        assert_eq!(lido.version, "3.00");
+        assert_eq!(lido.v_carga, Cents(1_500_000));
+        assert_eq!(lido.q_carga, "1200.5000");
+    }
+}
+
+#[test]
+fn leitura_recusa_outro_documento_e_campo_invalido() {
+    let xml = build_mdfe_xml(&base_rodo()).unwrap();
+    let erro = |de: &str, para: &str| {
+        let trocado = xml.replace(de, para);
+        assert_ne!(trocado, xml, "{de}");
+        parse_mdfe_xml(&trocado).unwrap_err()
+    };
+    assert!(matches!(
+        parse_mdfe_xml("<NFe/>").unwrap_err(),
+        FiscalError::WrongDocument(_)
+    ));
+    assert!(matches!(
+        erro("<mod>58</mod>", "<mod>57</mod>"),
+        FiscalError::WrongDocument(_)
+    ));
+    for (de, para, campo) in [
+        ("<UFFim>SC</UFFim>", "", "ide/UFFim"),
+        ("<tara>8000</tara>", "<tara>x</tara>", "veicTracao/tara"),
+        ("<vCarga>15000.00<", "<vCarga>15000.001<", "tot/vCarga"),
+        ("Id=\"MDFe", "Id=\"X", "infMDFe/@Id"),
+    ] {
+        let mensagem = erro(de, para).to_string();
+        assert!(mensagem.contains(campo), "{campo}: {mensagem}");
+    }
+    let outro = xml.replace("rodo>", "outro>");
+    let mensagem = parse_mdfe_xml(&outro).unwrap_err().to_string();
+    assert!(
+        mensagem.contains("modal desconhecido <outro>"),
+        "{mensagem}"
     );
 }

@@ -21,6 +21,7 @@ fiscal_mdfe = { package = "fiscalbr-mdfe", path = "../fiscal-mdfe", version = "0
 fiscal_nfse = { package = "fiscalbr-nfse", path = "../fiscal-nfse", version = "0.1.6", features = ["national-client"] }
 fiscal_nfse_mun = { package = "fiscalbr-nfse-mun", path = "../fiscal-nfse-mun", version = "0.1.5", features = ["client"] }
 fiscal_nfse_via = { package = "fiscalbr-nfse-via", path = "../fiscal-nfse-via", version = "0.1.2", features = ["client"] }
+fiscal_pdf = { package = "fiscalbr-pdf", path = "../fiscal-pdf", version = "0.1.0", features = ["png"] }
 fiscal_sefaz = { package = "fiscalbr-sefaz", path = "../fiscal-sefaz", version = "0.7.5" }
 
 napi = { version = "3", features = ["napi9", "async", "serde-json"] }

@@ -12,6 +12,7 @@ members = [
     "crates/fiscal-mdfe",
     "crates/fiscal-nfse-mun",
     "crates/fiscal-ini",
+    "crates/fiscal-pdf",
 ]
 exclude = [
     "benchmarks/rust",

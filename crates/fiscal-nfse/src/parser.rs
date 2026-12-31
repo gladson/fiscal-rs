@@ -252,7 +252,7 @@ pub struct EventoParseado {
 /// Faz o parsing estruturado de um XML `<NFSe>` da NFS-e Nacional (1.01 ou 1.02).
 pub fn parse_nfse_xml(xml: &str) -> Result<NfseParseada> {
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
+    let mut texto = String::new();
 
     let mut path: Vec<String> = Vec::new();
     let mut nfse = NfseParseada::default();
@@ -262,6 +262,7 @@ pub fn parse_nfse_xml(xml: &str) -> Result<NfseParseada> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
+                texto.clear();
                 let name = local_name(e.name().as_ref());
                 path.push(name.clone());
                 handle_nfse_start(&path, e, &mut nfse, &mut viu_inf_nfse);
@@ -272,16 +273,12 @@ pub fn parse_nfse_xml(xml: &str) -> Result<NfseParseada> {
                 handle_nfse_start(&path, e, &mut nfse, &mut viu_inf_nfse);
                 path.pop();
             }
-            Ok(Event::Text(e)) => {
-                let text = e.decode().map_err(|err| ParseError {
-                    mensagem: format!("texto XML inválido: {err}"),
-                })?;
-                let value = text.trim();
+            Ok(Event::End(_)) => {
+                let value = texto.trim();
                 if !value.is_empty() {
                     handle_nfse_text(&path, value, &mut nfse);
                 }
-            }
-            Ok(Event::End(_)) => {
+                texto.clear();
                 path.pop();
             }
             Ok(Event::Eof) => break,
@@ -290,7 +287,7 @@ pub fn parse_nfse_xml(xml: &str) -> Result<NfseParseada> {
                     mensagem: format!("XML mal-formado: {err}"),
                 });
             }
-            _ => {}
+            Ok(evento) => acumular_texto(&evento, &mut texto)?,
         }
         buf.clear();
     }
@@ -317,7 +314,7 @@ pub fn parse_nfse_xml(xml: &str) -> Result<NfseParseada> {
 /// `305101`..`305103`).
 pub fn parse_evento_xml(xml: &str) -> Result<EventoParseado> {
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
+    let mut texto = String::new();
 
     let mut path: Vec<String> = Vec::new();
     let mut evento = EventoParseado::default();
@@ -327,6 +324,7 @@ pub fn parse_evento_xml(xml: &str) -> Result<EventoParseado> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
+                texto.clear();
                 let name = local_name(e.name().as_ref());
                 path.push(name);
                 handle_evento_start(&path, e, &mut evento, &mut viu_inf_evento);
@@ -337,16 +335,12 @@ pub fn parse_evento_xml(xml: &str) -> Result<EventoParseado> {
                 handle_evento_start(&path, e, &mut evento, &mut viu_inf_evento);
                 path.pop();
             }
-            Ok(Event::Text(e)) => {
-                let text = e.decode().map_err(|err| ParseError {
-                    mensagem: format!("texto XML inválido: {err}"),
-                })?;
-                let value = text.trim();
+            Ok(Event::End(_)) => {
+                let value = texto.trim();
                 if !value.is_empty() {
                     handle_evento_text(&path, value, &mut evento);
                 }
-            }
-            Ok(Event::End(_)) => {
+                texto.clear();
                 path.pop();
             }
             Ok(Event::Eof) => break,
@@ -355,7 +349,7 @@ pub fn parse_evento_xml(xml: &str) -> Result<EventoParseado> {
                     mensagem: format!("XML mal-formado: {err}"),
                 });
             }
-            _ => {}
+            Ok(evento) => acumular_texto(&evento, &mut texto)?,
         }
         buf.clear();
     }
@@ -701,6 +695,29 @@ fn handle_evento_text(path: &[String], value: &str, evento: &mut EventoParseado)
     }
 }
 
+/// Junta os pedaços de um texto: o leitor entrega cada entidade, como `&amp;`, à parte.
+fn acumular_texto(evento: &Event<'_>, texto: &mut String) -> Result<()> {
+    let invalido = |detalhe: String| ParseError {
+        mensagem: format!("texto XML inválido: {detalhe}"),
+    };
+    match evento {
+        Event::Text(e) => texto.push_str(&e.decode().map_err(|e| invalido(e.to_string()))?),
+        Event::CData(e) => texto.push_str(&e.decode().map_err(|e| invalido(e.to_string()))?),
+        Event::GeneralRef(e) => {
+            if let Some(c) = e.resolve_char_ref().map_err(|e| invalido(e.to_string()))? {
+                texto.push(c);
+                return Ok(());
+            }
+            let nome = e.decode().map_err(|e| invalido(e.to_string()))?;
+            let valor = quick_xml::escape::resolve_predefined_entity(&nome)
+                .ok_or_else(|| invalido(format!("entidade desconhecida &{nome};")))?;
+            texto.push_str(valor);
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn local_name(raw: &[u8]) -> String {
     let s = std::str::from_utf8(raw).unwrap_or_default();
     match s.rsplit_once(':') {
@@ -886,6 +903,26 @@ mod tests {
         assert_eq!(ev_mun.codigo_evento.as_deref(), Some("105104"));
         assert_eq!(ev_mun.cpf_ag_trib.as_deref(), Some("98765432100"));
         assert_eq!(ev_mun.n_proc_adm.as_deref(), Some("PROC-2026-001"));
+    }
+
+    #[test]
+    fn texto_com_entidade_e_cdata_sai_inteiro() {
+        let xml = "<NFSe><infNFSe Id=\"NFS1\"><xTribNac>Pesquisa &amp; desenvolvimento</xTribNac>\
+            <emit><xNome>Silva &#38; Filhos <![CDATA[<ME>]]></xNome></emit></infNFSe></NFSe>";
+        let nfse = parse_nfse_xml(xml).unwrap();
+        assert_eq!(
+            nfse.x_trib_nac.as_deref(),
+            Some("Pesquisa & desenvolvimento")
+        );
+        let emitente = nfse.emitente.unwrap();
+        assert_eq!(emitente.x_nome.as_deref(), Some("Silva & Filhos <ME>"));
+
+        let xml = "<evento><infEvento Id=\"EVT1\"><pedRegEvento><infPedReg><e101101>\
+            <xMotivo>Erro &lt;grave&gt; no valor</xMotivo></e101101></infPedReg></pedRegEvento>\
+            </infEvento></evento>";
+        let evento = parse_evento_xml(xml).unwrap();
+        assert_eq!(evento.x_motivo.as_deref(), Some("Erro <grave> no valor"));
+        assert!(parse_nfse_xml("<NFSe><infNFSe><nNFSe>&x;</nNFSe></infNFSe></NFSe>").is_err());
     }
 
     #[test]

@@ -19,7 +19,10 @@ pub use mdfe_300::{
 mod nfe_400;
 
 #[cfg(feature = "nfe")]
-pub use nfe_400::nfe_lote;
+pub use nfe_400::{
+    NFE_DET_EVENTOS, nfe, nfe_det_evento, nfe_dist_dfe, nfe_evento, nfe_inutilizacao, nfe_lote,
+    nfe_proc, nfe_proc_evento, nfe_proc_inutilizacao, nfe_ret_dist_dfe,
+};
 
 #[cfg(feature = "cte")]
 mod cte_400;

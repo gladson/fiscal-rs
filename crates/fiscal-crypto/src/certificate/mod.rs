@@ -3,12 +3,16 @@
 //! This module is split into:
 //! - `pfx` — PFX/PKCS#12 loading, parsing, and certificate info extraction
 //! - `sign` — XML-DSig signing for NF-e, CT-e family, MDF-e, events, inutilização
+//! - `verify` — conferência da assinatura XML-DSig de um documento recebido
+//! - `dom` — árvore XML e C14N 1.0 estrita, usadas na conferência
 //! - `c14n` — XML Canonicalization (C14N 1.0) and element helpers
 
 mod c14n;
+mod dom;
 mod pfx;
 mod pkcs12_parser;
 mod sign;
+mod verify;
 
 #[cfg(test)]
 mod tests;
@@ -25,3 +29,4 @@ pub use sign::{
     sign_nfse_evento_xml_with_algorithm, sign_nfse_via_evento_xml_with_algorithm,
     sign_nfse_via_xml_with_algorithm, sign_sp_lote_xml, sign_xml, sign_xml_with_algorithm,
 };
+pub use verify::{SignatureVerification, VerifiedSignature, verify_xml_signature};

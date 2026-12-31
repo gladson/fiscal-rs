@@ -14,6 +14,8 @@ eletrônicos brasileiros: **NF-e** (modelo 55) e **NFC-e** (modelo 65).
   correção, inutilização, manifestação e distribuição de documentos.
 - **Calcula e confere o IBS e a CBS** da reforma tributária (experimental).
 - **Emite, consulta e cancela a NFS-e Nacional** e a **NFS-e Via** (experimental).
+- **Gera o PDF** do DANFE, do DANFCE, do DAMDFE e do DANFSe.
+- **Lê o XML** de NF-e, NFC-e e MDF-e e **confere a assinatura**.
 - **Apoia a rotina de emissão**: contingência, QR Code da NFC-e, junção do
   protocolo de autorização e conversão de TXT para XML.
 
@@ -147,6 +149,39 @@ um `Error` com a descrição do problema.
 Comece sempre em homologação (`environment: 'homologation'`): as notas emitidas
 nesse ambiente não têm valor fiscal. Os códigos de imposto dos exemplos são
 ilustrativos; os corretos dependem da sua operação.
+
+## PDF, leitura e assinatura
+
+As funções de PDF recebem o XML, de preferência o autorizado, e devolvem um `Buffer`:
+
+```js
+import { readFileSync, writeFileSync } from 'node:fs'
+import { gerarDanfePdf, gerarDanfcePdf, gerarDamdfePdf, gerarDanfsePdf } from '@immensa3g/fiscalbr'
+
+const logo = readFileSync('logo.png') // PNG ou JPEG
+writeFileSync('danfe.pdf', gerarDanfePdf(xmlNfe, { logo, orientacao: 'paisagem' }))
+writeFileSync('danfce.pdf', gerarDanfcePdf(xmlNfce, { papel: '58mm' }))
+writeFileSync('damdfe.pdf', gerarDamdfePdf(xmlMdfe, { encerrado: true }))
+writeFileSync('danfse.pdf', gerarDanfsePdf(xmlNfse))
+```
+
+O DANFE usa o modelo da reforma (NT 2026.010) se a nota tem IBS, CBS ou Imposto Seletivo ou foi
+emitida a partir de 01/12/2026. `modelo: 'classico'` ou `'rtc'` fixa a escolha. O DANFSe lê a NFS-e
+Nacional, a municipal no padrão ABRASF e a de São Paulo.
+
+```js
+import { parseNfeXml, parseMdfeXml, verifyXmlSignature } from '@immensa3g/fiscalbr'
+
+const { invoice, accessKey, protocol } = parseNfeXml(xmlNfe) // invoice serve em buildInvoice
+const { mdfe } = parseMdfeXml(xmlMdfe) // mdfe serve em buildMdfeXml
+const { signatures } = verifyXmlSignature(xmlNfe)
+```
+
+`verifyXmlSignature` lança erro se o conteúdo mudou depois de assinado. Ela **não valida o
+certificado**: a cadeia até a ICP-Brasil, a revogação, a validade e o titular ficam por sua conta.
+
+Os erros têm `code`, como `'XML_INVALIDO'`, `'ENTRADA_INVALIDA'`, `'LOGO_INVALIDO'` ou
+`'ASSINATURA_INVALIDA'`, e, se o problema é de um campo, o nome em `campo`.
 
 ## Reforma tributária: IBS e CBS
 

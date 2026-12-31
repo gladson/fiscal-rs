@@ -6,7 +6,8 @@
 //! reforma, como `tpNFDebito`, `cIndOp` e `DFeReferenciado`, e inclui as NTs 2026.001,
 //! 2026.005, 2026.006 e 2026.008, além do CSOSN e do CFOP do MEI (NT 2024.001 v1.20).
 //! [`conferir_valor_total_nfe`] confere `vItem` e `vNFTot` (regras VB01-10, VB01-20 e
-//! W60-10). As três só leem a nota.
+//! W60-10). As três só leem a nota. [`conferir_nfe_xml`] aplica as três a uma nota já
+//! emitida, a partir do XML.
 //!
 //! Nos valores calculados, a diferença de R$ 0,01 é aceita e a de R$ 0,02, não. Os
 //! totais, o `vIBS` do item e a alíquota efetiva devem ser exatos, porque a NT não
@@ -46,6 +47,7 @@ use fiscal_core::tax_ibs_cbs::{
 use fiscal_core::types::{
     CalculationMethod, InvoiceBuildData, InvoiceItemData, InvoiceModel, SefazEnvironment, TaxRegime,
 };
+use fiscal_core::xml_parser::parse_nfe_xml;
 
 use crate::calculo::{CEM_POR_CENTO, Parametros, dividir};
 use crate::classificacao::{
@@ -167,6 +169,57 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
             motivo: diferenca("vNFTot", Cents(total), Cents(soma)),
         });
     }
+    Ok(divergencias)
+}
+
+/// Confere uma NF-e ou NFC-e já emitida, a partir do XML de `<NFe>` ou `<nfeProc>`.
+///
+/// Junta, nesta ordem, o que [`conferir_nfe`], [`conferir_campos_nfe`] e
+/// [`conferir_valor_total_nfe`] apontam. `vItem` é opcional no leiaute: no item sem ele,
+/// a VB01-10 e a VB01-20 não são conferidas, e basta um item assim para a W60-10 também
+/// não ser, porque falta parcela na soma.
+///
+/// Não acessa a rede, não valida o XML contra o XSD e não confere a assinatura.
+///
+/// # Errors
+///
+/// - [`Erro::XmlNfeInvalido`] se o texto não for uma NF-e ou NFC-e legível;
+/// - [`Erro::LeiauteSemIbsCbs`] se a nota não tiver nenhum campo da reforma;
+/// - [`Erro::NotaInvalida`] se o `fiscal-core` não souber gerar a nota de novo, o que
+///   acontece com os CSTs de ICMS 02, 15, 53 e 61. Sem isso não há `vItem` esperado. As
+///   outras duas funções ainda servem, com a nota lida por
+///   [`parse_nfe_xml`];
+/// - os demais erros das três funções.
+///
+/// ```
+/// # fn exemplo(xml: &str) -> fiscal_ibscbs::Result<()> {
+/// for divergencia in fiscal_ibscbs::conferir_nfe_xml(xml)? {
+///     println!("{divergencia}");
+/// }
+/// # Ok(())
+/// # }
+/// ```
+pub fn conferir_nfe_xml(xml: &str) -> Result<Vec<Divergencia>> {
+    let nota = parse_nfe_xml(xml)
+        .map_err(|e| Erro::XmlNfeInvalido(e.to_string()))?
+        .invoice;
+    let mut divergencias = conferir_nfe(&nota)?;
+    divergencias.extend(conferir_campos_nfe(&nota)?);
+
+    let sem_v_item = |i: &InvoiceItemData| i.v_item.is_none();
+    let falta_parcela = nota.items.iter().any(sem_v_item);
+    let conferivel = |d: &Divergencia| match d.item {
+        Some(numero) => !nota
+            .items
+            .iter()
+            .any(|i| i.item_number == numero && sem_v_item(i)),
+        None => !falta_parcela,
+    };
+    divergencias.extend(
+        conferir_valor_total_nfe(&nota)?
+            .into_iter()
+            .filter(conferivel),
+    );
     Ok(divergencias)
 }
 

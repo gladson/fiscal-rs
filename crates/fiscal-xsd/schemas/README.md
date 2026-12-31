@@ -7,6 +7,8 @@ Todos os XSDs incorporados neste diretório são artefatos públicos oficiais, d
 | Diretório | Documento | Versão | Fonte oficial | Baixado em |
 |-----------|-----------|--------|---------------|------------|
 | `nfe_pl010/` | NF-e / NFC-e | PL_010i v1.03 (leiaute 4.00) | [Portal da NF-e, Esquemas XML](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=) | 2026-12-27 |
+| `nfe_evento_100/` | Eventos da NF-e | 1.00 | [Portal da NF-e, Esquemas XML](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=) | 2026-12-31 |
+| `nfe_dist_dfe_101/` | Distribuição de DF-e | 1.01 | [Portal da NF-e, Esquemas XML](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=) | 2026-12-31 |
 | `cte_400/` | CT-e, CT-e OS, GTV-e | 4.00 | [portalfiscal.inf.br/cte](https://www.portalfiscal.inf.br/cte) | 2025-04 |
 | `bpe_100/` | BP-e (modelo 63) | 1.00 | [portalfiscal.inf.br/bpe](https://www.portalfiscal.inf.br/bpe) | 2025-04 |
 | `mdfe_300/` | MDF-e | 3.00 | [portalfiscal.inf.br/mdfe](https://www.portalfiscal.inf.br/mdfe) | 2025-04 |
@@ -22,6 +24,13 @@ Todos os XSDs incorporados neste diretório são artefatos públicos oficiais, d
 - NF-e e NFC-e: pacote de liberação 010i v1.03, publicado em 21/12/2026 para a NT 2025.002 v1.60. É o mais recente em 27/12/2026. As versões 1.61 e 1.62 da nota só mudaram regras de validação, sem novo schema.
   - SHA-256 do ZIP: `dcc86a2234395c6bb8ef8d45ca78adadc41bc384893c96dbf6100bafa134ce61`.
   - `enviNFe_v4.00.xsd` vem de um pacote anterior, porque o 010i só traz `nfe_v4.00.xsd`. O tipo `TEnviNFe`, que ele usa, continua no leiaute atual.
+  - `nfe_v4.00.xsd` é do 010i.
+  - `procNFe_v4.00.xsd` e `inutNFe_v4.00.xsd` são do PL_009o (NT 2024.001), o último pacote que os traz. Eles só declaram a raiz; os tipos vêm do leiaute atual. SHA-256 do ZIP: `844d5818976e89eeb719947ad7d5cf409d0a95a482d1135df2f06016ffdd64f2`.
+  - `leiauteInutNFe_v4.00.xsd` e `procInutNFe_v4.00.xsd` são do PL_010d (NT 2026.004), que aceita o CNPJ alfanumérico. SHA-256 do ZIP: `cc50170b276c23bdab88650e1c68a46fdc707c8e810664452bba974cf744e7db`.
+- Eventos da NF-e:
+  - `envEvento`, `procEventoNFe`, `leiauteEvento` e `xmldsig-core-schema` são do pacote de eventos do PL_010d.
+  - `tiposBasico_v1.03.xsd` e os `eNNNNNN_v1.00.xsd` são do PL_010i, exceto o `e110111_v1.00.xsd`, do pacote de cancelamento. SHA-256 do ZIP: `71ccd5fcc48f9604a2a8965146df45e3b73e96e87942ab3391be0d55cc0df718`.
+- Distribuição de DF-e: pacote 1.03. SHA-256 do ZIP: `f0f3a4fb40e4ed9147e3dfb4ca2d9cc73a3d9028e0f83aeeaf7feec0ff54eaf0`.
 - Nenhum schema foi modificado; os headers e namespaces originais foram preservados integralmente.
 
 ## NFS-e Via

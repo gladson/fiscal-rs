@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   os dois: sem um deles, a geração devolve um erro.
 - `nfse_102`: valores e percentuais entre 0 e 1, como `0.50`, são aceitos. Um decimal vazio
   passa a ser recusado antes de gerar o XML.
+- `parse_nfse_xml` e `parse_evento_xml` leem o texto inteiro quando ele tem uma entidade. Antes,
+  `Silva &amp; Filhos` virava `Filhos`.
 
 ## [0.1.2](https://github.com/gladson/fiscal-rs/compare/fiscal-nfse-v0.1.1...fiscal-nfse-v0.1.2) - 2026-07-06
 

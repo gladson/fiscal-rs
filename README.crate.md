@@ -151,6 +151,7 @@ têm crates próprios, instalados à parte:
 | [`fiscalbr-nfse-via`](https://crates.io/crates/fiscalbr-nfse-via) | NFS-e Via experimental |
 | [`fiscalbr-ini`](https://crates.io/crates/fiscalbr-ini) | Leitura de INI de NF-e, NFC-e, MDF-e e NFS-e |
 | [`fiscalbr-ibscbs`](https://crates.io/crates/fiscalbr-ibscbs) | IBS/CBS experimental |
+| [`fiscalbr-pdf`](https://crates.io/crates/fiscalbr-pdf) | PDF do DANFE, DANFCE, DAMDFE e DANFSe |
 | [`fiscalbr-xsd`](https://crates.io/crates/fiscalbr-xsd) | Validação contra os schemas XSD oficiais |
 
 Para Node.js, use o pacote npm

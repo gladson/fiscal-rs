@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `fiscalbr-ini`: crate novo que lê arquivos INI de NF-e, NFC-e, MDF-e, NFS-e e eventos e
   preenche os tipos públicos dos outros crates.
+- `fiscalbr-pdf`: crate novo que gera o PDF do DANFE, DANFCE, DAMDFE e DANFSe.
 
 ## [0.8.1](https://github.com/JoaoHenriqueBarbosa/fiscal-rs/compare/fiscal-v0.8.0...fiscal-v0.8.1) - 2026-07-06
 
