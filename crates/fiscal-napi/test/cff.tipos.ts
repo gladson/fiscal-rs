@@ -1,11 +1,16 @@
-// Conferido pelo tsc, sem executar: contrato TypeScript das consultas IBS/CBS e CffClient.
+// Conferido pelo tsc, sem executar: contrato TypeScript das consultas IBS/CBS, CffClient e motor completo.
 import {
   CffClient,
+  calcularBaseNfeIbsCbs,
+  calcularIbsCbsComContexto,
+  calcularImpostoSeletivo,
+  calcularMonofasia,
   classificarIbsCbs,
   consultarAnexosNcmNbs,
   consultarCreditoPresumido,
   consultarIndicadorOperacao,
   consultarVigenciaIbsCbs,
+  totalizarImpostoSeletivo,
 } from '../index'
 import type {
   AnexoIbsCbs,
@@ -13,7 +18,11 @@ import type {
   CffResposta,
   ClassificacaoIbsCbs,
   CreditoPresumidoIbsCbs,
+  GIbsCbsMonoData,
+  IbsCbsCalculado,
+  ImpostoSeletivoResultado,
   IndicadorOperacaoIbsCbs,
+  IsTotData,
   VigenciaIbsCbs,
 } from '../index'
 
@@ -32,6 +41,34 @@ export function consultarTabelasOffline(): {
   const anexos = consultarAnexosNcmNbs('10063021', 'ncm', '2027-03-01')
   const indOp = consultarIndicadorOperacao('010104', '2027-03-01')
   return { classe, credito, vigencia, anexos, indOp }
+}
+
+export function testarMotorCompleto(): {
+  base: number
+  gov: IbsCbsCalculado
+  mono: GIbsCbsMonoData
+  is: ImpostoSeletivoResultado
+  isTot: IsTotData
+} {
+  const base = calcularBaseNfeIbsCbs('2027-03-01', { vProd: 100000, vIcms: 18000 })
+  const gov = calcularIbsCbsComContexto(
+    '2027-03-01',
+    { documento: 'nfe', tpEnteGov: '1' },
+    [{ cst: '000', cClassTrib: '000001', base }],
+  )
+  const mono = calcularMonofasia({
+    padrao: { quantidade: 1000000, adRemIbs: 12500, adRemCbs: 7500 },
+  })
+  const is = calcularImpostoSeletivo({
+    cstIs: '000',
+    cClassTribIs: '000001',
+    base: 100000,
+    aliquotaAdValorem: 50000,
+  })
+  const isTot = totalizarImpostoSeletivo([
+    { cstIs: '000', cClassTribIs: '000001', base: 100000, aliquotaAdValorem: 50000 },
+  ])
+  return { base, gov, mono, is, isTot }
 }
 
 export async function consultarCffRemoto(pfx: Pfx): Promise<CffResposta[]> {

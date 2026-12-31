@@ -49,7 +49,8 @@ use fiscal_core::types::{
 
 use crate::calculo::{CEM_POR_CENTO, Parametros, dividir};
 use crate::classificacao::{
-    CCLASSTRIB, CClassTrib, CST, Documento, Grupo, Regra, classificar, credito_presumido,
+    CCLASSTRIB, CClassTrib, CST, ContextoOperacao, Documento, Grupo, Regra, classificar,
+    credito_presumido,
 };
 use crate::erro::{Erro, Result, Tributo};
 use crate::vigencia::{aliquota_aceita, vigencia_em};
@@ -427,29 +428,31 @@ impl Conferencia<'_> {
         Some(classe)
     }
 
+    fn contexto(&self) -> ContextoOperacao {
+        ContextoOperacao::de_nota(self.nota, self.redutor)
+    }
+
     /// Grupos que o CST exige ou veda no item.
     fn conferir_presenca(&mut self, d: &IbsCbsData, classe: &CClassTrib) {
-        let regra = classe.regra(Grupo::IbsCbs);
+        let ctx = self.contexto();
+        let regra = classe.regra_no_contexto(Grupo::IbsCbs, &ctx);
         self.apontar_se(
             regra == Regra::Veda && d.g_ibs_cbs.is_some(),
             ("UB13-20", 1021),
             "o CST não permite gIBSCBS",
         );
-        let dispensado = self.finalidade == 4
-            || self.credito(&["03", "06"])
-            || self.debito(&["07", "09"])
-            || self.regime_sem_opcao(TaxRegime::SimplesNacional);
         self.apontar_se(
-            regra == Regra::Exige && d.g_ibs_cbs.is_none() && !dispensado,
+            regra == Regra::Exige && d.g_ibs_cbs.is_none(),
             ("UB13-30", 1022),
             "o CST exige gIBSCBS",
         );
         self.apontar_se(
-            classe.regra(Grupo::IbsCbsMono) == Regra::Veda && d.g_ibs_cbs_mono.is_some(),
+            classe.regra_no_contexto(Grupo::IbsCbsMono, &ctx) == Regra::Veda
+                && d.g_ibs_cbs_mono.is_some(),
             ("UB13-39", 1151),
             "o CST não permite gIBSCBSMono",
         );
-        let regra = classe.regra(Grupo::TransferenciaCredito);
+        let regra = classe.regra_no_contexto(Grupo::TransferenciaCredito, &ctx);
         self.apontar_se(
             regra == Regra::Veda && d.g_transf_cred.is_some(),
             ("UB13-44", 1131),
@@ -556,7 +559,11 @@ impl Conferencia<'_> {
         classe: &CClassTrib,
     ) -> Result<()> {
         let tributo = regras.tributo;
-        match (classe.regra(Grupo::Diferimento), informado.dif) {
+        let ctx = self.contexto();
+        match (
+            classe.regra_no_contexto(Grupo::Diferimento, &ctx),
+            informado.dif,
+        ) {
             (Regra::Veda, Some(_)) => self.apontar(
                 regras.diferimento_vedado,
                 format!("o CST não permite gDif em {tributo}"),
@@ -568,16 +575,16 @@ impl Conferencia<'_> {
             _ => {}
         }
 
-        let exige = classe.regra(Grupo::Reducao) == Regra::Exige;
-        let compra_gov = self.nota.compra_gov.is_some();
+        let regra_reducao = classe.regra_no_contexto(Grupo::Reducao, &ctx);
+        let exige = regra_reducao == Regra::Exige || self.nota.compra_gov.is_some();
         let Some(red) = informado.red else {
-            if exige || compra_gov {
+            if exige {
                 let motivo = format!("o CST ou a compra governamental exige gRed em {tributo}");
                 self.apontar(regras.reducao_ausente, motivo);
             }
             return Ok(());
         };
-        if !exige && !compra_gov {
+        if !exige {
             let motivo = format!("o CST não permite gRed em {tributo}");
             self.apontar(regras.reducao_vedada, motivo);
             return Ok(());

@@ -40,6 +40,11 @@ impl Falha {
         self
     }
 
+    /// Mensagem textual da falha.
+    pub fn mensagem(&self) -> &str {
+        &self.message
+    }
+
     /// Cria o `Error`. Só pode ser chamada na thread do JavaScript.
     pub(crate) fn para_js(self, env: sys::napi_env) -> napi::Error {
         let montar = || -> napi::Result<napi::Error> {

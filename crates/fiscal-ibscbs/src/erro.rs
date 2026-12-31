@@ -172,6 +172,35 @@ pub enum Erro {
     /// O JSON da API SVRS Conformidade Fácil (CFF) é inválido.
     #[error("JSON CFF inválido: {0}")]
     JsonCffInvalido(String),
+
+    /// A redução da base de cálculo é negativa ou maior que a própria base.
+    #[error("redução da base de cálculo de {tributo} inválida ({campo})")]
+    ReducaoBaseInvalida {
+        /// Tributo afetado.
+        tributo: Tributo,
+        /// Campo informado (`vRedBCIBS` ou `vRedBCCBS`).
+        campo: &'static str,
+    },
+
+    /// Devolução de tributo (`gDevTrib`) inválida ou não permitida no contexto.
+    #[error("devolução de tributo inválida: {0}")]
+    DevolucaoInvalida(String),
+
+    /// Parâmetro de crédito presumido inválido ou incompatível com a tabela/contexto.
+    #[error("crédito presumido inválido: {0}")]
+    CreditoPresumidoInvalido(String),
+
+    /// A quantidade tributável é negativa.
+    #[error("a quantidade tributável não pode ser negativa")]
+    QuantidadeNegativa,
+
+    /// Alíquota ad rem negativa.
+    #[error("a alíquota ad rem de {0} não pode ser negativa")]
+    AliquotaAdRemNegativa(Tributo),
+
+    /// Parâmetros inválidos para cálculo do Imposto Seletivo.
+    #[error("Imposto Seletivo inválido: {0}")]
+    ImpostoSeletivoInvalido(String),
 }
 
 /// Resultado das operações deste crate.

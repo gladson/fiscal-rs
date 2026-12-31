@@ -37,7 +37,7 @@ let calculado = item.calcular()?;
 assert_eq!(calculado.v_ibs, Cents(100)); // R$ 1,00
 assert_eq!(calculado.cbs.valor, Cents(10_400)); // R$ 104,00
 
-let totais = totalizar(&[calculado, calculado])?;
+let totais = totalizar(&[calculado.clone(), calculado])?;
 assert_eq!(totais.v_cbs, Cents(20_800));
 # Ok::<(), fiscal_ibscbs::Erro>(())
 ```

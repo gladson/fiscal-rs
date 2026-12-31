@@ -1,10 +1,14 @@
 use fiscal_core::FiscalDate;
 use fiscal_core::newtypes::Rate4;
+use fiscal_ibscbs::Erro;
+#[cfg(feature = "serde")]
+use fiscal_ibscbs::Tributo;
+#[cfg(feature = "serde")]
+use fiscal_ibscbs::classificacao::TipoAliquota;
 use fiscal_ibscbs::classificacao::{
     Anexo, CatalogoTributario, Documento, Grupo, IndicadorOperacao, PercentualCredPres, Regra,
-    TipoAliquota, TipoCodigoAnexo, classificar, credito_presumido, indicador_operacao,
+    TipoCodigoAnexo, classificar, credito_presumido, indicador_operacao,
 };
-use fiscal_ibscbs::{Erro, Tributo};
 
 fn dia(s: &str) -> FiscalDate {
     s.parse().unwrap()

@@ -7,8 +7,8 @@ use fiscal_core::newtypes::Rate4;
 use super::anexos::{ANEXOS_EMBARCADOS, Anexo, buscar_por_nbs, buscar_por_ncm};
 use super::ind_oper::{INDICADORES_EMBARCADOS, IndicadorOperacao};
 use super::{
-    CCLASSTRIB, CCREDPRES, CClassTrib, CCredPres, CST, Cst, Documento, Grupo, PercentualCredPres,
-    Regra, TipoAliquota, vigente,
+    CCLASSTRIB, CCREDPRES, CClassTrib, CCredPres, CST, ContextoOperacao, Cst, Documento, Grupo,
+    PercentualCredPres, Regra, TipoAliquota, aplicar_regra_no_contexto, vigente,
 };
 use crate::erro::{Erro, Result, Tributo};
 
@@ -141,6 +141,18 @@ impl CClassTribEntrada {
         } else {
             Regra::Exige
         }
+    }
+
+    /// Aplica a regra da tabela considerando o [`ContextoOperacao`].
+    pub fn regra_no_contexto_com_cst(
+        &self,
+        cst: &CstEntrada,
+        grupo: Grupo,
+        ctx: &ContextoOperacao,
+    ) -> Regra {
+        let base = self.regra_com_cst(cst, grupo);
+        let exige_ibs_cbs = self.regra_com_cst(cst, Grupo::IbsCbs) == Regra::Exige;
+        aplicar_regra_no_contexto(base, exige_ibs_cbs, grupo, ctx)
     }
 
     /// Compara os grupos informados com as regras da tabela para o par `(CST, cClassTrib)`.
@@ -425,6 +437,18 @@ impl CatalogoTributario {
                 }
             }
         }
+    }
+
+    /// Consulta a regra da tabela ajustada pelo [`ContextoOperacao`].
+    pub fn regra_no_contexto(
+        &self,
+        classe: &CClassTribEntrada,
+        grupo: Grupo,
+        ctx: &ContextoOperacao,
+    ) -> Regra {
+        let base = self.regra(classe, grupo);
+        let exige_ibs_cbs = self.regra(classe, Grupo::IbsCbs) == Regra::Exige;
+        aplicar_regra_no_contexto(base, exige_ibs_cbs, grupo, ctx)
     }
 
     /// Procura um código de crédito presumido (`cCredPres`).
