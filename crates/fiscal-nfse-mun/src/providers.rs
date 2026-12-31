@@ -468,7 +468,7 @@ impl MunicipalProvider for SaoPaulo {
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
             emitir_unitario: true,
-            emitir_lote_sincrono: true,
+            emitir_lote_sincrono: false,
             emitir_lote_assincrono: false,
             cancelar: true,
             substituir: false,
