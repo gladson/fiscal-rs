@@ -3,6 +3,8 @@
 
 #![cfg(feature = "client")]
 
+mod common;
+
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -118,6 +120,7 @@ fn exige_credenciais(nome: &str) -> bool {
 }
 
 fn ctx(nome: &str, url: Option<&str>) -> ProviderCtx {
+    common::inicializar_bloqueio_rede();
     let pfx = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/fixtures/certs/novo_cert_cnpj_06157250000116_senha_minhasenha.pfx"
@@ -464,6 +467,7 @@ async fn betha_usa_operacao_sem_sufixo_e_namespace_proprio() {
 
 #[tokio::test]
 async fn betha_nao_manda_teste_para_o_endereco_de_producao() {
+    let escopo = common::escopo_rede_bloqueada().await;
     let mut c = ctx("Betha", None);
     c.codigo_municipio = Some("4209300".into());
     let mut nota = emissao();
@@ -473,6 +477,7 @@ async fn betha_nao_manda_teste_para_o_endereco_de_producao() {
         .emitir(&nota, &c)
         .await
         .unwrap_err();
+    escopo.assert_nenhuma_tentativa_externa();
     assert!(matches!(erro, MunError::Validacao(_)));
     assert!(erro.to_string().contains("endpoint_override"), "{erro}");
 }
@@ -825,6 +830,7 @@ async fn capabilities_e_operacoes_dizem_a_mesma_coisa() {
 
 #[tokio::test]
 async fn sem_endpoint_conhecido_a_chamada_falha_em_vez_de_usar_outra_cidade() {
+    let escopo = common::escopo_rede_bloqueada().await;
     for nome in TIER2 {
         // A Betha tem um endereço único em produção; os outros, não.
         if nome == "Betha" {
@@ -838,6 +844,7 @@ async fn sem_endpoint_conhecido_a_chamada_falha_em_vez_de_usar_outra_cidade() {
             p.cancelar(&cancelamento(), &c).await.unwrap_err(),
             p.consultar_por_rps(&POR_RPS(), &c).await.unwrap_err(),
         ] {
+            escopo.assert_nenhuma_tentativa_externa();
             assert!(matches!(erro, MunError::Validacao(_)), "{nome}: {erro}");
             assert!(
                 erro.to_string().contains("endpoint_override"),
@@ -845,10 +852,12 @@ async fn sem_endpoint_conhecido_a_chamada_falha_em_vez_de_usar_outra_cidade() {
             );
         }
     }
+    escopo.assert_nenhuma_tentativa_externa();
 }
 
 #[tokio::test]
 async fn provedor_nao_atende_municipio_que_e_de_outro() {
+    let escopo = common::escopo_rede_bloqueada().await;
     // Rio de Janeiro (Padrão Nacional), Brasília (ISSNet) e Santana de Parnaíba (Simpliss).
     for ibge in ["3304557", "5300108", "3547304"] {
         for nome in TIER2 {
@@ -863,10 +872,12 @@ async fn provedor_nao_atende_municipio_que_e_de_outro() {
             assert!(srv.pedidos().is_empty(), "{nome}");
         }
     }
+    escopo.assert_nenhuma_tentativa_externa();
 }
 
 #[tokio::test]
 async fn credenciais_ausentes_sao_erro_antes_do_envio() {
+    let escopo = common::escopo_rede_bloqueada().await;
     let srv = Servidor::novo(200, "");
     for nome in ["Fiorilli", "EloTech"] {
         for (usuario, senha) in [
@@ -899,10 +910,12 @@ async fn credenciais_ausentes_sao_erro_antes_do_envio() {
         );
     }
     assert!(srv.pedidos().is_empty());
+    escopo.assert_nenhuma_tentativa_externa();
 }
 
 #[tokio::test]
 async fn quem_nao_confirma_credenciais_recusa_em_vez_de_envia_las() {
+    let escopo = common::escopo_rede_bloqueada().await;
     for nome in ["Betha", "Pronim", "Pronim 2.02", "Tributus", "Sintese"] {
         let srv = Servidor::novo(200, "");
         let mut c = ctx(nome, Some(&srv.url));
@@ -913,6 +926,7 @@ async fn quem_nao_confirma_credenciais_recusa_em_vez_de_envia_las() {
         assert!(!texto.contains(USUARIO) && !texto.contains(SENHA), "{nome}");
         assert!(srv.pedidos().is_empty(), "{nome}");
     }
+    escopo.assert_nenhuma_tentativa_externa();
 }
 
 #[tokio::test]
