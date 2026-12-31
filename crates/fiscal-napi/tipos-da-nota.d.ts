@@ -402,6 +402,8 @@ export interface InvoiceItemData {
   icmsRate: Rate
   /** Valor do ICMS (`vICMS`). */
   icmsAmount: Cents
+  /** Base do ICMS (`vBC`). Padrão: o valor do produto (`vProd`). */
+  icmsVBc?: Cents | null
   /** Modalidade da base do ICMS (`modBC`). */
   icmsModBc?: number | null
   /** Redução da base do ICMS (`pRedBC`). */

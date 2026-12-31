@@ -16,6 +16,8 @@
 //! ```
 
 pub mod access_key;
+#[cfg(test)]
+mod base_icms_tests;
 mod builder;
 mod campo;
 pub mod dest;

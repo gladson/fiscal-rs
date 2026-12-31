@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `InvoiceItemData::icms_v_bc`: base de cálculo do ICMS (`vBC`) informada no item, para
+  quando ela difere do valor do produto: redução de base, desconto ou frete na base. A base
+  informada também é a somada em `ICMSTot/vBC`. O campo é opcional e, sem ele, a base
+  continua sendo o `vProd`.
 - `CalculationMethod::RtcByDate`: opção em que `vItem` e `vNFTot` só somam IBS, CBS e IS a
   partir de 01/03/2027, e os dois sempre batem entre si, como pedem as regras VB01-10,
   VB01-20 e W60-10. Vale para quem usa `V1` ou `V2`, que calculam o mesmo `vNF`. O padrão não

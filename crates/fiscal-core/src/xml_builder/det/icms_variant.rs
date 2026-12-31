@@ -9,6 +9,8 @@ pub(super) fn build_icms_variant(
     is_simples: bool,
 ) -> Result<IcmsVariant, FiscalError> {
     let orig = item.orig.clone().unwrap_or_else(|| "0".to_string());
+    // Sem base informada, a base é o valor do produto (`vProd`).
+    let v_bc = item.icms_v_bc.unwrap_or(item.total_price);
 
     if is_simples {
         let csosn_code = if item.icms_cst.is_empty() {
@@ -156,7 +158,7 @@ pub(super) fn build_icms_variant(
                 orig,
                 csosn: csosn_code.to_string(),
                 mod_bc: item.icms_mod_bc.map(|v| v.to_string()),
-                v_bc: Some(item.total_price),
+                v_bc: Some(v_bc),
                 p_red_bc: item.icms_red_bc,
                 p_icms: Some(item.icms_rate),
                 v_icms: Some(item.icms_amount),
@@ -184,7 +186,7 @@ pub(super) fn build_icms_variant(
                     .icms_mod_bc
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "3".to_string()),
-                v_bc: item.total_price,
+                v_bc,
                 p_icms: item.icms_rate,
                 v_icms: item.icms_amount,
                 p_fcp: item.icms_p_fcp,
@@ -196,7 +198,7 @@ pub(super) fn build_icms_variant(
                     .icms_mod_bc
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "3".to_string()),
-                v_bc: item.total_price,
+                v_bc,
                 p_icms: item.icms_rate,
                 v_icms: item.icms_amount,
                 v_bc_fcp: item.icms_v_bc_fcp,
@@ -237,7 +239,7 @@ pub(super) fn build_icms_variant(
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "3".to_string()),
                 p_red_bc: item.icms_red_bc.unwrap_or(Rate(0)),
-                v_bc: item.total_price,
+                v_bc,
                 p_icms: item.icms_rate,
                 v_icms: item.icms_amount,
                 v_bc_fcp: item.icms_v_bc_fcp,
@@ -301,7 +303,7 @@ pub(super) fn build_icms_variant(
                 mod_bc: item.icms_mod_bc.map(|v| v.to_string()),
                 p_red_bc: item.icms_red_bc,
                 c_benef_rbc: None,
-                v_bc: Some(item.total_price),
+                v_bc: Some(v_bc),
                 p_icms: Some(item.icms_rate),
                 v_icms_op: None,
                 p_dif: None,
@@ -335,7 +337,7 @@ pub(super) fn build_icms_variant(
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "3".to_string()),
                 p_red_bc: item.icms_red_bc.unwrap_or(Rate(0)),
-                v_bc: item.total_price,
+                v_bc,
                 p_icms: item.icms_rate,
                 v_icms: item.icms_amount,
                 v_bc_fcp: item.icms_v_bc_fcp,
@@ -375,7 +377,7 @@ pub(super) fn build_icms_variant(
             "90" => IcmsCst::Cst90 {
                 orig,
                 mod_bc: item.icms_mod_bc.map(|v| v.to_string()),
-                v_bc: Some(item.total_price),
+                v_bc: Some(v_bc),
                 p_red_bc: item.icms_red_bc,
                 c_benef_rbc: None,
                 p_icms: Some(item.icms_rate),
