@@ -5,7 +5,7 @@ use fiscal_core::xml_builder::access_key::calculate_mod11;
 
 use super::{AREAS_INCENTIVADAS, Codigo, Conferencia, Divergencia, TOLERANCIA};
 use crate::calculo::dividir;
-use crate::classificacao::{Grupo, Regra, classificar};
+use crate::classificacao::{Documento, Grupo, Regra, classificar, indicador_operacao};
 use crate::erro::{Erro, Result};
 use fiscal_core::types::{SefazEnvironment, TaxRegime};
 
@@ -29,9 +29,6 @@ const NCM_COM_INDICADOR_AUTOMOTOR: [&str; 10] = [
 
 /// Smartphone, que exige o IMEI (LC02).
 const NCM_COM_IMEI: &str = "85171300";
-
-/// Códigos com `indNFe` na tabela de cIndOp (Anexo VII da NFS-e nacional).
-const LOCAIS_DA_NFE: [&str; 2] = ["010104", "010105"];
 
 /// CSOSN que o MEI pode usar na NF-e e na NFC-e (N12a-80 e N12a-81).
 const CSOSN_DO_MEI: [&str; 4] = ["102", "300", "400", "900"];
@@ -242,7 +239,9 @@ impl Conferencia<'_> {
             self.apontar(("B25d-10", 1099), "cIndOp não é permitido na NFC-e");
             return;
         }
-        if !LOCAIS_DA_NFE.contains(&local) {
+        let aceito_na_nfe = indicador_operacao(local)
+            .is_ok_and(|ind| ind.aceita(Documento::Nfe) && ind.vigente(self.data));
+        if !aceito_na_nfe {
             self.apontar(
                 ("B25d-20", 1102),
                 format!("o cIndOp {local} não vale para a NF-e"),

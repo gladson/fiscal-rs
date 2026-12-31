@@ -633,6 +633,7 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-xsd",
  "quick-xml",
+ "serde",
  "serde_json",
  "thiserror",
 ]

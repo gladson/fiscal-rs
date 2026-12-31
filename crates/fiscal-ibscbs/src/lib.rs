@@ -27,7 +27,10 @@ pub mod nfse;
 pub mod vigencia;
 
 pub use calculo::{Item, ItemCalculado, Parametros, Totais, TributoCalculado, totalizar};
-pub use classificacao::{classificar, credito_presumido};
+pub use classificacao::{
+    Anexo, CatalogoTributario, IndicadorOperacao, PercentualCredPres, TipoCodigoAnexo, classificar,
+    credito_presumido, indicador_operacao,
+};
 pub use conferencia::{Divergencia, conferir_campos_nfe, conferir_nfe, conferir_valor_total_nfe};
 pub use erro::{Erro, Result, Tributo};
 pub use vigencia::{Aliquotas, Vigencia, vigencia_em};

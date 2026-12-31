@@ -14,10 +14,18 @@ use fiscal_core::newtypes::Rate4;
 use crate::erro::{Erro, Result, Tributo};
 use crate::vigencia::dia;
 
+mod anexos;
+mod catalogo;
+#[cfg(feature = "serde")]
+mod cff_json;
+mod ind_oper;
 // Uma linha por código: assim a diferença entre versões fica legível.
 #[rustfmt::skip]
 mod tabelas;
 
+pub use anexos::{Anexo, TipoCodigoAnexo};
+pub use catalogo::{CClassTribEntrada, CCredPresEntrada, CatalogoTributario, CstEntrada};
+pub use ind_oper::{IndicadorOperacao, indicador_operacao};
 pub use tabelas::{CCLASSTRIB, CCREDPRES, CST, FONTE_CLASSIFICACAO, FONTE_CREDITO_PRESUMIDO};
 
 /// Planilha oficial de onde veio uma tabela.
@@ -36,6 +44,7 @@ pub struct Fonte {
 
 /// Grupo de campos do documento controlado por um indicador das tabelas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum Grupo {
     /// `gIBSCBS`, tributação pela alíquota sobre a base.
@@ -58,12 +67,14 @@ pub enum Grupo {
     TributacaoRegular,
     /// `gCredPresOper`, crédito presumido da operação.
     CreditoPresumidoOperacao,
-    /// `gMonoPadrao`, monofasia padrão de combustível.
+    /// `gMonoPadrao`, monofasia padrão de combustível (`IndMonoVal`).
     MonofasiaPadrao,
     /// `gMonoReten`, monofasia com retenção.
     MonofasiaRetencao,
     /// `gMonoRet`, monofasia cobrada anteriormente.
     MonofasiaRetidaAnteriormente,
+    /// `gMonoDif`, diferimento monofásico (`IndMonoDif`).
+    MonofasiaDiferimento,
     /// Diferença do percentual de biocombustível (`ind_gpBioDiferenca`).
     DiferencaBiocombustivel,
     /// `gEstornoCred`, estorno de crédito.
@@ -72,6 +83,7 @@ pub enum Grupo {
 
 /// O que a tabela diz sobre um grupo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Regra {
     /// O grupo deve ser informado.
     Exige,
@@ -83,6 +95,7 @@ pub enum Regra {
 
 /// Documento fiscal que aceita ou não um código.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum Documento {
     /// NF-e de alienação de bens imóveis.
@@ -123,6 +136,7 @@ pub enum Documento {
 
 /// Coluna "Tipo de Alíquota" da tabela de cClassTrib.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum TipoAliquota {
     /// Alíquota padrão, a de [`Aliquotas::vigentes`](crate::Aliquotas::vigentes).
@@ -137,6 +151,72 @@ pub enum TipoAliquota {
     SemAliquota,
 }
 
+/// Percentual de crédito presumido interpretado sem ponto flutuante.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum PercentualCredPres {
+    /// Percentual numérico fixo (ex.: `"7%"` vira `Rate4(70_000)`).
+    Fixo(Rate4),
+    /// Regra textual ou fórmula legal que depende do caso concreto.
+    RegraTextual(String),
+}
+
+impl PercentualCredPres {
+    /// Interpreta um percentual de crédito presumido a partir do texto oficial.
+    ///
+    /// Textos puramente numéricos (com ou sem `%`, usando `.` ou `,`) tornam-se
+    /// [`Self::Fixo`]; fórmulas ou descrições viram [`Self::RegraTextual`].
+    pub fn parse(texto: &str) -> Self {
+        let limpo = texto.trim();
+        let sem_pct = limpo.strip_suffix('%').unwrap_or(limpo).trim();
+        if let Some(rate) = parse_percentual_fixo(sem_pct) {
+            Self::Fixo(rate)
+        } else {
+            Self::RegraTextual(limpo.to_owned())
+        }
+    }
+}
+
+fn parse_percentual_fixo(texto: &str) -> Option<Rate4> {
+    if texto.is_empty() {
+        return None;
+    }
+    let (inteiro_str, fracao_str) = if let Some(pos) = texto.find(['.', ',']) {
+        let (a, b) = texto.split_at(pos);
+        let resto = &b[1..];
+        if resto.contains(['.', ',']) {
+            return None;
+        }
+        (a, resto)
+    } else {
+        (texto, "")
+    };
+    if (inteiro_str.is_empty() && fracao_str.is_empty())
+        || !inteiro_str.bytes().all(|b| b.is_ascii_digit())
+        || !fracao_str.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let inteiro: i128 = if inteiro_str.is_empty() {
+        0
+    } else {
+        inteiro_str.parse().ok()?
+    };
+    let mut fracao_4: i128 = 0;
+    let bytes = fracao_str.as_bytes();
+    for i in 0..4 {
+        let digito = bytes.get(i).map_or(0, |b| i128::from(b - b'0'));
+        fracao_4 = fracao_4 * 10 + digito;
+    }
+    if bytes.get(4).is_some_and(|b| *b >= b'5') {
+        fracao_4 += 1;
+    }
+    let total = inteiro.checked_mul(10_000)?.checked_add(fracao_4)?;
+    (0..=1_000_000)
+        .contains(&total)
+        .then_some(Rate4(total as i64))
+}
+
 /// Linha da tabela de CST.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -147,6 +227,12 @@ pub struct Cst {
     pub descricao: &'static str,
     /// Grupos com indicador 1.
     pub grupos: &'static [Grupo],
+    /// Data de publicação, como `(ano, mês, dia)`, quando informada.
+    pub publicacao: Option<(i16, i8, i8)>,
+    /// Primeiro dia de vigência no nível do CST, quando informado.
+    pub inicio: Option<(i16, i8, i8)>,
+    /// Último dia de vigência no nível do CST, quando informado.
+    pub fim: Option<(i16, i8, i8)>,
 }
 
 /// Linha da tabela de cClassTrib.
@@ -157,8 +243,14 @@ pub struct CClassTrib {
     pub codigo: &'static str,
     /// Nome oficial.
     pub nome: &'static str,
+    /// Nome reduzido, quando fornecido pela tabela.
+    pub nome_reduzido: Option<&'static str>,
     /// Dispositivo da LC 214/2025, quando a tabela traz um.
     pub dispositivo: Option<&'static str>,
+    /// Número do anexo da LC 214/2025 vinculado, quando houver.
+    pub nro_anexo: Option<u32>,
+    /// URL oficial da legislação de referência, quando houver.
+    pub url_legislacao: Option<&'static str>,
     /// Que alíquota se aplica.
     pub tipo_aliquota: TipoAliquota,
     /// Redução da alíquota do IBS.
@@ -328,9 +420,28 @@ impl CCredPres {
             Tributo::Cbs => vigente(self.inicio_cbs, self.fim_cbs, data),
         }
     }
+
+    /// Percentual da CBS interpretado como valor fixo ou regra textual.
+    pub fn percentual_cbs_tipado(&self) -> Option<PercentualCredPres> {
+        self.percentual_cbs.map(PercentualCredPres::parse)
+    }
+
+    /// Percentual do IBS interpretado como valor fixo ou regra textual.
+    pub fn percentual_ibs_tipado(&self) -> Option<PercentualCredPres> {
+        self.percentual_ibs.map(PercentualCredPres::parse)
+    }
+
+    /// Redução de transição do IBS interpretada como valor fixo ou regra textual.
+    pub fn reducao_transicao_ibs_tipada(&self) -> Option<PercentualCredPres> {
+        self.reducao_transicao_ibs.map(PercentualCredPres::parse)
+    }
 }
 
-fn vigente(inicio: Option<(i16, i8, i8)>, fim: Option<(i16, i8, i8)>, data: FiscalDate) -> bool {
+pub(crate) fn vigente(
+    inicio: Option<(i16, i8, i8)>,
+    fim: Option<(i16, i8, i8)>,
+    data: FiscalDate,
+) -> bool {
     let dia = dia(data);
     inicio.is_some_and(|i| i <= dia) && fim.is_none_or(|f| dia <= f)
 }

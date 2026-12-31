@@ -146,6 +146,32 @@ pub enum Erro {
     /// O `fiscal-core` não conseguiu gerar a nota.
     #[error("a nota não pôde ser gerada: {0}")]
     NotaInvalida(String),
+
+    /// O cClassTrib de um catálogo dinâmico pertence a outro CST.
+    #[error("o cClassTrib {c_class_trib} não pertence ao CST {cst}")]
+    CatalogoClassificacaoIncompativel {
+        /// CST informado.
+        cst: String,
+        /// cClassTrib informado.
+        c_class_trib: String,
+    },
+
+    /// O código de um catálogo dinâmico existe, mas não vale na data.
+    #[error("o código {codigo} não está vigente em {data}")]
+    CatalogoForaDeVigencia {
+        /// Código informado.
+        codigo: String,
+        /// Data pedida.
+        data: FiscalDate,
+    },
+
+    /// O indicador de local de operação (`cIndOp`) não existe na tabela.
+    #[error("o cIndOp {0:?} não existe na tabela de indicadores de operação")]
+    IndicadorOperacaoInexistente(String),
+
+    /// O JSON da API SVRS Conformidade Fácil (CFF) é inválido.
+    #[error("JSON CFF inválido: {0}")]
+    JsonCffInvalido(String),
 }
 
 /// Resultado das operações deste crate.
