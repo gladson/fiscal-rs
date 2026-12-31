@@ -53,42 +53,69 @@ static DIST_DFE: Files = &[
 
 schema!(
     /// Lote de NF-e e NFC-e 4.00 (PL_010), com raiz `<enviNFe>`.
-    nfe_lote, "nfe_400", NFE, "enviNFe_v4.00.xsd"
+    nfe_lote,
+    "nfe_400",
+    NFE,
+    "enviNFe_v4.00.xsd"
 );
 schema!(
     /// NF-e ou NFC-e 4.00 assinada (PL_010), com raiz `<NFe>`.
-    nfe, "nfe_400_nfe", NFE, "nfe_v4.00.xsd"
+    nfe,
+    "nfe_400_nfe",
+    NFE,
+    "nfe_v4.00.xsd"
 );
 schema!(
     /// NF-e ou NFC-e com o protocolo de autorização (PL_010), com raiz `<nfeProc>`.
-    nfe_proc, "nfe_400_proc", NFE, "procNFe_v4.00.xsd"
+    nfe_proc,
+    "nfe_400_proc",
+    NFE,
+    "procNFe_v4.00.xsd"
 );
 schema!(
     /// Pedido de inutilização de numeração 4.00, com raiz `<inutNFe>`.
-    nfe_inutilizacao, "nfe_400_inut", NFE, "inutNFe_v4.00.xsd"
+    nfe_inutilizacao,
+    "nfe_400_inut",
+    NFE,
+    "inutNFe_v4.00.xsd"
 );
 schema!(
     /// Inutilização homologada 4.00, com raiz `<ProcInutNFe>`.
-    nfe_proc_inutilizacao, "nfe_400_proc_inut", NFE, "procInutNFe_v4.00.xsd"
+    nfe_proc_inutilizacao,
+    "nfe_400_proc_inut",
+    NFE,
+    "procInutNFe_v4.00.xsd"
 );
 schema!(
     /// Lote de eventos 1.00, com raiz `<envEvento>`.
     ///
     /// O leiaute genérico aceita qualquer conteúdo em `<detEvento>`. Para conferir os campos de
     /// um tipo de evento, use [`nfe_det_evento`].
-    nfe_evento, "nfe_evento_100", EVENTO, "envEvento_v1.00.xsd"
+    nfe_evento,
+    "nfe_evento_100",
+    EVENTO,
+    "envEvento_v1.00.xsd"
 );
 schema!(
     /// Evento 1.00 com a resposta da SEFAZ, com raiz `<procEventoNFe>`.
-    nfe_proc_evento, "nfe_evento_100_proc", EVENTO, "procEventoNFe_v1.00.xsd"
+    nfe_proc_evento,
+    "nfe_evento_100_proc",
+    EVENTO,
+    "procEventoNFe_v1.00.xsd"
 );
 schema!(
     /// Pedido de distribuição de DF-e 1.01, com raiz `<distDFeInt>`.
-    nfe_dist_dfe, "nfe_dist_dfe_101", DIST_DFE, "distDFeInt_v1.01.xsd"
+    nfe_dist_dfe,
+    "nfe_dist_dfe_101",
+    DIST_DFE,
+    "distDFeInt_v1.01.xsd"
 );
 schema!(
     /// Resposta da distribuição de DF-e 1.01, com raiz `<retDistDFeInt>`.
-    nfe_ret_dist_dfe, "nfe_dist_dfe_101_ret", DIST_DFE, "retDistDFeInt_v1.01.xsd"
+    nfe_ret_dist_dfe,
+    "nfe_dist_dfe_101_ret",
+    DIST_DFE,
+    "retDistDFeInt_v1.01.xsd"
 );
 
 macro_rules! det_eventos {
