@@ -676,11 +676,13 @@ name = "fiscalbr-nfse-mun"
 version = "0.1.5"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "fiscalbr-core",
  "fiscalbr-crypto",
  "fiscalbr-xsd",
  "idna",
  "idna_adapter",
+ "quick-xml",
  "reqwest",
  "rustls",
  "serde",

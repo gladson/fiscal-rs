@@ -515,6 +515,34 @@ pub fn sign_abrasf_xml(
     )
 }
 
+/// Assina um elemento ABRASF genérico (`signed_tag` com atributo `Id`) e insere
+/// `<Signature>` como último filho de `parent_tag`, usando SHA-1 ou SHA-256.
+///
+/// Útil para lotes (`LoteRps`), RPS 1.00 (`InfRps`), cancelamento
+/// (`InfPedidoCancelamento`) e substituição (`SubstituicaoNfse`).
+///
+/// # Errors
+///
+/// Retorna [`FiscalError::Certificate`] se o elemento ou o pai não existir no XML,
+/// ou se a assinatura criptográfica falhar.
+pub fn sign_abrasf_element_with_algorithm(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+    signed_tag: &str,
+    parent_tag: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
+    sign_xml_generic(
+        xml,
+        private_key,
+        certificate,
+        signed_tag,
+        parent_tag,
+        algorithm,
+    )
+}
+
 /// Sign a São Paulo NFS-e lote XML with RSA-SHA1 enveloped XMLDSig.
 ///
 /// Uses `Reference URI=""` (whole-document reference) and inserts `<Signature>`

@@ -630,11 +630,13 @@ mod tests {
                     nbs: None,
                     c_class_trib: None,
                     c_ind_op: None,
+                    ..Default::default()
                 },
                 natureza_operacao: None,
                 regime_especial_tributacao: None,
                 incentivador_cultural: false,
                 intermediario: None,
+                ..Default::default()
             },
         }
     }
@@ -693,11 +695,13 @@ mod tests {
                     nbs: None,
                     c_class_trib: None,
                     c_ind_op: None,
+                    ..Default::default()
                 },
                 natureza_operacao: None,
                 regime_especial_tributacao: None,
                 incentivador_cultural: false,
                 intermediario: None,
+                ..Default::default()
             },
         };
         assert_eq!(
@@ -741,6 +745,7 @@ mod tests {
                     nbs: None,
                     c_class_trib: None,
                     c_ind_op: None,
+                    ..Default::default()
                 },
                 natureza_operacao: None,
                 regime_especial_tributacao: None,
@@ -749,7 +754,9 @@ mod tests {
                     doc: "09999999000106".into(),
                     im: Some("99999999".into()),
                     iss_retido: true,
+                    ..Default::default()
                 }),
+                ..Default::default()
             },
         };
         // Do manual SP (série "OL03" + 1 espaço à direita):

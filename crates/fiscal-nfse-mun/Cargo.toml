@@ -14,11 +14,13 @@ readme = "README.md"
 [features]
 default = []
 # Habilita o transporte (SOAP/REST via reqwest + mTLS).
-client = ["dep:reqwest", "dep:rustls", "dep:async-trait"]
+client = ["dep:base64", "dep:reqwest", "dep:rustls", "dep:async-trait"]
 
 [dependencies]
+base64 = { version = "0.22", optional = true }
 fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.6" }
 fiscal_crypto = { package = "fiscalbr-crypto", path = "../fiscal-crypto", version = "0.5.4" }
+quick-xml = "0.41"
 serde = { version = "1", features = ["derive"] }
 async-trait = { version = "0.1", optional = true }
 reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
