@@ -72,17 +72,32 @@ async function subir(certificados, responder) {
       req.on('data', (parte) => partes.push(parte))
       req.on('end', () => {
         const corpo = Buffer.concat(partes).toString('utf8')
+        let corpoJson = corpo
+        if (corpo) {
+          try {
+            corpoJson = JSON.parse(corpo)
+          } catch {
+            corpoJson = corpo
+          }
+        }
         const pedido = {
           metodo: req.method,
           rota: req.url,
-          corpo: corpo && JSON.parse(corpo),
+          headers: req.headers,
+          corpo: corpoJson,
+          corpoBruto: corpo,
           cliente: req.socket.getPeerCertificate().subject.CN,
         }
         pedidos.push(pedido)
         const resposta = responder(pedido)
         if (!resposta) return
-        res.writeHead(resposta[0], { 'Content-Type': 'application/json' })
-        res.end(typeof resposta[1] === 'string' ? resposta[1] : JSON.stringify(resposta[1]))
+        const contentType = resposta[2] ?? (Buffer.isBuffer(resposta[1]) ? 'application/pdf' : 'application/json')
+        res.writeHead(resposta[0], { 'Content-Type': contentType })
+        res.end(
+          Buffer.isBuffer(resposta[1]) || typeof resposta[1] === 'string'
+            ? resposta[1]
+            : JSON.stringify(resposta[1]),
+        )
       })
     },
   )

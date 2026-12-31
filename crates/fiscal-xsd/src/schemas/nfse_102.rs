@@ -89,17 +89,27 @@ static DPS: XsdSchema = XsdSchema::new("nfse_dps_102", DPS_FILES, "DPS_v1.02.xsd
 static NFSE: XsdSchema = XsdSchema::new("nfse_102", NFSE_FILES, "NFSe_v1.02.xsd");
 static EVENTO: XsdSchema =
     XsdSchema::new("nfse_evento_102", EVENTO_FILES, "pedRegEvento_v1.02.xsd");
+static EVENTO_RETORNO: XsdSchema =
+    XsdSchema::new("nfse_evento_retorno_102", EVENTO_FILES, "evento_v1.02.xsd");
 static CNC: XsdSchema = XsdSchema::new("nfse_cnc_102", CNC_FILES, "CNC_v1.00.xsd");
 
+/// Schema da DPS 1.02 (`DPS_v1.02.xsd`).
 pub fn dps() -> &'static XsdSchema {
     &DPS
 }
+/// Schema da NFS-e 1.02 (`NFSe_v1.02.xsd`).
 pub fn nfse() -> &'static XsdSchema {
     &NFSE
 }
+/// Schema do pedido de registro de evento 1.02 (`pedRegEvento_v1.02.xsd`).
 pub fn evento() -> &'static XsdSchema {
     &EVENTO
 }
+/// Schema do retorno de evento 1.02 (`evento_v1.02.xsd`).
+pub fn evento_retorno() -> &'static XsdSchema {
+    &EVENTO_RETORNO
+}
+/// Schema do Cadastro Nacional de Contribuintes (`CNC_v1.00.xsd`).
 pub fn cnc() -> &'static XsdSchema {
     &CNC
 }
@@ -123,6 +133,11 @@ mod tests {
         assert!(
             evento()
                 .validate("<pedRegEvento xmlns=\"http://www.sped.fazenda.gov.br/nfse\"/>")
+                .is_err()
+        );
+        assert!(
+            evento_retorno()
+                .validate("<evento xmlns=\"http://www.sped.fazenda.gov.br/nfse\"/>")
                 .is_err()
         );
         assert!(
