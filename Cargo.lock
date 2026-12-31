@@ -540,6 +540,7 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
  "fiscalbr-ibscbs",
+ "fiscalbr-mdfe",
  "fiscalbr-nfse",
  "fiscalbr-nfse-via",
  "fiscalbr-sefaz",
@@ -711,6 +712,8 @@ dependencies = [
  "base64 0.22.1",
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-mdfe",
+ "fiscalbr-xsd",
  "flate2",
  "idna",
  "idna_adapter",
@@ -718,6 +721,7 @@ dependencies = [
  "reqwest",
  "rustls",
  "serde",
+ "tokio",
  "url",
 ]
 
