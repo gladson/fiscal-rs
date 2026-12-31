@@ -540,6 +540,7 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
  "fiscalbr-ibscbs",
+ "fiscalbr-ini",
  "fiscalbr-mdfe",
  "fiscalbr-nfse",
  "fiscalbr-nfse-mun",
@@ -638,6 +639,18 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "fiscalbr-ini"
+version = "0.1.0"
+dependencies = [
+ "fiscalbr-core",
+ "fiscalbr-mdfe",
+ "fiscalbr-nfse",
+ "fiscalbr-nfse-mun",
+ "fiscalbr-sefaz",
+ "fiscalbr-xsd",
 ]
 
 [[package]]

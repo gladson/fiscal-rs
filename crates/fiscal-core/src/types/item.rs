@@ -107,6 +107,13 @@ pub struct InvoiceItemData {
     pub icms_rate: Rate,
     /// ICMS value for this item (`vICMS`).
     pub icms_amount: Cents,
+    /// Base de cálculo do ICMS (`vBC`). Opcional: sem ela, a base é o valor do
+    /// produto (`vProd`).
+    ///
+    /// Informe quando a base difere do `vProd`: redução de base (CST 20 e 70),
+    /// desconto ou frete na base. O valor é emitido como veio e somado em
+    /// `ICMSTot/vBC`. Só vale para os CST e CSOSN que têm `vBC` no leiaute.
+    pub icms_v_bc: Option<Cents>,
     /// ICMS base calculation modality (`modBC`). Optional.
     pub icms_mod_bc: Option<i64>,
     /// ICMS base reduction rate (`pRedBC`). Optional.
@@ -331,6 +338,7 @@ impl InvoiceItemData {
             icms_cst: icms_cst.into(),
             icms_rate,
             icms_amount,
+            icms_v_bc: None,
             icms_mod_bc: None,
             icms_red_bc: None,
             icms_mod_bc_st: None,
@@ -522,6 +530,12 @@ impl InvoiceItemData {
     /// Set the origin code.
     pub fn orig(mut self, v: impl Into<String>) -> Self {
         self.orig = Some(v.into());
+        self
+    }
+    /// Define a base de cálculo do ICMS (`vBC`), quando ela difere do valor do
+    /// produto.
+    pub fn icms_v_bc(mut self, v: Cents) -> Self {
+        self.icms_v_bc = Some(v);
         self
     }
     /// Set the ICMS base calculation modality.

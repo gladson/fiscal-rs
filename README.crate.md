@@ -149,6 +149,7 @@ têm crates próprios, instalados à parte:
 | [`fiscalbr-nfse`](https://crates.io/crates/fiscalbr-nfse) | NFS-e Nacional |
 | [`fiscalbr-nfse-mun`](https://crates.io/crates/fiscalbr-nfse-mun) | NFS-e de sistemas municipais |
 | [`fiscalbr-nfse-via`](https://crates.io/crates/fiscalbr-nfse-via) | NFS-e Via experimental |
+| [`fiscalbr-ini`](https://crates.io/crates/fiscalbr-ini) | Leitura de INI de NF-e, NFC-e, MDF-e e NFS-e |
 | [`fiscalbr-ibscbs`](https://crates.io/crates/fiscalbr-ibscbs) | IBS/CBS experimental |
 | [`fiscalbr-xsd`](https://crates.io/crates/fiscalbr-xsd) | Validação contra os schemas XSD oficiais |
 
