@@ -32,6 +32,28 @@ pub struct Endpoints {
     pub producao: &'static str,
 }
 
+/// Exige `ProviderCtx::endpoint_override` ao cancelar em `Ambiente::Homologacao`
+/// para provedores cujo serviço de cancelamento compartilha o endereço de
+/// produção sem marcação de ambiente (como `IPM` e `SAOPAULO`).
+pub(crate) fn exigir_override_cancelamento_homologacao(
+    provedor: &str,
+    motivo: &str,
+    ctx: &ProviderCtx,
+) -> Result<()> {
+    if ctx.ambiente == Ambiente::Homologacao
+        && ctx
+            .endpoint_override
+            .as_deref()
+            .map(str::trim)
+            .is_none_or(str::is_empty)
+    {
+        return Err(MunError::Validacao(format!(
+            "cancelamento {provedor} em homologação exige ProviderCtx::endpoint_override ({motivo})"
+        )));
+    }
+    Ok(())
+}
+
 /// Exige `ctx.codigo_municipio` com 7 dígitos IBGE no cancelamento, evitando
 /// que qualquer provedor assuma um município padrão no XML ou no roteamento.
 pub(crate) fn exigir_ibge_cancelamento<'a>(
@@ -473,6 +495,11 @@ impl MunicipalProvider for SaoPaulo {
         crate::saopaulo::emit(input, ctx, &endpoint).await
     }
     async fn cancelar(&self, input: &CancelInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
+        exigir_override_cancelamento_homologacao(
+            "SAOPAULO",
+            "CancelamentoNFe não distingue homologação de produção no mesmo endereço",
+            ctx,
+        )?;
         let ibge = exigir_ibge_cancelamento("SAOPAULO", ctx)?;
         let endpoint = validar_e_resolver_endpoint("SAOPAULO", Some(ibge), ctx)?;
         crate::saopaulo::cancelar(input, ctx, &endpoint).await

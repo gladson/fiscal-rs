@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - O `Debug` de `CredenciaisProvedor` mascara também o usuário.
 - **Incompatível:** `build_lote_rps` e `build_lote_rps_v2` devolvem `Result`.
+- **Incompatível (cancelamento de São Paulo em homologação):** `SAOPAULO::cancelar` e a função
+  livre `saopaulo::cancelar` agora recusam `Ambiente::Homologacao` sem `endpoint_override` com
+  `MunError::Validacao` antes de qualquer acesso à rede, porque `CancelamentoNFe` usa o mesmo
+  endereço de produção sem distinguir o ambiente. Para testes em homologação, informe um
+  endereço de destino explícito em `ProviderCtx::endpoint_override` (ou use `Ambiente::Producao`
+  em cancelamentos reais).
 - **Incompatível (roteamento dos provedores Tier 1):** `SAOPAULO`, `ISSNet`, `Giss`, `DSF`,
   `WebISS` e `Simpliss` não usam mais endereço ou código IBGE padrão quando o município não está
   mapeado para o provedor ou quando `ctx.codigo_municipio` é omitido no cancelamento e em

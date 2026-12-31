@@ -883,3 +883,58 @@ async fn tier1_simpliss_recusa_municipio_sem_mapeamento_outro_provedor_e_preserv
     assert_eq!(srv_nac.capturadas().len(), 1);
     escopo.assert_nenhuma_tentativa_externa();
 }
+
+#[tokio::test]
+async fn saopaulo_cancelamento_em_homologacao_sem_override_recusa_sem_rede() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let prov = resolve("3550308").unwrap();
+
+    // 1. SAOPAULO::cancelar em homologação sem endpoint_override -> erro tipado pré-rede
+    let mut ctx_hom = ctx_sem_override(Some("3550308"));
+    ctx_hom.ambiente = Ambiente::Homologacao;
+    let err = prov
+        .cancelar(&cancel_input(), &ctx_hom)
+        .await
+        .expect_err("SAOPAULO::cancelar em homologação sem endpoint_override deve ser recusado");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(
+        matches!(err, MunError::Validacao(_)),
+        "esperado MunError::Validacao, veio {err:?}"
+    );
+    assert!(
+        err.to_string().contains("endpoint_override"),
+        "mensagem deve orientar informar endpoint_override: {err}"
+    );
+
+    // 2. Função livre saopaulo::cancelar em homologação sem endpoint_override -> também recusa
+    let err_livre = fiscal_nfse_mun::saopaulo::cancelar(
+        &cancel_input(),
+        &ctx_hom,
+        fiscal_nfse_mun::providers::SaoPaulo::WS,
+    )
+    .await
+    .expect_err("saopaulo::cancelar em homologação sem endpoint_override deve ser recusado");
+    escopo.assert_nenhuma_tentativa_externa();
+    assert!(
+        matches!(err_livre, MunError::Validacao(_)),
+        "esperado MunError::Validacao na função livre, veio {err_livre:?}"
+    );
+
+    // 3. Homologação COM endpoint_override e Produção COM endpoint_override continuam funcionando
+    let soap_ok = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><CancelamentoNFeResponse><RetornoXML>&lt;RetornoCancelamentoNFe&gt;&lt;Cabecalho&gt;&lt;Sucesso&gt;true&lt;/Sucesso&gt;&lt;/Cabecalho&gt;&lt;/RetornoCancelamentoNFe&gt;</RetornoXML></CancelamentoNFeResponse></soap:Body></soap:Envelope>";
+    let srv = MockHttp::iniciar(200, "text/xml; charset=utf-8", soap_ok);
+
+    let out_hom_ov = prov
+        .cancelar(&cancel_input(), &ctx_para(&srv.url, "3550308"))
+        .await
+        .unwrap();
+    assert_eq!(out_hom_ov.status, Status::Cancelado);
+
+    let mut ctx_prod_ov = ctx_para(&srv.url, "3550308");
+    ctx_prod_ov.ambiente = Ambiente::Producao;
+    let out_prod_ov = prov.cancelar(&cancel_input(), &ctx_prod_ov).await.unwrap();
+    assert_eq!(out_prod_ov.status, Status::Cancelado);
+
+    assert_eq!(srv.capturadas().len(), 2);
+    escopo.assert_nenhuma_tentativa_externa();
+}

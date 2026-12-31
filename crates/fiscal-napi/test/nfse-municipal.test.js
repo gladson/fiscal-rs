@@ -722,3 +722,62 @@ test('Tier 1 (ISSNet, Giss, SAOPAULO e Simpliss) recusa município não mapeado 
     await srv.parar()
   }
 })
+
+test('SAOPAULO recusa cancelamento em homologação sem endpointOverride e permite com override ou produção', async () => {
+  tentativasExternas.length = 0
+
+  const cliSpHom = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+    codigoMunicipio: '3550308',
+    ambiente: '2',
+    cnpj: '12345678000190',
+    inscricaoMunicipal: '12345678',
+  })
+  await assert.rejects(
+    () => cliSpHom.cancelar({ numeroNfse: '12345', codigoVerificacao: 'ABCD1234', motivo: 'Teste' }),
+    { code: 'ENTRADA_INVALIDA' },
+  )
+  assert.equal(
+    tentativasExternas.length,
+    0,
+    `nenhuma tentativa externa podia atingir o proxy: ${JSON.stringify(tentativasExternas)}`,
+  )
+
+  const soapOk = '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><CancelamentoNFeResponse><RetornoXML>&lt;RetornoCancelamentoNFe&gt;&lt;Cabecalho&gt;&lt;Sucesso&gt;true&lt;/Sucesso&gt;&lt;/Cabecalho&gt;&lt;/RetornoCancelamentoNFe&gt;</RetornoXML></CancelamentoNFeResponse></soap:Body></soap:Envelope>'
+  const srv = await subir(certificados, () => [200, soapOk, 'text/xml; charset=utf-8'])
+  try {
+    const cliSpHomOv = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+      codigoMunicipio: '3550308',
+      ambiente: '2',
+      cnpj: '12345678000190',
+      inscricaoMunicipal: '12345678',
+      endpointOverride: srv.url,
+      caAdicionalPem: certificados.ca,
+    })
+    const outHom = await cliSpHomOv.cancelar({
+      numeroNfse: '12345',
+      codigoVerificacao: 'ABCD1234',
+      motivo: 'Teste homologacao com mock',
+    })
+    assert.equal(outHom.status, 'cancelado')
+
+    const cliSpProdOv = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+      codigoMunicipio: '3550308',
+      ambiente: '1',
+      cnpj: '12345678000190',
+      inscricaoMunicipal: '12345678',
+      endpointOverride: srv.url,
+      caAdicionalPem: certificados.ca,
+    })
+    const outProd = await cliSpProdOv.cancelar({
+      numeroNfse: '12345',
+      codigoVerificacao: 'ABCD1234',
+      motivo: 'Teste producao com mock',
+    })
+    assert.equal(outProd.status, 'cancelado')
+
+    assert.equal(srv.pedidos.length, 2)
+    assert.equal(tentativasExternas.length, 0)
+  } finally {
+    await srv.parar()
+  }
+})

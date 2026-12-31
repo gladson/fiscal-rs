@@ -30,7 +30,9 @@ use crate::capabilities::{AutenticacaoSuportada, ProviderCapabilities};
 use crate::error::{MunError, Result};
 use crate::model::{Ambiente, CancelInput, EmitInput, EmitOutput, MensagemRetorno, Status};
 use crate::provider::{MunicipalProvider, ProviderCtx};
-use crate::providers::{Endpoints, validar_e_resolver_endpoint};
+use crate::providers::{
+    Endpoints, exigir_override_cancelamento_homologacao, validar_e_resolver_endpoint,
+};
 
 /// **IPM** — Atende.Net (`WNERestServiceNFSe`), XML próprio `<nfse>`.
 pub struct Ipm;
@@ -1060,19 +1062,11 @@ impl MunicipalProvider for Ipm {
     }
 
     async fn cancelar(&self, input: &CancelInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        if ctx.ambiente == Ambiente::Homologacao
-            && ctx
-                .endpoint_override
-                .as_deref()
-                .map(str::trim)
-                .is_none_or(str::is_empty)
-        {
-            return Err(MunError::Validacao(
-                "cancelamento IPM em homologação exige ProviderCtx::endpoint_override \
-                 (a NTE 35/2021 §4.2 e §4.8 não prevê <nfse_teste> no cancelamento)"
-                    .into(),
-            ));
-        }
+        exigir_override_cancelamento_homologacao(
+            "IPM",
+            "a NTE 35/2021 §4.2 e §4.8 não prevê <nfse_teste> no cancelamento",
+            ctx,
+        )?;
         let ibge = ctx
             .codigo_municipio
             .as_deref()
