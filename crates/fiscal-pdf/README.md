@@ -3,6 +3,8 @@
 PDF de documentos fiscais brasileiros em Rust puro, sem navegador nem biblioteca C. Para
 emitir a nota, o ponto de entrada é o crate [`fiscalbr`](https://crates.io/crates/fiscalbr).
 
+**MSRV:** Rust `1.88`.
+
 | Documento | Função | Papel |
 |-----------|--------|-------|
 | DANFE (NF-e) | `render_danfe_xml` | A4, retrato ou paisagem |
