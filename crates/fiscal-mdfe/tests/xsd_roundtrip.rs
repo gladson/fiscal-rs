@@ -1,4 +1,4 @@
-//! Validação ponta a ponta (build + assinatura + XSD oficial MDF-e 3.00).
+//! Validação ponta a ponta (build + QR Code + assinatura + XSD oficial MDF-e 3.00).
 //!
 //! Como `mdfeTiposBasico_v3.00.xsd` declara `<infModal>` com `<xs:any processContents="skip">`,
 //! cada teste valida tanto o envelope `<MDFe>` completo contra `mdfe_v3.00.xsd`
@@ -8,7 +8,7 @@
 use fiscal_core::{FiscalDate, FiscalDateTime, FiscalOffset};
 use fiscal_crypto::certificate::load_certificate;
 use fiscal_mdfe::types::*;
-use fiscal_mdfe::{MDFE_NAMESPACE, build_mdfe_xml, sign_mdfe_xml};
+use fiscal_mdfe::{MDFE_NAMESPACE, build_mdfe_xml, put_mdfe_qr_code, sign_mdfe_xml};
 
 fn test_pfx() -> Vec<u8> {
     let path = concat!(
@@ -38,6 +38,7 @@ fn base_rodo() -> MdfeBuildData {
             c_uf: "43".to_string(),
             tp_amb: "2".to_string(),
             tp_emit: "1".to_string(),
+            tp_transp: None,
             serie: 1,
             n_mdf: 123,
             modal: "1".to_string(),
@@ -53,6 +54,8 @@ fn base_rodo() -> MdfeBuildData {
             }],
             inf_percurso: vec!["SC".to_string()],
             dh_ini_viagem: Some(dh),
+            ind_canal_verde: None,
+            ind_carrega_posterior: None,
         },
         emit: Emit {
             tax_id: "12345678000190".to_string(),
@@ -80,6 +83,8 @@ fn base_rodo() -> MdfeBuildData {
                     tax_id: "12345678000190".to_string(),
                 }],
                 vale_ped: None,
+                inf_contratante: vec![],
+                inf_pag: vec![],
             }),
             veic_tracao: VeicTracao {
                 c_int: None,
@@ -98,16 +103,18 @@ fn base_rodo() -> MdfeBuildData {
                 uf: Some("RS".to_string()),
             },
             veic_reboque: vec![],
+            cod_ag_porto: None,
+            lac_rodo: vec![],
         }),
         inf_doc: InfDoc {
-            inf_mun_descarga: vec![MunDescarga {
-                c_mun: "4205407".to_string(),
-                x_mun: "Florianopolis".to_string(),
-                inf_nfe: vec!["43260312345678000190550010000001231123456780".to_string()],
-                inf_cte: vec![],
-                inf_mdfe: vec![],
-            }],
+            inf_mun_descarga: vec![MunDescarga::with_nfe_keys(
+                "4205407",
+                "Florianopolis",
+                ["43260312345678000190550010000001231123456780"],
+            )],
         },
+        seg: vec![],
+        prod_pred: None,
         tot: Tot {
             q_cte: None,
             q_nfe: Some(1),
@@ -116,16 +123,19 @@ fn base_rodo() -> MdfeBuildData {
             c_unid: "01".to_string(),
             q_carga: 1200.5,
         },
+        lacres: vec![],
+        aut_xml: vec![],
         inf_adic: Some(InfAdic {
             inf_ad_fisco: None,
             inf_cpl: Some("Carga fragil".to_string()),
         }),
+        inf_resp_tec: None,
+        inf_solic_nff: None,
+        inf_paa: None,
         numeric_code: Some("00000001".to_string()),
     }
 }
 
-/// Extrai o elemento do modal dentro de `<infModal versaoModal="3.00">...</infModal>`
-/// e injeta o namespace oficial do MDF-e para validação direta contra o XSD do modal.
 fn extrair_modal_com_ns(xml: &str, tag_modal: &str) -> String {
     let open = format!("<{tag_modal}>");
     let close = format!("</{tag_modal}>");
@@ -144,12 +154,17 @@ fn extrair_modal_com_ns(xml: &str, tag_modal: &str) -> String {
     )
 }
 
-fn validar_completo(data: &MdfeBuildData, ctx: &str) -> String {
+fn validar_completo(data: &MdfeBuildData, com_qr: bool, ctx: &str) -> String {
     let xml = build_mdfe_xml(data).unwrap_or_else(|e| panic!("{ctx}: falha ao gerar XML: {e}"));
     let cert = load_certificate(&test_pfx(), "minhasenha").expect("carregar PFX");
     let signed = sign_mdfe_xml(&xml, &cert.private_key, &cert.certificate).expect("assinar MDF-e");
+    let final_xml = if com_qr {
+        put_mdfe_qr_code(&signed, Some(&cert.private_key)).expect("inserir QR Code MDF-e")
+    } else {
+        signed
+    };
 
-    if let Err(errs) = fiscal_xsd::schemas::mdfe().validate(&signed) {
+    if let Err(errs) = fiscal_xsd::schemas::mdfe().validate(&final_xml) {
         panic!(
             "{ctx} falhou no XSD principal mdfe_v3.00.xsd:\n{}",
             errs.join("\n")
@@ -162,7 +177,7 @@ fn validar_completo(data: &MdfeBuildData, ctx: &str) -> String {
         Modal::Aquav(_) => ("aquav", fiscal_xsd::schemas::mdfe_aquav()),
         Modal::Ferrov(_) => ("ferrov", fiscal_xsd::schemas::mdfe_ferrov()),
     };
-    let modal_xml = extrair_modal_com_ns(&signed, tag_modal);
+    let modal_xml = extrair_modal_com_ns(&final_xml, tag_modal);
     if let Err(errs) = schema_modal.validate(&modal_xml) {
         panic!(
             "{ctx} falhou no XSD do modal <{tag_modal}>:\n{}\nXML modal: {modal_xml}",
@@ -170,7 +185,7 @@ fn validar_completo(data: &MdfeBuildData, ctx: &str) -> String {
         );
     }
 
-    signed
+    final_xml
 }
 
 #[test]
@@ -199,6 +214,8 @@ fn xsd_rodo_com_vale_ped_multiplos_disp_e_reboque_com_prop() {
                 ],
                 categ_comb_veic: Some("06".to_string()),
             }),
+            inf_contratante: vec![],
+            inf_pag: vec![],
         }),
         veic_tracao: VeicTracao {
             c_int: Some("TRAC01".to_string()),
@@ -239,21 +256,280 @@ fn xsd_rodo_com_vale_ped_multiplos_disp_e_reboque_com_prop() {
             tp_car: "02".to_string(),
             uf: Some("SC".to_string()),
         }],
+        cod_ag_porto: Some("AGP123456".to_string()),
+        lac_rodo: vec!["LACRE-RODO-01".to_string()],
     });
 
-    let signed = validar_completo(&data, "MDF-e Rodoviário com valePed e veicReboque+prop");
+    let signed = validar_completo(
+        &data,
+        true,
+        "MDF-e Rodoviário com valePed, veicReboque+prop, codAgPorto e lacRodo",
+    );
 
-    // Garante único <valePed> com dois <disp> e <categCombVeic> ao final.
     assert_eq!(signed.matches("<valePed>").count(), 1);
     assert_eq!(signed.matches("<disp>").count(), 2);
     assert!(signed.contains("<CNPJPg>99888777000166</CNPJPg>"));
     assert!(signed.contains("<CPFPg>12345678909</CPFPg>"));
     assert!(signed.contains("</disp><categCombVeic>06</categCombVeic></valePed>"));
+    assert!(signed.contains("<codAgPorto>AGP123456</codAgPorto>"));
+    assert!(signed.contains("<lacRodo><nLacre>LACRE-RODO-01</nLacre></lacRodo>"));
 
-    // Garante que em <veicReboque>, <prop> aparece antes de <tpCar>.
     let reb_start = signed.find("<veicReboque>").unwrap();
     let reb = &signed[reb_start..];
     assert!(reb.find("<prop>").unwrap() < reb.find("<tpCar>").unwrap());
+}
+
+#[test]
+fn xsd_leiaute_300_completo_todos_os_grupos_e_qrcode_normal() {
+    let mut data = base_rodo();
+    data.ide.tp_transp = Some("1".to_string());
+    data.ide.ind_canal_verde = Some("1".to_string());
+    data.ide.ind_carrega_posterior = Some("1".to_string());
+
+    if let Modal::Rodo(ref mut rodo) = data.modal {
+        let antt = rodo.inf_antt.as_mut().unwrap();
+        antt.inf_contratante = vec![
+            InfContratante {
+                x_nome: Some("Embarcador Brasil S/A".to_string()),
+                doc: DocParticipante::cnpj("11222333000181"),
+                inf_contrato: Some(InfContrato {
+                    nro_contrato: "CTR-2026-001".to_string(),
+                    v_contrato_global: "120000.00".to_string(),
+                }),
+            },
+            InfContratante {
+                x_nome: Some("Foreign Logistics Corp".to_string()),
+                doc: DocParticipante::id_estrangeiro("US99887766"),
+                inf_contrato: None,
+            },
+        ];
+        antt.inf_pag = vec![
+            InfPag {
+                x_nome: Some("Embarcador Brasil S/A".to_string()),
+                doc: DocParticipante::cnpj("11222333000181"),
+                comp: vec![
+                    CompPag {
+                        tp_comp: "04".to_string(),
+                        v_comp: "2000.00".to_string(),
+                        x_comp: None,
+                    },
+                    CompPag {
+                        tp_comp: "99".to_string(),
+                        v_comp: "150.00".to_string(),
+                        x_comp: Some("Taxa de estadia".to_string()),
+                    },
+                ],
+                v_contrato: "2150.00".to_string(),
+                ind_alto_desemp: Some("1".to_string()),
+                ind_pag: "1".to_string(),
+                v_adiant: Some("500.00".to_string()),
+                ind_antecipa_adiant: Some("1".to_string()),
+                inf_prazo: vec![
+                    InfPrazo {
+                        n_parcela: "001".to_string(),
+                        d_venc: "2026-07-04".to_string(),
+                        v_parcela: "825.00".to_string(),
+                    },
+                    InfPrazo {
+                        n_parcela: "002".to_string(),
+                        d_venc: "2026-08-04".to_string(),
+                        v_parcela: "825.00".to_string(),
+                    },
+                ],
+                tp_antecip: Some("2".to_string()),
+                inf_banc: InfBanc::Banco {
+                    cod_banco: "001".to_string(),
+                    cod_agencia: "1234".to_string(),
+                },
+            },
+            InfPag {
+                x_nome: None,
+                doc: DocParticipante::cpf("12345678909"),
+                comp: vec![CompPag {
+                    tp_comp: "04".to_string(),
+                    v_comp: "800.00".to_string(),
+                    x_comp: None,
+                }],
+                v_contrato: "800.00".to_string(),
+                ind_alto_desemp: None,
+                ind_pag: "0".to_string(),
+                v_adiant: None,
+                ind_antecipa_adiant: None,
+                inf_prazo: vec![],
+                tp_antecip: None,
+                inf_banc: InfBanc::Pix {
+                    pix: "financeiro@exemplo.com.br".to_string(),
+                },
+            },
+            InfPag {
+                x_nome: Some("IPEF Frete SA".to_string()),
+                doc: DocParticipante::cnpj("22333444000155"),
+                comp: vec![CompPag {
+                    tp_comp: "01".to_string(),
+                    v_comp: "120.00".to_string(),
+                    x_comp: None,
+                }],
+                v_contrato: "120.00".to_string(),
+                ind_alto_desemp: None,
+                ind_pag: "0".to_string(),
+                v_adiant: None,
+                ind_antecipa_adiant: None,
+                inf_prazo: vec![],
+                tp_antecip: None,
+                inf_banc: InfBanc::Ipef {
+                    cnpj_ipef: "22333444000155".to_string(),
+                },
+            },
+        ];
+    }
+
+    let unid_transp = UnidTransp {
+        tp_unid_transp: "1".to_string(),
+        id_unid_transp: "ABC1D23".to_string(),
+        lac_unid_transp: vec!["LACUT01".to_string()],
+        inf_unid_carga: vec![UnidCarga {
+            tp_unid_carga: "1".to_string(),
+            id_unid_carga: "MSKU1234567".to_string(),
+            lac_unid_carga: vec!["LACUC01".to_string()],
+            qtd_rat: Some("12.50".to_string()),
+        }],
+        qtd_rat: Some("25.000".to_string()),
+    };
+    let peri = Peri {
+        n_onu: "1203".to_string(),
+        x_nome_ae: Some("GASOLINA".to_string()),
+        x_cla_risco: Some("3".to_string()),
+        gr_emb: Some("II".to_string()),
+        q_tot_prod: "500 L".to_string(),
+        q_vol_tipo: Some("2 TAMBORES".to_string()),
+    };
+
+    data.inf_doc = InfDoc {
+        inf_mun_descarga: vec![MunDescarga {
+            c_mun: "4205407".to_string(),
+            x_mun: "Florianopolis".to_string(),
+            inf_cte: vec![InfCte {
+                ch_cte: "43260312345678000190570010000001231123456780".to_string(),
+                seg_cod_barra: Some("123456789012345678901234567890123456".to_string()),
+                ind_reentrega: Some("1".to_string()),
+                inf_unid_transp: vec![unid_transp.clone()],
+                peri: vec![peri.clone()],
+                inf_entrega_parcial: Some(InfEntregaParcial {
+                    qtd_total: "10.0000".to_string(),
+                    qtd_parcial: "4.0000".to_string(),
+                }),
+                prestacao_parcial: Some(PrestacaoParcial {
+                    ind_prestacao_parcial: "1".to_string(),
+                    ch_nfe: vec!["43260312345678000190550010000001231123456780".to_string()],
+                }),
+            }],
+            inf_nfe: vec![InfNfe {
+                ch_nfe: "43260312345678000190550010000001231123456780".to_string(),
+                seg_cod_barra: Some("654321098765432109876543210987654321".to_string()),
+                ind_reentrega: Some("1".to_string()),
+                inf_unid_transp: vec![unid_transp.clone()],
+                peri: vec![peri.clone()],
+            }],
+            inf_mdfe: vec![InfMdfeTransp {
+                ch_mdfe: "43260312345678000190580010000001231123456780".to_string(),
+                ind_reentrega: Some("1".to_string()),
+                inf_unid_transp: vec![unid_transp],
+                peri: vec![peri],
+            }],
+        }],
+    };
+
+    data.seg = vec![Seg {
+        inf_resp: SegInfResp {
+            resp_seg: "2".to_string(),
+            tax_id: Some("11222333000181".to_string()),
+        },
+        inf_seg: Some(SegInfSeg {
+            x_seg: "Seguradora Nacional SA".to_string(),
+            cnpj: "33444555000122".to_string(),
+        }),
+        n_apol: Some("APOL-2026-9988".to_string()),
+        n_aver: vec!["AVERB-0001".to_string(), "AVERB-0002".to_string()],
+    }];
+
+    data.prod_pred = Some(ProdPred {
+        tp_carga: "05".to_string(),
+        x_prod: "Equipamentos industriais".to_string(),
+        c_ean: Some("SEM GTIN".to_string()),
+        ncm: Some("84798999".to_string()),
+        inf_lotacao: Some(InfLotacao {
+            inf_local_carrega: LocalLotacao::Cep {
+                cep: "90010150".to_string(),
+            },
+            inf_local_descarrega: LocalLotacao::Coordenadas {
+                latitude: "-27.594870".to_string(),
+                longitude: "-48.548222".to_string(),
+            },
+        }),
+    });
+
+    data.tot.q_cte = Some(1);
+    data.tot.q_nfe = Some(1);
+    data.tot.q_mdfe = Some(1);
+
+    data.lacres = vec!["LACRE-MDFE-01".to_string(), "LACRE-MDFE-02".to_string()];
+    data.aut_xml = vec!["11222333000181".to_string(), "12345678909".to_string()];
+    data.inf_resp_tec = Some(InfRespTec {
+        cnpj: "44555666000177".to_string(),
+        x_contato: "Suporte Tecnico".to_string(),
+        email: "suporte@exemplo.com.br".to_string(),
+        fone: "5133334444".to_string(),
+        // 20 bytes exatos em Base64 (hash SHA-1 de CSRT + chave)
+        id_csrt: Some("001".to_string()),
+        hash_csrt: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_string()),
+    });
+    data.inf_solic_nff = Some(InfSolicNff {
+        x_solic: "SOLICITACAO-NFF-TESTE".to_string(),
+    });
+    data.inf_paa = Some(InfPaa {
+        cnpj_paa: "55666777000188".to_string(),
+        paa_signature: PaaSignature {
+            signature_value: "AQIDBA==".to_string(),
+            rsa_key_value: RsaKeyValue {
+                modulus: "AQIDBA==".to_string(),
+                exponent: "AQAB".to_string(),
+            },
+        },
+    });
+
+    let signed = validar_completo(
+        &data,
+        true,
+        "MDF-e 3.00 completo com todos os grupos e QR Code normal",
+    );
+
+    assert!(
+        signed.contains(
+            "<infMDFeSupl><qrCodMDFe>https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode?chMDFe="
+        )
+    );
+    assert!(signed.contains("&amp;tpAmb=2</qrCodMDFe></infMDFeSupl><Signature "));
+    assert!(!signed.contains("&amp;sign="));
+    assert!(signed.find("<infCTe>").unwrap() < signed.find("<infNFe>").unwrap());
+    assert!(signed.find("<infNFe>").unwrap() < signed.find("<infMDFeTransp>").unwrap());
+    assert!(signed.find("<seg>").unwrap() < signed.find("<prodPred>").unwrap());
+    assert!(signed.find("<prodPred>").unwrap() < signed.find("<tot>").unwrap());
+    assert!(signed.find("<tot>").unwrap() < signed.find("<lacres>").unwrap());
+    assert!(signed.find("<lacres>").unwrap() < signed.find("<autXML>").unwrap());
+    assert!(signed.find("<infAdic>").unwrap() < signed.find("<infRespTec>").unwrap());
+    assert!(signed.find("<infRespTec>").unwrap() < signed.find("<infSolicNFF>").unwrap());
+    assert!(signed.find("<infSolicNFF>").unwrap() < signed.find("<infPAA>").unwrap());
+}
+
+#[test]
+fn xsd_qrcode_contingencia_com_assinatura_rsa_sha1() {
+    let mut data = base_rodo();
+    data.ide.tp_emis = "2".to_string();
+
+    let signed = validar_completo(&data, true, "MDF-e em contingência com QR Code + &sign=");
+    assert!(signed.contains("&amp;tpAmb=2&amp;sign="));
+    assert!(signed.find("</infMDFe>").unwrap() < signed.find("<infMDFeSupl>").unwrap());
+    assert!(signed.find("</infMDFeSupl>").unwrap() < signed.find("<Signature ").unwrap());
 }
 
 #[test]
@@ -268,7 +544,7 @@ fn xsd_aereo() {
         c_aer_des: "GRU".to_string(),
         d_voo: "2026-06-04".to_string(),
     });
-    validar_completo(&data, "MDF-e Aéreo");
+    validar_completo(&data, true, "MDF-e Aéreo");
 }
 
 #[test]
@@ -295,7 +571,7 @@ fn xsd_aquav() {
         inf_unid_transp_vazia: vec![],
         mmsi: Some("123456789".to_string()),
     });
-    validar_completo(&data, "MDF-e Aquaviário");
+    validar_completo(&data, true, "MDF-e Aquaviário");
 }
 
 #[test]
@@ -331,7 +607,7 @@ fn xsd_ferrov() {
             },
         ],
     });
-    validar_completo(&data, "MDF-e Ferroviário");
+    validar_completo(&data, true, "MDF-e Ferroviário");
 }
 
 #[test]
@@ -340,21 +616,22 @@ fn xsd_emitente_cpf_serie_920_e_validacao_faixa() {
     data.emit.tax_id = "12345678909".to_string();
     data.ide.serie = 920;
 
-    let signed = validar_completo(&data, "MDF-e emitente CPF série 920");
+    let signed = validar_completo(&data, true, "MDF-e emitente CPF série 920");
     assert!(signed.contains("<emit><CPF>12345678909</CPF>"));
     assert!(!signed.contains("<emit><CNPJ>"));
 
-    // Chave de acesso contém o CPF com zero-padding à esquerda para 14 dígitos.
     let id_start = signed.find("Id=\"MDFe").unwrap() + "Id=\"MDFe".len();
     let key = &signed[id_start..id_start + 44];
     assert_eq!(&key[6..20], "00012345678909");
 
-    // Fora da faixa 920..=969 em tpEmis=1 deve falhar.
     data.ide.serie = 1;
     let err = build_mdfe_xml(&data).unwrap_err();
     assert!(err.to_string().contains("920..=969"));
 
-    // No Regime Especial NFF (tpEmis=3), emitente CPF aceita série fora de 920..=969.
     data.ide.tp_emis = "3".to_string();
-    validar_completo(&data, "MDF-e emitente CPF Regime Especial NFF (tpEmis=3)");
+    validar_completo(
+        &data,
+        true,
+        "MDF-e emitente CPF Regime Especial NFF (tpEmis=3)",
+    );
 }

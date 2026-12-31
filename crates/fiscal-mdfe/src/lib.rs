@@ -1,14 +1,10 @@
-//! Types and XML generation for the Brazilian **MDF-e** (Manifesto Eletrônico
-//! de Documentos Fiscais), fiscal document **model 58**, leiaute **3.00**.
+//! Tipos, geração XML, QR Code, protocolação e validação para o **MDF-e**
+//! (Manifesto Eletrônico de Documentos Fiscais), modelo **58**, leiaute **3.00**.
 //!
-//! `fiscal-mdfe` mirrors the structure of [`fiscal_core`]: strongly-typed data
-//! structures for each XML block, an access-key builder, and a string-based XML
-//! builder that produces a schema-ordered `<MDFe>` document.
+//! Todos os quatro modais de transporte são suportados via `Modal`: rodoviário
+//! (`infModal/rodo`), aéreo (`aereo`), aquaviário (`aquav`) e ferroviário (`ferrov`).
 //!
-//! All four transport modals are supported via `Modal`: road
-//! (`infModal/rodo`), air (`aereo`), waterway (`aquav`), and rail (`ferrov`).
-//!
-//! # Example
+//! # Exemplo
 //!
 //! ```
 //! use fiscal_mdfe::{build_mdfe_xml, types::*};
@@ -19,27 +15,33 @@
 //! # Ok(()) }
 //! ```
 
-/// 44-digit MDF-e access key (chave de acesso) generation and parsing.
+/// Geração e composição da chave de acesso de 44 dígitos do MDF-e.
 pub mod access_key;
-/// String-based XML builder that assembles a complete `<MDFe>` document.
+/// Builder XML do documento `<MDFe>` no leiaute 3.00.
 pub mod builder;
-/// Enveloped XML-DSig signing of the `<infMDFe>` element (RSA-SHA1).
+/// Montagem dos envelopes de protocolação `<mdfeProc>` e `<procEventoMDFe>`.
+pub mod complement;
+/// Geração e inserção do QR Code do MDF-e (`<infMDFeSupl><qrCodMDFe>`).
+pub mod qrcode;
+/// Assinatura XML-DSig do elemento `<infMDFe>`.
 pub mod signing;
-/// Public data structures for the MDF-e XML blocks.
+/// Estruturas de dados públicas para os blocos do MDF-e 3.00.
 pub mod types;
-/// Structural validation of an MDF-e XML before transmission.
+/// Validação estrutural pré-transmissão de documentos MDF-e.
 pub mod validate;
 
 pub use access_key::{MdfeAccessKey, build_mdfe_access_key};
 pub use builder::build_mdfe_xml;
+pub use complement::{attach_mdfe_event_protocol, attach_mdfe_protocol};
+pub use qrcode::{MDFE_QRCODE_URL, build_mdfe_qr_code_url, put_mdfe_qr_code};
 pub use signing::{sign_mdfe_xml, sign_mdfe_xml_with_algorithm};
 pub use validate::validate_mdfe_xml;
 
-/// MDF-e XML namespace (`xmlns`).
+/// Namespace XML oficial do MDF-e (`xmlns`).
 pub const MDFE_NAMESPACE: &str = "http://www.portalfiscal.inf.br/mdfe";
 
-/// MDF-e layout version emitted by this crate.
+/// Versão do leiaute MDF-e emitida por este crate.
 pub const MDFE_VERSION: &str = "3.00";
 
-/// Fiscal document model for the MDF-e.
+/// Modelo do documento fiscal para o MDF-e.
 pub const MDFE_MODEL: &str = "58";
