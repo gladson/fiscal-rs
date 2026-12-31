@@ -261,6 +261,7 @@ Reproduza você mesmo:
 | [`fiscalbr-nfse-via`](crates/fiscal-nfse-via) | **Experimental.** NFS-e Via (pedágio), leiaute 1.01 | [![](https://img.shields.io/crates/v/fiscalbr-nfse-via.svg)](https://crates.io/crates/fiscalbr-nfse-via) |
 | [`fiscalbr-ini`](crates/fiscal-ini) | Leitura de INI de NF-e, NFC-e, MDF-e e NFS-e | [![](https://img.shields.io/crates/v/fiscalbr-ini.svg)](https://crates.io/crates/fiscalbr-ini) |
 | [`fiscalbr-ibscbs`](crates/fiscal-ibscbs) | **Experimental.** Alíquotas, cálculo e tabelas do IBS e da CBS | [![](https://img.shields.io/crates/v/fiscalbr-ibscbs.svg)](https://crates.io/crates/fiscalbr-ibscbs) |
+| [`fiscalbr-pdf`](crates/fiscal-pdf) | PDF do DANFE e do DANFCE | [![](https://img.shields.io/crates/v/fiscalbr-pdf.svg)](https://crates.io/crates/fiscalbr-pdf) |
 | [`@immensa3g/fiscalbr`](crates/fiscal-napi) | Binding para Node.js | [![](https://img.shields.io/npm/v/@immensa3g/fiscalbr.svg)](https://www.npmjs.com/package/@immensa3g/fiscalbr) |
 
 O `fiscalbr-nfse-via` é experimental: não foi validado no Ambiente Nacional, e as rotas e
