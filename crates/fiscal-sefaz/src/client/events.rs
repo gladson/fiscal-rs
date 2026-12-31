@@ -5,7 +5,8 @@ use fiscal_core::types::SefazEnvironment;
 
 use crate::request_builders;
 use crate::response_parsers::{
-    self, CadastroResponse, CancellationResponse, DistDFeResponse, StatusResponse,
+    self, CadastroResponse, CancellationResponse, DistDFeResponse, InutilizacaoResponse,
+    StatusResponse,
 };
 use crate::services::SefazService;
 
@@ -109,6 +110,23 @@ impl SefazClient {
             .await
     }
 
+    /// Envia pedido de inutilização (`NFeInutilizacao4`) e retorna a resposta tipada
+    /// [`InutilizacaoResponse`].
+    ///
+    /// # Errors
+    ///
+    /// Retorna [`FiscalError::Network`] em falha de transporte ou
+    /// [`FiscalError::XmlParsing`] se a resposta estiver malformada.
+    pub async fn inutilize_parsed(
+        &self,
+        uf: &str,
+        environment: SefazEnvironment,
+        signed_inut_xml: &str,
+    ) -> Result<InutilizacaoResponse, FiscalError> {
+        let raw = self.inutilize(uf, environment, signed_inut_xml).await?;
+        response_parsers::parse_inutilizacao_response(&raw)
+    }
+
     /// Submit a manifestacao do destinatario event (`RecepcaoEvento4`).
     ///
     /// Routes to the Ambiente Nacional (AN) endpoint. Valid event types:
@@ -142,7 +160,30 @@ impl SefazClient {
         let raw = self
             .send_an(SefazService::RecepcaoEvento, environment, &signed_xml)
             .await?;
-        response_parsers::parse_cancellation_response(&raw)
+        let mut resp = response_parsers::parse_cancellation_response(&raw)?;
+        resp.signed_event_xml = signed_xml;
+        resp.raw_response = raw;
+        Ok(resp)
+    }
+
+    /// Consulta a distribuição de DF-e (`NFeDistribuicaoDFe`) usando consulta tipada
+    /// [`request_builders::DistDFeQuery`], sem ambiguidade entre `distNSU` e `consNSU`.
+    ///
+    /// # Errors
+    ///
+    /// Retorna [`FiscalError::Network`] em falha de transporte ou
+    /// [`FiscalError::XmlParsing`] se a resposta estiver malformada.
+    pub async fn dist_dfe_query(
+        &self,
+        uf: &str,
+        environment: SefazEnvironment,
+        tax_id: &str,
+        query: request_builders::DistDFeQuery<'_>,
+    ) -> Result<DistDFeResponse, FiscalError> {
+        let request_xml =
+            request_builders::build_dist_dfe_query_request(uf, tax_id, query, environment);
+        let raw = self.send_dist_dfe_raw(environment, &request_xml).await?;
+        response_parsers::parse_dist_dfe_response(&raw)
     }
 
     /// Query the distribution of fiscal documents (DF-e) from the national
@@ -225,7 +266,10 @@ impl SefazClient {
         let raw = self
             .send_an(SefazService::RecepcaoEvento, environment, &signed_xml)
             .await?;
-        response_parsers::parse_cancellation_response(&raw)
+        let mut resp = response_parsers::parse_cancellation_response(&raw)?;
+        resp.signed_event_xml = signed_xml;
+        resp.raw_response = raw;
+        Ok(resp)
     }
 
     /// Check EPEC NFC-e service status (`EPECStatusServico`, SP only).
@@ -299,7 +343,10 @@ impl SefazClient {
                 65,
             )
             .await?;
-        response_parsers::parse_cancellation_response(&raw)
+        let mut resp = response_parsers::parse_cancellation_response(&raw)?;
+        resp.signed_event_xml = signed_xml;
+        resp.raw_response = raw;
+        Ok(resp)
     }
 
     /// Cancel an NFC-e by substitution (`RecepcaoEvento4`, tpEvento=110112).
@@ -354,7 +401,10 @@ impl SefazClient {
                 65,
             )
             .await?;
-        response_parsers::parse_cancellation_response(&raw)
+        let mut resp = response_parsers::parse_cancellation_response(&raw)?;
+        resp.signed_event_xml = signed_xml;
+        resp.raw_response = raw;
+        Ok(resp)
     }
 
     /// Download an NF-e by its 44-digit access key (`NFeDistribuicaoDFe`).
@@ -450,7 +500,10 @@ impl SefazClient {
             self.send(SefazService::RecepcaoEvento, uf, environment, &signed_xml)
                 .await?
         };
-        response_parsers::parse_cancellation_response(&raw)
+        let mut resp = response_parsers::parse_cancellation_response(&raw)?;
+        resp.signed_event_xml = signed_xml;
+        resp.raw_response = raw;
+        Ok(resp)
     }
 
     /// Send a batch of manifestação do destinatário events.
@@ -550,6 +603,9 @@ impl SefazClient {
                 &signed_xml,
             )
             .await?;
-        response_parsers::parse_cancellation_response(&raw)
+        let mut resp = response_parsers::parse_cancellation_response(&raw)?;
+        resp.signed_event_xml = signed_xml;
+        resp.raw_response = raw;
+        Ok(resp)
     }
 }

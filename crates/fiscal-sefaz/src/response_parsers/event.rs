@@ -82,4 +82,30 @@ mod tests {
         assert_eq!(resp.status_code, "135");
         assert_eq!(resp.protocol_number.as_deref(), Some("141240000099999"));
     }
+
+    #[test]
+    fn to_proc_evento_xml_anexa_protocolo_evento() {
+        let signed_event = concat!(
+            r#"<envEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><idLote>1</idLote>"#,
+            r#"<evento versao="1.00"><infEvento Id="ID1101113526011234567800019555001000000001100000001001">"#,
+            r#"<tpEvento>110111</tpEvento></infEvento></evento></envEvento>"#
+        );
+        let raw_response = concat!(
+            r#"<retEnvEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><idLote>1</idLote>"#,
+            r#"<retEvento versao="1.00"><infEvento><cStat>135</cStat>"#,
+            r#"<xMotivo>Evento registrado</xMotivo><tpEvento>110111</tpEvento>"#,
+            r#"<nProt>135260000000001</nProt></infEvento></retEvento></retEnvEvento>"#
+        );
+
+        let mut resp = parse_cancellation_response(raw_response).unwrap();
+        assert!(resp.to_proc_evento_xml().is_err());
+
+        resp.signed_event_xml = signed_event.to_string();
+        resp.raw_response = raw_response.to_string();
+
+        let proc_xml = resp.to_proc_evento_xml().unwrap();
+        assert!(proc_xml.contains("<procEventoNFe"));
+        assert!(proc_xml.contains("<evento"));
+        assert!(proc_xml.contains("<retEvento"));
+    }
 }
