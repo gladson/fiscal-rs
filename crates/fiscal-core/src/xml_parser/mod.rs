@@ -22,7 +22,6 @@
 //! `InvoiceBuildData` foi feito para emitir e guarda menos do que um XML pode trazer. O que não
 //! cabe nele fica em [`ParsedNFe::totals`] e [`ParsedNFe::item_details`], com o texto do XML:
 //!
-//! - a base do ICMS próprio, que na emissão é sempre o valor do produto;
 //! - os campos do ICMS sem par em `InvoiceItemData`, como `pDif` e `vBCSTRet`;
 //! - `vUnCom` e `vUnTrib` com mais de duas casas, arredondados em `InvoiceItemData`.
 //!

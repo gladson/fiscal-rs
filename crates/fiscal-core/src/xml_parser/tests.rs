@@ -1006,7 +1006,8 @@ fn nfce_em_contingencia() -> InvoiceBuildData {
     });
     n.recipient = None;
     n.issuer.tax_regime = TaxRegime::SimplesNacional;
-    n.items = vec![item_com_icms(1, "500"), item_com_icms(2, "900")];
+    let com_base = item_com_icms(2, "900").icms_v_bc(Cents(8_000));
+    n.items = vec![item_com_icms(1, "500"), com_base];
     n
 }
 
@@ -1081,6 +1082,28 @@ fn todas_as_situacoes_do_icms_vao_e_voltam() {
             n.items = vec![item_com_icms(1, situacao)];
             let lida = ida_e_volta(&n);
             assert_eq!(lida.invoice.items[0].icms_cst, *situacao);
+        }
+    }
+}
+
+#[test]
+fn base_do_icms_so_e_preenchida_quando_difere_do_produto() {
+    for situacao in ["00", "10", "20", "51", "70", "90", "900"] {
+        for (base, esperada) in [
+            (None, None),
+            (Some(Cents(10_000)), None),
+            (Some(Cents(8_000)), Some(Cents(8_000))),
+            (Some(Cents(0)), Some(Cents(0))),
+        ] {
+            let mut n = nota(InvoiceModel::Nfe, SchemaVersion::PL009);
+            if situacao == "900" {
+                n.issuer.tax_regime = TaxRegime::SimplesNacional;
+            }
+            n.items = vec![item_com_icms(1, situacao)];
+            n.items[0].icms_v_bc = base;
+            let lida = ida_e_volta(&n);
+            assert_eq!(lida.invoice.items[0].icms_v_bc, esperada, "{situacao}");
+            assert_eq!(lida.totals.v_bc, Some(base.unwrap_or(Cents(10_000))));
         }
     }
 }

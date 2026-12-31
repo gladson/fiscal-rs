@@ -302,6 +302,8 @@ fn read_icms(item: &mut InvoiceItemData, icms: &XmlNode) -> Result<(), FiscalErr
         .ok_or_else(|| icms.missing("CST"))?;
     item.icms_rate = icms.rate("pICMS")?.unwrap_or(Rate(0));
     item.icms_amount = icms.cents("vICMS")?.unwrap_or(Cents(0));
+    // Sem `icms_v_bc`, a emissão usa o valor do produto.
+    item.icms_v_bc = icms.cents("vBC")?.filter(|base| *base != item.total_price);
     item.icms_mod_bc = icms.parse_value("modBC")?;
     item.icms_red_bc = icms.rate("pRedBC")?;
     item.icms_mod_bc_st = icms.parse_value("modBCST")?;

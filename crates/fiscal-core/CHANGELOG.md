@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   continua sendo o `vProd`.
 - Módulo `xml_parser`: `parse_nfe_xml` lê uma NF-e ou NFC-e emitida (`<NFe>` ou `<nfeProc>`)
   para `InvoiceBuildData`, com protocolo, cancelamento, QR Code e os totais do XML. Os limites
-  do modelo estão na documentação do módulo. `XmlNode` serve para ler outros documentos.
+  do modelo estão na documentação do módulo. A base do ICMS vai para `icms_v_bc` quando difere
+  do valor do produto. `XmlNode` serve para ler outros documentos.
 - `CalculationMethod::RtcByDate`: opção em que `vItem` e `vNFTot` só somam IBS, CBS e IS a
   partir de 01/03/2027, e os dois sempre batem entre si, como pedem as regras VB01-10,
   VB01-20 e W60-10. Vale para quem usa `V1` ou `V2`, que calculam o mesmo `vNF`. O padrão não
