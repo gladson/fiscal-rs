@@ -100,11 +100,16 @@ pub struct EnderecoNacional {
     pub c_mun: String,
     pub cep: String,
 }
+/// Endereço no exterior (`TCEnderExt`). O leiaute exige os quatro campos.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnderecoExterior {
+    /// Código ISO do país (`cPais`), com 2 letras.
     pub c_pais: String,
+    /// Código postal no exterior (`cEndPost`). Obrigatório no leiaute.
     pub c_end: Option<String>,
+    /// Cidade (`xCidade`).
     pub x_cidade: String,
+    /// Estado, província ou região (`xEstProvReg`). Obrigatório no leiaute.
     pub x_est: Option<String>,
 }
 
@@ -1276,30 +1281,39 @@ fn validate_end(field: &'static str, end: &Endereco) -> Result<(), BuildError> {
                 value: "endereço nacional incompleto".into(),
             })
         }
-        (None, Some(x)) if x.c_pais.is_empty() || x.x_cidade.is_empty() => Err(BuildError {
-            field,
-            rule: "endExt exige cPais/xCidade",
-            value: "endereço exterior incompleto".into(),
-        }),
+        (None, Some(x))
+            if [
+                Some(&x.c_pais),
+                x.c_end.as_ref(),
+                Some(&x.x_cidade),
+                x.x_est.as_ref(),
+            ]
+            .iter()
+            .any(|campo| campo.is_none_or(|v| v.is_empty())) =>
+        {
+            Err(BuildError {
+                field,
+                rule: "endExt exige cPais/cEndPost/xCidade/xEstProvReg",
+                value: "endereço exterior incompleto".into(),
+            })
+        }
         _ => Ok(()),
     }
 }
 
 fn validate_decimal(field: &'static str, value: &str, integer: usize) -> Result<(), BuildError> {
-    let valid = if value == "0" || value == "0.00" {
-        true
-    } else if let Some((whole, fraction)) = value.split_once('.') {
-        !whole.is_empty()
-            && whole.len() <= integer
-            && !whole.starts_with('0')
-            && whole.chars().all(|c| c.is_ascii_digit())
-            && fraction.len() == 2
-            && fraction.chars().all(|c| c.is_ascii_digit())
-    } else {
-        value.len() <= integer
-            && !value.starts_with('0')
-            && value.chars().all(|c| c.is_ascii_digit())
+    // Mesmo padrão dos tipos `TSDec*V2`: parte inteira sem zero à esquerda (o zero
+    // sozinho vale) e, se houver ponto, exatamente duas casas.
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (value, None),
     };
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let valid = !whole.is_empty()
+        && whole.len() <= integer
+        && digits(whole)
+        && (whole == "0" || !whole.starts_with('0'))
+        && fraction.is_none_or(|f| f.len() == 2 && digits(f));
     if valid {
         Ok(())
     } else {
@@ -1525,11 +1539,11 @@ fn build_end(e: &Endereco) -> String {
     } else if let Some(x) = &e.exterior {
         let mut c = vec![text("cPais", &x.c_pais)];
         if let Some(v) = &x.c_end {
-            c.push(text("cEnd", v));
+            c.push(text("cEndPost", v));
         }
         c.push(text("xCidade", &x.x_cidade));
         if let Some(v) = &x.x_est {
-            c.push(text("xEst", v));
+            c.push(text("xEstProvReg", v));
         }
         tag("endExt", &[], TagContent::Children(c))
     } else {

@@ -521,3 +521,82 @@ fn obra_e_evento_com_endereco_e_deserializacao_retrocompativel() {
     assert!(roundtrip.serv.com_ext.is_none());
     assert!(roundtrip.valores.v_desc_cond_incond.is_none());
 }
+
+fn validar(xml: &str) {
+    fiscal_xsd::schemas::dps_102()
+        .validate(xml)
+        .unwrap_or_else(|e| panic!("{xml}\n{}", e.join("\n")));
+}
+
+#[test]
+fn decimais_seguem_o_padrao_do_xsd() {
+    // Percentual (`TSDec3V2`) e valor (`TSDec15V2`) entre 0 e 1.
+    for valor in ["0", "0.00", "0.01", "0.50", "0.99", "1.00", "1", "100.00"] {
+        let mut data = sample();
+        data.valores.v_serv = valor.into();
+        data.valores.trib.as_mut().unwrap().tot_trib = Some(TotTrib::Percentuais {
+            p_tot_trib_fed: valor.into(),
+            p_tot_trib_est: valor.into(),
+            p_tot_trib_mun: valor.into(),
+        });
+        let xml = build_dps_xml(&data).unwrap_or_else(|e| panic!("{valor}: {e:?}"));
+        assert!(xml.contains(&format!("<vServ>{valor}</vServ>")));
+        validar(&xml);
+    }
+    for valor in [
+        "", ".50", "00.50", "01.00", "0.5", "0.500", "0.", "00", "01", "-0.50", "0,50", "0.5a",
+    ] {
+        let mut data = sample();
+        data.valores.v_serv = valor.into();
+        let erro = build_dps_xml(&data).unwrap_err();
+        assert_eq!(erro.field, "valores.v_serv", "{valor:?}");
+    }
+}
+
+fn no_exterior(c_end: Option<&str>, x_est: Option<&str>) -> DpsBuildData {
+    let mut data = sample();
+    data.toma = Some(Pessoa {
+        doc: Documento::Nif("PT501442600".into()),
+        x_nome: Some("Cliente do Exterior".into()),
+        end: Some(Endereco {
+            nacional: None,
+            exterior: Some(EnderecoExterior {
+                c_pais: "PT".into(),
+                c_end: c_end.map(Into::into),
+                x_cidade: "Lisboa".into(),
+                x_est: x_est.map(Into::into),
+            }),
+            x_lgr: "Rua do Carmo".into(),
+            nro: "8".into(),
+            x_cpl: None,
+            x_bairro: "Chiado".into(),
+        }),
+        fone: None,
+        email: None,
+    });
+    data
+}
+
+#[test]
+fn endereco_no_exterior_passa_no_xsd() {
+    let xml = build_dps_xml(&no_exterior(Some("1200-093"), Some("Lisboa"))).unwrap();
+    assert!(xml.contains(
+        "<endExt><cPais>PT</cPais><cEndPost>1200-093</cEndPost><xCidade>Lisboa</xCidade>\
+         <xEstProvReg>Lisboa</xEstProvReg></endExt>"
+    ));
+    validar(&xml);
+}
+
+#[test]
+fn endereco_no_exterior_exige_os_campos_do_leiaute() {
+    for (c_end, x_est) in [
+        (None, Some("Lisboa")),
+        (Some("1200-093"), None),
+        (Some(""), Some("Lisboa")),
+        (Some("1200-093"), Some("")),
+    ] {
+        let erro = build_dps_xml(&no_exterior(c_end, x_est)).unwrap_err();
+        assert_eq!(erro.field, "toma.end");
+        assert_eq!(erro.rule, "endExt exige cPais/cEndPost/xCidade/xEstProvReg");
+    }
+}
