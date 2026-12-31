@@ -10,6 +10,8 @@
 //!
 //! The [`status_codes`] module from `fiscal-core` is re-exported for convenience.
 
+/// Cliente SVRS, builders de requisição e parsers de resposta para o MDF-e 3.00.
+pub mod mdfe;
 /// XML request builders for SEFAZ web services.
 pub mod request_builders;
 /// SEFAZ XML response parsers and typed result structs.

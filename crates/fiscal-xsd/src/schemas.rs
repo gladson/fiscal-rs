@@ -8,7 +8,12 @@
 mod mdfe_300;
 
 #[cfg(feature = "mdfe")]
-pub use mdfe_300::{mdfe, mdfe_aereo, mdfe_aquav, mdfe_ferrov, mdfe_rodo};
+pub use mdfe_300::{
+    mdfe, mdfe_aereo, mdfe_aquav, mdfe_cons_nao_enc, mdfe_cons_sit, mdfe_cons_stat_serv,
+    mdfe_dist_dfe, mdfe_ev_alteracao_pagto, mdfe_ev_canc, mdfe_ev_confirma_serv, mdfe_ev_enc,
+    mdfe_ev_inc_condutor, mdfe_ev_inc_dfe, mdfe_ev_pagto_oper, mdfe_evento, mdfe_ferrov, mdfe_proc,
+    mdfe_proc_evento, mdfe_rodo,
+};
 
 #[cfg(feature = "nfe")]
 mod nfe_400;
