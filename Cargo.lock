@@ -641,6 +641,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fiscalbr-ini"
+version = "0.1.0"
+dependencies = [
+ "fiscalbr-core",
+ "fiscalbr-mdfe",
+ "fiscalbr-nfse",
+ "fiscalbr-nfse-mun",
+ "fiscalbr-sefaz",
+ "fiscalbr-xsd",
+]
+
+[[package]]
 name = "fiscalbr-mdfe"
 version = "0.1.5"
 dependencies = [

@@ -180,6 +180,8 @@ dela e só chegam aos pacotes na próxima publicação:
   pelo ADN: no `fiscalbr-nfse`, na feature `national-client`
   ([#45](https://github.com/gladson/fiscal-rs/pull/45)), e no pacote npm
   ([#46](https://github.com/gladson/fiscal-rs/pull/46)).
+- Leitura de arquivos INI de NF-e, NFC-e, MDF-e, NFS-e e eventos, no crate novo
+  [`fiscalbr-ini`](crates/fiscal-ini).
 
 ## Migração para fiscalbr
 
@@ -257,6 +259,7 @@ Reproduza você mesmo:
 | [`fiscalbr-nfse`](crates/fiscal-nfse) | NFS-e Nacional | [![](https://img.shields.io/crates/v/fiscalbr-nfse.svg)](https://crates.io/crates/fiscalbr-nfse) |
 | [`fiscalbr-nfse-mun`](crates/fiscal-nfse-mun) | NFS-e de sistemas municipais | [![](https://img.shields.io/crates/v/fiscalbr-nfse-mun.svg)](https://crates.io/crates/fiscalbr-nfse-mun) |
 | [`fiscalbr-nfse-via`](crates/fiscal-nfse-via) | **Experimental.** NFS-e Via (pedágio), leiaute 1.01 | [![](https://img.shields.io/crates/v/fiscalbr-nfse-via.svg)](https://crates.io/crates/fiscalbr-nfse-via) |
+| [`fiscalbr-ini`](crates/fiscal-ini) | Leitura de INI de NF-e, NFC-e, MDF-e e NFS-e | [![](https://img.shields.io/crates/v/fiscalbr-ini.svg)](https://crates.io/crates/fiscalbr-ini) |
 | [`fiscalbr-ibscbs`](crates/fiscal-ibscbs) | **Experimental.** Alíquotas, cálculo e tabelas do IBS e da CBS | [![](https://img.shields.io/crates/v/fiscalbr-ibscbs.svg)](https://crates.io/crates/fiscalbr-ibscbs) |
 | [`@immensa3g/fiscalbr`](crates/fiscal-napi) | Binding para Node.js | [![](https://img.shields.io/npm/v/@immensa3g/fiscalbr.svg)](https://www.npmjs.com/package/@immensa3g/fiscalbr) |
 
