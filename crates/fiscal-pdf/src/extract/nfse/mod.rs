@@ -1,5 +1,6 @@
 //! Dados do DANFSe, do padrão nacional e dos sistemas municipais.
 
+mod abrasf_ibs_cbs;
 mod municipal;
 mod national;
 

@@ -69,6 +69,8 @@ No modelo novo, os preços dos itens incluem IBS, CBS e Imposto Seletivo quando 
 - **Municipal**, no padrão ABRASF ou de São Paulo: usa os mesmos quadros, sem os que só existem no
   nacional, e continua em outra folha se a discriminação for longa. O QR Code leva ao endereço do
   XML, ao do portal de São Paulo ou ao de `consult_url`. Sem endereço, não há QR Code.
+  O quadro do IBS e da CBS sai se a nota traz os grupos do padrão nacional (`IBSCBS` ou
+  `IBSCBSTotal`) que os provedores acrescentam ao ABRASF.
 
 O XML deve ter uma única nota. No XML de São Paulo não há o valor líquido, que sai em branco.
 

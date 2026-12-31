@@ -456,3 +456,110 @@ fn visualiza_antes_de_emitir() {
     let pdf = Pdf::ler(render_danfse(&doc, &DanfseOptions::default()).unwrap());
     confere(&pdf.texto(), &["Oficina Ltda", "Consultoria", "R$ 15,00"]);
 }
+
+/// Os grupos do padrão nacional dentro do ABRASF, na forma em que os provedores os publicam.
+#[test]
+fn ibs_cbs_na_abrasf() {
+    let classe = "<CST>200</CST><cClassTrib>200034</cClassTrib>";
+    let taxas = |uf: [&str; 3], cbs: [&str; 3]| {
+        let [p, red, efetiva] = uf;
+        let [p_cbs, red_cbs, efetiva_cbs] = cbs;
+        format!(
+            "<uf><pIBSUF>{p}</pIBSUF><pRedAliqUF>{red}</pRedAliqUF><pAliqEfetUF>{efetiva}</pAliqEfetUF></uf>\
+             <mun><pIBSMun>0.00</pIBSMun><pAliqEfetMun>0.00</pAliqEfetMun></mun>\
+             <fed><pCBS>{p_cbs}</pCBS><pRedAliqCBS>{red_cbs}</pRedAliqCBS><pAliqEfetCBS>{efetiva_cbs}</pAliqEfetCBS></fed>"
+        )
+    };
+    let nota = abrasf("Suporte", "5.00");
+    // Como no padrão nacional: a classificação na declaração e o cálculo em InfNfse.
+    let nacional = nota
+        .replace(
+            "</InfDeclaracaoPrestacaoServico>",
+            &format!(
+                "<IBSCBS><finNFSe>0</finNFSe><indFinal>0</indFinal><cIndOp>100301</cIndOp><indDest>0</indDest>\
+                 <valores><trib><gIBSCBS>{classe}</gIBSCBS></trib></valores></IBSCBS></InfDeclaracaoPrestacaoServico>"
+            ),
+        )
+        .replace(
+            "</InfNfse>",
+            &format!(
+                "<IBSCBS><cLocalidadeIncid>3552205</cLocalidadeIncid><xLocalidadeIncid>Sorocaba</xLocalidadeIncid>\
+                 <pRedutor>0.00</pRedutor><valores><vBC>913.50</vBC>{}</valores><totCIBS><vTotNF>938.66</vTotNF>\
+                 <gIBS><vIBSTot>0.37</vIBSTot><gIBSUFTot><vDifUF>0.00</vDifUF><vIBSUF>0.37</vIBSUF></gIBSUFTot>\
+                 <gIBSMunTot><vDifMun>0.00</vDifMun><vIBSMun>0.00</vIBSMun></gIBSMunTot></gIBS>\
+                 <gCBS><vDifCBS>0.00</vDifCBS><vCBS>3.29</vCBS></gCBS></totCIBS></IBSCBS></InfNfse>",
+                taxas(["0.10", "60.00", "0.04"], ["0.90", "60.00", "0.36"])
+            ),
+        );
+    // A classificação e a base no serviço, o cálculo em IBSCBSTotal e as alíquotas em fração.
+    let no_servico = nota
+        .replace(
+            "</Valores><IssRetido>",
+            &format!(
+                "<IBSCBS><cIndOp>100301</cIndOp><gIBSCBS>{classe}<cLocalidadeIncid>3552205</cLocalidadeIncid>\
+                 <vBC>913.50</vBC></gIBSCBS></IBSCBS></Valores><IssRetido>"
+            ),
+        )
+        .replace("<ValorPis>6.50</ValorPis><ValorCofins>30.00</ValorCofins>", "")
+        .replace(
+            "<ValorIr>",
+            "<tribFed><piscofins><vPis>6.50</vPis><vCofins>30.00</vCofins></piscofins></tribFed><ValorIr>",
+        )
+        .replace(
+            "</InfNfse>",
+            &format!(
+                "<IBSCBSTotal><xLocalidadeIncid>Sorocaba</xLocalidadeIncid><valores>{}</valores>\
+                 <totCIBS><vTotNF>938.66</vTotNF></totCIBS><gIBS><vIBSTot>0.37</vIBSTot></gIBS>\
+                 <gIBSUFTot><vIBSUF>0.37</vIBSUF></gIBSUFTot><gIBSMunTot><vIBSMun>0.00</vIBSMun></gIBSMunTot>\
+                 <gCBS><vCBS>3.29</vCBS></gCBS></IBSCBSTotal></InfNfse>",
+                taxas(["0.0010", "0.6000", "0.0004"], ["0.0090", "0.6000", "0.0036"])
+            ),
+        );
+    for (nome, xml) in [
+        ("abrasf-ibscbs", nacional),
+        ("abrasf-ibscbs-servico", no_servico),
+    ] {
+        let texto = gerar(nome, &xml, &DanfseOptions::default()).texto();
+        confere(
+            &texto,
+            &[
+                "TRIBUTAÇÃO IBS / CBS",
+                "200 / 200034",
+                "100301 / 3552205 / Sorocaba / SP",
+                // ISS, PIS e COFINS.
+                "R$ 86,50",
+                "R$ 913,50",
+                "60,00% / - / 60,00%",
+                "0,10% / 0,00%",
+                "0,04%",
+                "0,90%",
+                "0,36%",
+                "R$ 0,37",
+                "R$ 3,29",
+                "R$ 3,66",
+                "VALOR LÍQUIDO DA NFS-e + IBS/CBS",
+                "R$ 938,66",
+            ],
+        );
+    }
+    // Sem os grupos, o quadro não sai.
+    let texto = gerar("abrasf-sem", &nota, &DanfseOptions::default()).texto();
+    assert!(!texto.contains("IBS"));
+}
+
+/// Há prefeitura que só devolve a classificação informada na declaração.
+#[test]
+fn ibs_cbs_na_abrasf_so_com_a_classificacao() {
+    let xml = abrasf("Suporte", "5.00").replace(
+        "</InfDeclaracaoPrestacaoServico>",
+        "<IBSCBS><cClassTrib>000001</cClassTrib><cCindop>100301</cCindop></IBSCBS></InfDeclaracaoPrestacaoServico>",
+    );
+    let ibs_cbs = DanfseDoc::from_xml(&xml).unwrap().ibs_cbs.unwrap();
+    assert_eq!(ibs_cbs.cst, "000");
+    assert_eq!(ibs_cbs.c_class_trib, "000001");
+    assert_eq!(ibs_cbs.operation, "100301");
+    assert_eq!(
+        (ibs_cbs.base, ibs_cbs.exclusions, ibs_cbs.ibs_total),
+        (None, None, None)
+    );
+}

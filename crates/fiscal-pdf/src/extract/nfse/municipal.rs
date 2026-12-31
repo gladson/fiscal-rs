@@ -7,7 +7,7 @@ use fiscal_nfse_mun::saopaulo::gerar_link;
 
 use super::{
     DanfseDoc, DanfseFederal, DanfseIbsCbs, DanfseIbsCbsTax, DanfseIssqn, DanfseParty,
-    DanfseService, DanfseTotals, catalog_name, cents, invalid, state, sum, text,
+    DanfseService, DanfseTotals, abrasf_ibs_cbs, catalog_name, cents, invalid, state, sum, text,
 };
 use crate::{PdfError, format};
 
@@ -21,7 +21,7 @@ pub(super) fn read(note: &XmlNode) -> Result<DanfseDoc, PdfError> {
     }
 }
 
-fn city_and_state(code: &str) -> String {
+pub(super) fn city_and_state(code: &str) -> String {
     format::join(&[&catalog_name(code), &state(code)], " / ")
 }
 
@@ -69,6 +69,14 @@ fn abrasf(note: &XmlNode) -> Result<DanfseDoc, PdfError> {
     let info = info.into_iter().filter(|(_, value)| !value.is_empty());
     let approximate = cents(values, "ValTotTributos")?;
     let url = note.find("Url").map(XmlNode::text);
+    let issqn = abrasf_issqn(rps, service, values, result)?;
+    let mut totals = abrasf_totals(service, values, result)?;
+    // `ValorPis` e `ValorCofins` são do padrão. `tribFed` veio com a reforma, em alguns provedores.
+    let own = values.and_then(|v| v.path(&["tribFed", "piscofins"]));
+    let pis = cents(values, "ValorPis")?.or(cents(own, "vPis")?);
+    let cofins = cents(values, "ValorCofins")?.or(cents(own, "vCofins")?);
+    let excluded = [totals.unconditional_discount, issqn.value, pis, cofins];
+    let ibs_cbs = abrasf_ibs_cbs::read(inf, rps, values, &excluded, &mut totals)?;
     Ok(DanfseDoc {
         municipal: true,
         number: text(Some(inf), "Numero"),
@@ -107,26 +115,33 @@ fn abrasf(note: &XmlNode) -> Result<DanfseDoc, PdfError> {
                 " / ",
             ),
             code_description: String::new(),
-            nbs: text(service, "CodigoNbs"),
+            nbs: first_text(service, &["CodigoNbs", "CodigoNBS"]),
             place: city_and_state(&text(service, "CodigoMunicipio")),
             description: text(service, "Discriminacao"),
         },
-        issqn: Some(abrasf_issqn(rps, service, values, result)?),
+        issqn: Some(issqn),
         federal: DanfseFederal {
             irrf: cents(values, "ValorIr")?,
             social_security: cents(values, "ValorInss")?,
             contributions: cents(values, "ValorCsll")?,
             contributions_kind: String::new(),
-            pis: cents(values, "ValorPis")?,
-            cofins: cents(values, "ValorCofins")?,
+            pis,
+            cofins,
         },
-        totals: abrasf_totals(service, values, result)?,
+        ibs_cbs,
+        totals,
         additional_info: info
             .map(|(label, value)| format!("{label}: {value}"))
             .collect(),
         approximate_taxes: approximate.map(approximate_line).unwrap_or_default(),
         ..DanfseDoc::default()
     })
+}
+
+/// O primeiro dos campos que estiver preenchido.
+fn first_text(node: Option<&XmlNode>, names: &[&str]) -> String {
+    let mut found = names.iter().map(|name| text(node, name));
+    found.find(|value| !value.is_empty()).unwrap_or_default()
 }
 
 fn approximate_line(value: Cents) -> String {
@@ -268,18 +283,21 @@ fn abrasf_totals(
 /// Alíquota em percentual. O padrão não fixa a unidade, e há prefeituras que informam `0.05`
 /// para 5%: a base e o valor do imposto dizem qual das duas é.
 fn percentage(rate: &str, base: Option<Cents>, value: Option<Cents>) -> String {
+    let scaled = is_fraction(rate, base, value).then(|| times_100(rate));
+    scaled.flatten().unwrap_or_else(|| rate.to_owned())
+}
+
+/// O imposto confere com a alíquota lida como fração e não confere com ela em percentual.
+pub(super) fn is_fraction(rate: &str, base: Option<Cents>, value: Option<Cents>) -> bool {
     let (Some(scaled), Some(base), Some(value)) = (millionths(rate), base, value) else {
-        return rate.to_owned();
+        return false;
     };
     // Um centavo de folga para o arredondamento do imposto.
     let matches = |divisor: i128| {
         let expected = i128::from(base.0) * scaled;
         (expected - i128::from(value.0) * divisor).abs() <= divisor
     };
-    if !matches(100_000_000) && matches(1_000_000) {
-        return times_100(scaled);
-    }
-    rate.to_owned()
+    !matches(100_000_000) && matches(1_000_000)
 }
 
 /// Decimal multiplicado por um milhão. `None` se tem mais de seis casas.
@@ -292,8 +310,10 @@ fn millionths(text: &str) -> Option<i128> {
     format!("{int}{fraction:0<6}").parse().ok()
 }
 
-fn times_100(scaled: i128) -> String {
-    format!("{}.{:04}", scaled / 10_000, scaled % 10_000)
+/// Fração em percentual. `None` se o texto não é um decimal de até seis casas.
+pub(super) fn times_100(rate: &str) -> Option<String> {
+    let scaled = millionths(rate)?;
+    Some(format!("{}.{:04}", scaled / 10_000, scaled % 10_000))
 }
 
 fn sao_paulo(note: &XmlNode) -> Result<DanfseDoc, PdfError> {
@@ -387,7 +407,7 @@ fn sao_paulo(note: &XmlNode) -> Result<DanfseDoc, PdfError> {
             base: services.map(|s| Cents(s.0 - deductions.unwrap_or_default().0)),
             rate: note
                 .value("AliquotaServicos")
-                .map(|rate| millionths(rate).map_or_else(|| rate.to_owned(), times_100)),
+                .map(|rate| times_100(rate).unwrap_or_else(|| rate.to_owned())),
             withholding: if text(nota, "ISSRetido") == "true" {
                 "Retido pelo Tomador".into()
             } else {
