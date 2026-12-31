@@ -335,7 +335,8 @@ impl Document {
     }
 }
 
-fn write_text(text: &str, out: &mut String) {
+/// Escreve um nó de texto na forma canônica.
+pub(super) fn write_text(text: &str, out: &mut String) {
     for c in text.chars() {
         match c {
             '&' => out.push_str("&amp;"),
@@ -347,7 +348,8 @@ fn write_text(text: &str, out: &mut String) {
     }
 }
 
-fn write_value(value: &str, out: &mut String) {
+/// Escreve `="valor"` de um atributo na forma canônica.
+pub(super) fn write_value(value: &str, out: &mut String) {
     out.push_str("=\"");
     for c in value.chars() {
         match c {

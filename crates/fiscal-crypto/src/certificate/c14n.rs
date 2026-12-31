@@ -1,6 +1,11 @@
 //! XML Canonicalization (C14N 1.0) and XML element helpers.
 
+use std::borrow::Cow;
+
 use fiscal_core::FiscalError;
+use quick_xml::escape::unescape;
+
+use super::dom::{write_text, write_value};
 
 fn find_tag_end(s: &str) -> Option<usize> {
     let mut quote: Option<char> = None;
@@ -134,6 +139,10 @@ pub(super) fn remove_signature_element(xml: &str) -> String {
 ///   (sorted by prefix, default namespace first), then regular attributes
 ///   sorted alphabetically by local name
 /// - Expands self-closing tags (`<foo/>` → `<foo></foo>`)
+/// - Resolve as referências e só volta a escapar o que a recomendação manda: no texto, `&`, `<`,
+///   `>` e `\r`; no atributo, `&`, `<`, `"`, `\t`, `\n` e `\r`
+///
+/// Comentários e seções CDATA não são tratados: a biblioteca não os gera.
 pub(super) fn canonicalize_xml(xml: &str) -> String {
     let mut input = xml;
 
@@ -228,9 +237,10 @@ pub(super) fn canonicalize_xml(xml: &str) -> String {
             for (name, value) in ns_attrs.iter().chain(reg_attrs.iter()) {
                 result.push(' ');
                 result.push_str(name);
-                result.push_str("=\"");
-                result.push_str(value);
-                result.push('"');
+                // Quebra de linha e tabulação literais viram espaço. As referências, como
+                // `&#10;`, ficam.
+                let value = normalize_line_ends(value).replace(['\n', '\t'], " ");
+                write_value(&resolve_references(&value), &mut result);
             }
             if self_closing {
                 result.push_str("></");
@@ -240,11 +250,29 @@ pub(super) fn canonicalize_xml(xml: &str) -> String {
                 result.push('>');
             }
         } else {
-            result.push(ch);
+            let mut text = String::from(ch);
+            while let Some(c) = chars.next_if(|c| *c != '<') {
+                text.push(c);
+            }
+            write_text(
+                &resolve_references(&normalize_line_ends(&text)),
+                &mut result,
+            );
         }
     }
 
     result
+}
+
+/// `\r\n` e `\r` viram `\n`, como faz todo leitor de XML.
+fn normalize_line_ends(raw: &str) -> String {
+    raw.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Troca as referências (`&quot;`, `&#39;`, `&amp;`...) pelos caracteres. O texto com referência
+/// inválida fica como veio.
+fn resolve_references(raw: &str) -> Cow<'_, str> {
+    unescape(raw).unwrap_or(Cow::Borrowed(raw))
 }
 
 /// Parse attributes from a tag's attribute string.
