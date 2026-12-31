@@ -220,29 +220,72 @@ pub fn build_inutilizacao_request(
     )
 }
 
+/// Tipo explícito de consulta para o serviço `NFeDistribuicaoDFe`.
+///
+/// Elimina a ambiguidade da heurística legada baseada no prefixo `'0'`,
+/// permitindo consultar qualquer NSU específico (inclusive NSUs de 15 dígitos
+/// iniciados por `'0'`) via `<consNSU>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DistDFeQuery<'a> {
+    /// Distribuição incremental a partir do último NSU recebido (`<distNSU><ultNSU>`).
+    UltNsu(&'a str),
+    /// Consulta pontual de um NSU específico (`<consNSU><NSU>`).
+    SpecificNsu(&'a str),
+    /// Consulta direta por chave de acesso de 44 dígitos (`<consChNFe><chNFe>`).
+    AccessKey(&'a str),
+}
+
+/// Monta o XML `<distDFeInt>` a partir de uma consulta tipada [`DistDFeQuery`].
+///
+/// Prefira esta função a [`build_dist_dfe_request`] quando precisar consultar um
+/// NSU específico que comece com `'0'` (ex.: `"000000000000123"`).
+///
+/// # Panics
+///
+/// Entra em pânico se `uf` não for uma sigla de UF brasileira válida.
+pub fn build_dist_dfe_query_request(
+    uf: &str,
+    tax_id: &str,
+    query: DistDFeQuery<'_>,
+    environment: SefazEnvironment,
+) -> String {
+    let cuf = get_state_code(uf).expect("Invalid state code");
+    let tp_amb = environment.as_str();
+    let tax_id_tag = tax_id_xml_tag(tax_id);
+
+    let query_tag = match query {
+        DistDFeQuery::UltNsu(ult_nsu) => format!("<distNSU><ultNSU>{ult_nsu}</ultNSU></distNSU>"),
+        DistDFeQuery::SpecificNsu(nsu) => format!("<consNSU><NSU>{nsu}</NSU></consNSU>"),
+        DistDFeQuery::AccessKey(ch_nfe) => {
+            format!("<consChNFe><chNFe>{ch_nfe}</chNFe></consChNFe>")
+        }
+    };
+
+    format!(
+        "<distDFeInt xmlns=\"{NFE_NAMESPACE}\" versao=\"1.01\"><tpAmb>{tp_amb}</tpAmb><cUFAutor>{cuf}</cUFAutor>{tax_id_tag}{query_tag}</distDFeInt>"
+    )
+}
+
 /// Build a SEFAZ DistDFe (distribution) request XML (`<distDFeInt>`).
 ///
 /// Queries the distribution of fiscal documents (DF-e) from the national
 /// environment. Can search by last NSU, specific NSU, or access key.
 ///
+/// Para evitar ambiguidade em NSUs iniciados por `'0'`, prefira
+/// [`build_dist_dfe_query_request`] com [`DistDFeQuery`].
+///
 /// # Arguments
 ///
 /// * `uf` - State abbreviation of the interested party.
 /// * `tax_id` - CNPJ or CPF of the interested party.
-/// * `nsu` - Specific NSU or last NSU to query. If this is a 44-digit
-///   all-numeric string, it is treated as an access key (`consChNFe`).
-///   If `Some` with a 15-digit NSU, it uses `consNSU`.
-///   If `None`, defaults to `distNSU` with `ultNSU=000000000000000`.
+/// * `nsu` - Specific NSU or last NSU to query. If `None`, defaults to
+///   `distNSU` with `ultNSU=000000000000000`.
 /// * `access_key` - Optional 44-digit access key for direct lookup.
 /// * `environment` - SEFAZ environment.
 ///
 /// # Panics
 ///
 /// Panics if `uf` is not a valid Brazilian state code.
-///
-/// # Errors
-///
-/// This function panics on invalid state codes rather than returning `Result`.
 pub fn build_dist_dfe_request(
     uf: &str,
     tax_id: &str,
@@ -250,32 +293,23 @@ pub fn build_dist_dfe_request(
     access_key: Option<&str>,
     environment: SefazEnvironment,
 ) -> String {
-    let cuf = get_state_code(uf).expect("Invalid state code");
-    let tp_amb = environment.as_str();
-    let tax_id_tag = tax_id_xml_tag(tax_id);
-
-    let query_tag = if let Some(ch_nfe) = access_key {
+    let query = if let Some(ch_nfe) = access_key {
         if ch_nfe.len() == 44 && ch_nfe.chars().all(|c| c.is_ascii_digit()) {
-            format!("<consChNFe><chNFe>{ch_nfe}</chNFe></consChNFe>")
+            DistDFeQuery::AccessKey(ch_nfe)
         } else {
-            // Treat as specific NSU
-            format!("<consNSU><NSU>{ch_nfe}</NSU></consNSU>")
+            DistDFeQuery::SpecificNsu(ch_nfe)
         }
     } else if let Some(nsu_val) = nsu {
         if nsu_val == "000000000000000" || nsu_val.starts_with('0') {
-            // ultNSU (last NSU for incremental distribution)
-            format!("<distNSU><ultNSU>{nsu_val}</ultNSU></distNSU>")
+            DistDFeQuery::UltNsu(nsu_val)
         } else {
-            // Specific NSU
-            format!("<consNSU><NSU>{nsu_val}</NSU></consNSU>")
+            DistDFeQuery::SpecificNsu(nsu_val)
         }
     } else {
-        "<distNSU><ultNSU>000000000000000</ultNSU></distNSU>".to_string()
+        DistDFeQuery::UltNsu("000000000000000")
     };
 
-    format!(
-        "<distDFeInt xmlns=\"{NFE_NAMESPACE}\" versao=\"1.01\"><tpAmb>{tp_amb}</tpAmb><cUFAutor>{cuf}</cUFAutor>{tax_id_tag}{query_tag}</distDFeInt>"
-    )
+    build_dist_dfe_query_request(uf, tax_id, query, environment)
 }
 
 /// Build a SEFAZ cadastro (taxpayer registration) query XML (`<ConsCad>`).

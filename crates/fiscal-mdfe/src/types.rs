@@ -91,25 +91,26 @@ pub struct MunCarrega {
 
 // ── emit ─────────────────────────────────────────────────────────────────────
 
-/// `<emit>` — issuer block.
+/// `<emit>` — bloco do emitente do MDF-e.
 ///
-/// **v0.1 limitation:** only CNPJ issuers are supported. The MDF-e 3.00 layout
-/// also allows a CPF emitter (individual transporter); CPF support is planned
-/// for a future release.
+/// Aceita tanto pessoa jurídica (`CNPJ` de 14 dígitos) quanto pessoa física
+/// (`CPF` de 11 dígitos). Para emitente CPF, o leiaute 3.00 exige série na
+/// faixa `920..=969` (exceto no Regime Especial NFF, `tpEmis = "3"`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct Emit {
-    /// `CNPJ` — issuer CNPJ (14 digits).
-    pub cnpj: String,
-    /// `IE` — state registration.
+    /// Documento do emitente: CNPJ (14 dígitos) ou CPF (11 dígitos).
+    /// A tag `<CNPJ>` ou `<CPF>` é escolhida automaticamente pela quantidade de dígitos.
+    pub tax_id: String,
+    /// `IE` — inscrição estadual.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ie: Option<String>,
-    /// `xNome` — corporate name.
+    /// `xNome` — razão social ou nome.
     pub x_nome: String,
-    /// `xFant` — trade name.
+    /// `xFant` — nome fantasia.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x_fant: Option<String>,
-    /// `enderEmit` — issuer address.
+    /// `enderEmit` — endereço do emitente.
     pub ender_emit: EnderEmit,
 }
 
@@ -341,36 +342,49 @@ pub struct Rodo {
     pub veic_reboque: Vec<VeicReboque>,
 }
 
-/// `infANTT` — ANTT registration and freight information.
+/// `infANTT` — grupo de informações para a ANTT no modal rodoviário.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct InfAntt {
-    /// `RNTRC` — national road-cargo transporter registry (8 chars).
+    /// `RNTRC` — Registro Nacional de Transportadores Rodoviários de Carga (8 dígitos).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rntrc: Option<String>,
-    /// `infCIOT` — CIOT (cargo transport operation) entries.
+    /// `infCIOT` — códigos CIOT da operação de transporte.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inf_ciot: Vec<InfCiot>,
-    /// `valePed` — vale pedágio obrigatório (0..N). Lei 10.209/2001.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub vale_ped: Vec<ValePed>,
+    /// `valePed` — informações de Vale-Pedágio obrigatório (Lei 10.209/2001).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vale_ped: Option<ValePed>,
 }
 
-/// `valePed` — Vale Pedágio Obrigatório no MDF-e.
+/// `valePed` — grupo único de Vale-Pedágio obrigatório conforme XSD 3.00.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct ValePed {
-    /// `CNPJForn` — CNPJ do FVPO habilitado pela ANTT.
-    pub cnpj_forn: String,
-    /// `nCompra` — IDVPO gerado pela ANTT.
-    pub n_compra: String,
-    /// `vValePed` — valor do vale pedágio em reais.
+    /// `disp` — dispositivos de vale-pedágio (ao menos um quando `<valePed>` for emitido).
+    pub disp: Vec<ValePedDisp>,
+    /// `categCombVeic` — categoria de combinação veicular (`02`..`14`), opcional no XSD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub v_vale_ped: Option<String>,
-    /// `tpValePed` — tipo: `01` TAG, `04` OCR/leitura de placa. Obrigatório desde 31/01/2025.
-    pub tp_vale_ped: String,
-    /// `categCombVeic` — categoria combinação veicular (02..14 eixos). Obrigatório quando valePed presente (rejeição 731).
-    pub categ_comb_veic: String,
+    pub categ_comb_veic: Option<String>,
+}
+
+/// `disp` — informações de um dispositivo de Vale-Pedágio dentro de `<valePed>`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct ValePedDisp {
+    /// `CNPJForn` — CNPJ da empresa fornecedora do Vale-Pedágio (14 dígitos).
+    pub cnpj_forn: String,
+    /// `CNPJPg` (14 dígitos) ou `CPFPg` (11 dígitos) do responsável pelo pagamento (opcional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_id_pg: Option<String>,
+    /// `nCompra` — identificador do vale-pedágio obrigatório / IDVPO (1–20 dígitos, opcional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_compra: Option<String>,
+    /// `vValePed` — valor do vale-pedágio em reais (ex.: `"45.50"`), obrigatório no XSD.
+    pub v_vale_ped: String,
+    /// `tpValePed` — tipo do vale-pedágio (`01` TAG, `04` leitura de placa), opcional no XSD.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tp_vale_ped: Option<String>,
 }
 
 /// `infCIOT` — a single CIOT entry.
@@ -418,23 +432,20 @@ pub struct VeicTracao {
     pub uf: Option<String>,
 }
 
-/// `prop` — vehicle owner.
+/// `prop` — proprietário ou possuidor do veículo (quando diverso do emitente).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct Prop {
-    /// Owner tax id (CNPJ or CPF). The correct tag is chosen by length.
+    /// Documento do proprietário (`CNPJ` com 14 dígitos ou `CPF` com 11 dígitos).
     pub tax_id: String,
-    /// `RNTRC` — owner road-cargo registry.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rntrc: Option<String>,
-    /// `xNome` — owner name.
+    /// `RNTRC` — registro ANTT do proprietário (8 dígitos, obrigatório no XSD 3.00).
+    pub rntrc: String,
+    /// `xNome` — razão social ou nome do proprietário.
     pub x_nome: String,
-    /// `IE` — owner state registration.
+    /// Par opcional `(IE, UF)` exigido em sequência pelo XSD 3.00 (`<xs:sequence minOccurs="0">`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ie: Option<String>,
-    /// `UF` — owner state.
-    pub uf: String,
-    /// `tpProp` — owner type (`0`–`3`).
+    pub ie_uf: Option<(String, String)>,
+    /// `tpProp` — tipo do proprietário (`0` TAC Agregado, `1` TAC Independente, `2` Outros).
     pub tp_prop: String,
 }
 
@@ -462,9 +473,8 @@ pub struct VeicReboque {
     pub renavam: Option<String>,
     /// `tara` — tare weight in kg.
     pub tara: u32,
-    /// `capKG` — load capacity in kg.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cap_kg: Option<u32>,
+    /// `capKG` — capacidade de carga em kg (obrigatório no XSD 3.00 para reboque).
+    pub cap_kg: u32,
     /// `capM3` — load capacity in m³.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cap_m3: Option<u32>,

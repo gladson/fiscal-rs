@@ -36,8 +36,36 @@ static FILES: &[(&str, &[u8])] = &[
 ];
 
 static SCHEMA: XsdSchema = XsdSchema::new("mdfe_300", FILES, "mdfe_v3.00.xsd");
+static RODO_SCHEMA: XsdSchema =
+    XsdSchema::new("mdfe_300_rodo", FILES, "mdfeModalRodoviario_v3.00.xsd");
+static AEREO_SCHEMA: XsdSchema =
+    XsdSchema::new("mdfe_300_aereo", FILES, "mdfeModalAereo_v3.00.xsd");
+static AQUAV_SCHEMA: XsdSchema =
+    XsdSchema::new("mdfe_300_aquav", FILES, "mdfeModalAquaviario_v3.00.xsd");
+static FERROV_SCHEMA: XsdSchema =
+    XsdSchema::new("mdfe_300_ferrov", FILES, "mdfeModalFerroviario_v3.00.xsd");
 
-/// Returns the compiled MDF-e 3.00 schema bundle.
+/// Retorna o bundle compilado do schema principal MDF-e 3.00 (`mdfe_v3.00.xsd`).
 pub fn mdfe() -> &'static XsdSchema {
     &SCHEMA
+}
+
+/// Retorna o bundle compilado do schema do modal rodoviário MDF-e 3.00.
+pub fn mdfe_rodo() -> &'static XsdSchema {
+    &RODO_SCHEMA
+}
+
+/// Retorna o bundle compilado do schema do modal aéreo MDF-e 3.00.
+pub fn mdfe_aereo() -> &'static XsdSchema {
+    &AEREO_SCHEMA
+}
+
+/// Retorna o bundle compilado do schema do modal aquaviário MDF-e 3.00.
+pub fn mdfe_aquav() -> &'static XsdSchema {
+    &AQUAV_SCHEMA
+}
+
+/// Retorna o bundle compilado do schema do modal ferroviário MDF-e 3.00.
+pub fn mdfe_ferrov() -> &'static XsdSchema {
+    &FERROV_SCHEMA
 }

@@ -14,9 +14,10 @@ mod rtc;
 pub use event_core::event_types;
 
 pub use autorizacao::{
-    build_autorizacao_batch_request, build_autorizacao_request, build_cadastro_request,
-    build_consulta_recibo_request, build_consulta_request, build_csc_request,
-    build_dist_dfe_request, build_inutilizacao_request, build_status_request,
+    DistDFeQuery, build_autorizacao_batch_request, build_autorizacao_request,
+    build_cadastro_request, build_consulta_recibo_request, build_consulta_request,
+    build_csc_request, build_dist_dfe_query_request, build_dist_dfe_request,
+    build_inutilizacao_request, build_status_request,
 };
 
 pub use eventos::{

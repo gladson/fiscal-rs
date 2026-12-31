@@ -40,6 +40,10 @@ impl ProviderCtx {
     /// Constrói um `reqwest::Client` com identidade PKCS#12 (mTLS) a partir do PFX.
     pub fn http_client(&self) -> Result<reqwest::Client> {
         use crate::error::MunError;
+        // Garante que o provedor criptográfico ring esteja instalado no rustls de forma idempotente.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+
         // fiscal-crypto keeps PKCS#12 parsing in RustCrypto. Reqwest's Rustls
         // backend consumes the equivalent PEM identity (certificate + PKCS#8
         // key), so the PFX password is still validated before client creation.
@@ -75,6 +79,27 @@ mod tests {
             .http_client()
             .expect_err("invalid PFX must fail before transport");
         assert!(err.to_string().contains("identidade PKCS#12"));
+    }
+
+    #[test]
+    fn http_client_inicializa_tls_com_pfx_valido() {
+        let pfx_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../..",
+            "/tests/fixtures/certs/novo_cert_cnpj_06157250000116_senha_minhasenha.pfx"
+        );
+        let pfx_der = std::fs::read(pfx_path).expect("certificado PFX de teste não encontrado");
+        let ctx = ProviderCtx {
+            ambiente: Ambiente::Homologacao,
+            pfx_der,
+            senha: "minhasenha".into(),
+            versao: 1,
+            inscricao_municipal: None,
+            cnpj: None,
+        };
+
+        ctx.http_client()
+            .expect("http_client deve inicializar TLS com ring e construir cliente mTLS");
     }
 }
 

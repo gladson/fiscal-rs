@@ -61,6 +61,30 @@ pub struct CancellationResponse {
     pub raw_response: String,
 }
 
+impl CancellationResponse {
+    /// Monta o XML protocolado `<procEventoNFe>` combinando `signed_event_xml` e `raw_response`.
+    ///
+    /// # Errors
+    ///
+    /// Retorna `FiscalError::XmlParsing` se o evento assinado ou a resposta da SEFAZ
+    /// estiverem ausentes ou inválidos.
+    pub fn to_proc_evento_xml(&self) -> Result<String, fiscal_core::FiscalError> {
+        fiscal_core::complement::attach_event_protocol(&self.signed_event_xml, &self.raw_response)
+    }
+}
+
+/// Documento individual decodificado e descompactado de `<docZip>` em `retDistDFeInt`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DistDFeDoc {
+    /// Número sequencial único (atributo `NSU`).
+    pub nsu: String,
+    /// Schema XML do documento (atributo `schema`, ex.: `procNFe_v4.00.xsd`).
+    pub schema: String,
+    /// XML já decodificado de Base64 e descompactado via GZip.
+    pub xml: String,
+}
+
 /// Parsed result of a SEFAZ DistDFe (`retDistDFeInt`) response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +98,8 @@ pub struct DistDFeResponse {
     pub ult_nsu: Option<String>,
     /// Maximum NSU available (`maxNSU`).
     pub max_nsu: Option<String>,
+    /// Documentos descompactados de cada `<docZip>` presente em `<loteDistDFeInt>`.
+    pub docs: Vec<DistDFeDoc>,
     /// Raw XML of individual `<docZip>` or `<loteDistDFeInt>` entries.
     pub raw_xml: String,
 }
@@ -140,6 +166,66 @@ pub struct CscResponse {
     pub tokens: Vec<CscToken>,
 }
 
+/// Endereço do contribuinte retornado em `<infCad><ender>` na consulta de cadastro.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CadastroEndereco {
+    /// Logradouro (`xLgr`).
+    pub x_lgr: Option<String>,
+    /// Número (`nro`).
+    pub nro: Option<String>,
+    /// Complemento (`xCpl`).
+    pub x_cpl: Option<String>,
+    /// Bairro (`xBairro`).
+    pub x_bairro: Option<String>,
+    /// Código IBGE do município (`cMun`).
+    pub c_mun: Option<String>,
+    /// Nome do município (`xMun`).
+    pub x_mun: Option<String>,
+    /// CEP (`CEP`).
+    pub cep: Option<String>,
+}
+
+/// Registro individual `<infCad>` retornado em `retConsCad`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CadastroEntry {
+    /// Inscrição Estadual (`IE`).
+    pub ie: Option<String>,
+    /// CNPJ (`CNPJ`).
+    pub cnpj: Option<String>,
+    /// CPF (`CPF`).
+    pub cpf: Option<String>,
+    /// Sigla da UF (`UF`).
+    pub uf: Option<String>,
+    /// Situação cadastral (`cSit`: `0` não habilitado, `1` habilitado).
+    pub c_sit: Option<String>,
+    /// Indicador de credenciamento NF-e (`indCredNFe`).
+    pub ind_cred_nfe: Option<String>,
+    /// Indicador de credenciamento CT-e (`indCredCTe`).
+    pub ind_cred_cte: Option<String>,
+    /// Razão social ou nome (`xNome`).
+    pub x_nome: Option<String>,
+    /// Nome fantasia (`xFant`).
+    pub x_fant: Option<String>,
+    /// Regime de apuração do ICMS (`xRegApur`).
+    pub x_reg_apur: Option<String>,
+    /// CNAE principal (`CNAE`).
+    pub cnae: Option<String>,
+    /// Data de início de atividade (`dIniAtiv`).
+    pub d_ini_ativ: Option<String>,
+    /// Data da última modificação da situação cadastral (`dUltSit`).
+    pub d_ult_sit: Option<String>,
+    /// Data de baixa (`dBaixa`).
+    pub d_baixa: Option<String>,
+    /// Inscrição Estadual única (`IEUnica`).
+    pub ie_unica: Option<String>,
+    /// Inscrição Estadual atual (`IEAtual`).
+    pub ie_atual: Option<String>,
+    /// Endereço cadastral (`ender`).
+    pub ender: Option<CadastroEndereco>,
+}
+
 /// Parsed result of a SEFAZ Cadastro (`retConsCad`) response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -149,6 +235,8 @@ pub struct CadastroResponse {
     pub status_code: String,
     /// Human-readable status message (`xMotivo`).
     pub status_message: String,
+    /// Registros `<infCad>` parseados do retorno da consulta.
+    pub entries: Vec<CadastroEntry>,
     /// Raw inner XML of `<infCons>` for detailed parsing.
     pub raw_xml: String,
 }

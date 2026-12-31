@@ -82,10 +82,10 @@ pub(super) fn build_prod_options(item: &InvoiceItemData) -> Vec<String> {
                 ]),
             ));
         }
-    } else if let Some(ref recopi) = item.n_recopi {
-        if !recopi.is_empty() {
-            opts.push(tag("nRECOPI", &[], TagContent::Text(recopi)));
-        }
+    } else if let Some(ref recopi) = item.n_recopi
+        && !recopi.is_empty()
+    {
+        opts.push(tag("nRECOPI", &[], TagContent::Text(recopi)));
     }
 
     // comb — fuel product data (after the CHOICE group, per NF-e schema order)

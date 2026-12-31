@@ -45,11 +45,11 @@ pub(crate) fn build_ide(
     ];
 
     // dhSaiEnt: optional, model 55 only (matching PHP behaviour)
-    if data.model == InvoiceModel::Nfe {
-        if let Some(ref exit_dt) = data.exit_at {
-            let dh_sai_ent = format_datetime_nfe(exit_dt, &data.issuer.state_code);
-            children.push(tag("dhSaiEnt", &[], TagContent::Text(&dh_sai_ent)));
-        }
+    if data.model == InvoiceModel::Nfe
+        && let Some(ref exit_dt) = data.exit_at
+    {
+        let dh_sai_ent = format_datetime_nfe(exit_dt, &data.issuer.state_code);
+        children.push(tag("dhSaiEnt", &[], TagContent::Text(&dh_sai_ent)));
     }
 
     children.extend([

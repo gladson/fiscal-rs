@@ -340,12 +340,13 @@ pub fn build_comprovante_entrega_request(
          <xNome>{name}</xNome>"
     );
 
-    if let (Some(lat_val), Some(long_val)) = (lat, long) {
-        if !lat_val.is_empty() && !long_val.is_empty() {
-            additional.push_str(&format!(
-                "<latGPS>{lat_val}</latGPS><longGPS>{long_val}</longGPS>"
-            ));
-        }
+    if let (Some(lat_val), Some(long_val)) = (lat, long)
+        && !lat_val.is_empty()
+        && !long_val.is_empty()
+    {
+        additional.push_str(&format!(
+            "<latGPS>{lat_val}</latGPS><longGPS>{long_val}</longGPS>"
+        ));
     }
 
     additional.push_str(&format!(
@@ -455,28 +456,28 @@ pub fn build_insucesso_entrega_request(
          <dhTentativaEntrega>{attempt_date}</dhTentativaEntrega>"
     );
 
-    if let Some(n) = attempt_number {
-        if n > 0 {
-            additional.push_str(&format!("<nTentativa>{n}</nTentativa>"));
-        }
+    if let Some(n) = attempt_number
+        && n > 0
+    {
+        additional.push_str(&format!("<nTentativa>{n}</nTentativa>"));
     }
 
     additional.push_str(&format!("<tpMotivo>{reason_type}</tpMotivo>"));
 
-    if reason_type == 4 {
-        if let Some(just) = reason_justification {
-            if !just.is_empty() {
-                additional.push_str(&format!("<xJustMotivo>{just}</xJustMotivo>"));
-            }
-        }
+    if reason_type == 4
+        && let Some(just) = reason_justification
+        && !just.is_empty()
+    {
+        additional.push_str(&format!("<xJustMotivo>{just}</xJustMotivo>"));
     }
 
-    if let (Some(lat_val), Some(long_val)) = (lat, long) {
-        if !lat_val.is_empty() && !long_val.is_empty() {
-            additional.push_str(&format!(
-                "<latGPS>{lat_val}</latGPS><longGPS>{long_val}</longGPS>"
-            ));
-        }
+    if let (Some(lat_val), Some(long_val)) = (lat, long)
+        && !lat_val.is_empty()
+        && !long_val.is_empty()
+    {
+        additional.push_str(&format!(
+            "<latGPS>{lat_val}</latGPS><longGPS>{long_val}</longGPS>"
+        ));
     }
 
     additional.push_str(&format!(

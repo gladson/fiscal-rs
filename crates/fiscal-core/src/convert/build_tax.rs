@@ -100,14 +100,14 @@ impl NFeParser<'_> {
             "vCredICMSSN",
             "indDeduzDeson",
         ] {
-            if let Some(v) = d.get(field) {
-                if !v.is_empty() {
-                    let places = icms_field_decimal_places(field);
-                    if places > 0 {
-                        add_child_str_dec(&mut ic, field, v, places);
-                    } else {
-                        add_child_str(&mut ic, field, v);
-                    }
+            if let Some(v) = d.get(field)
+                && !v.is_empty()
+            {
+                let places = icms_field_decimal_places(field);
+                if places > 0 {
+                    add_child_str_dec(&mut ic, field, v, places);
+                } else {
+                    add_child_str(&mut ic, field, v);
                 }
             }
         }
@@ -118,15 +118,15 @@ impl NFeParser<'_> {
     pub(super) fn build_ipi(&self, item: &ItemBuild) -> String {
         let mut c = Vec::new();
         if let Some(h) = &item.ipi_header {
-            if let Some(v) = h.get("qSelo") {
-                if !v.is_empty() {
-                    add_child_str(&mut c, "qSelo", v);
-                }
+            if let Some(v) = h.get("qSelo")
+                && !v.is_empty()
+            {
+                add_child_str(&mut c, "qSelo", v);
             }
-            if let Some(v) = h.get("cEnq") {
-                if !v.is_empty() {
-                    add_child_str(&mut c, "cEnq", v);
-                }
+            if let Some(v) = h.get("cEnq")
+                && !v.is_empty()
+            {
+                add_child_str(&mut c, "cEnq", v);
             }
         }
 
@@ -342,18 +342,18 @@ impl NFeParser<'_> {
         add_child(&mut c, "cMunFG", d.get("cMunFG").map(|s| s.as_str()));
         add_child(&mut c, "cListServ", d.get("cListServ").map(|s| s.as_str()));
         for &f in &["vDeducao", "vOutro", "vDescIncond", "vDescCond", "vISSRet"] {
-            if let Some(v) = d.get(f) {
-                if !v.is_empty() {
-                    add_child_str_dec(&mut c, f, v, 2);
-                }
+            if let Some(v) = d.get(f)
+                && !v.is_empty()
+            {
+                add_child_str_dec(&mut c, f, v, 2);
             }
         }
         add_child(&mut c, "indISS", d.get("indISS").map(|s| s.as_str()));
         for &f in &["cServico", "cMun", "cPais", "nProcesso"] {
-            if let Some(v) = d.get(f) {
-                if !v.is_empty() {
-                    add_child_str(&mut c, f, v);
-                }
+            if let Some(v) = d.get(f)
+                && !v.is_empty()
+            {
+                add_child_str(&mut c, f, v);
             }
         }
         add_child(
@@ -367,12 +367,12 @@ impl NFeParser<'_> {
     pub(super) fn build_imposto_devol(&self, d: &Fields) -> String {
         let mut c = Vec::new();
         add_child_dec(&mut c, "pDevol", d.get("pDevol").map(|s| s.as_str()), 2);
-        if let Some(v) = d.get("vIPIDevol") {
-            if !v.is_empty() {
-                let mut ic = Vec::new();
-                add_child_str_dec(&mut ic, "vIPIDevol", v, 2);
-                c.push(xml_tag("IPI", &ic.join("")));
-            }
+        if let Some(v) = d.get("vIPIDevol")
+            && !v.is_empty()
+        {
+            let mut ic = Vec::new();
+            add_child_str_dec(&mut ic, "vIPIDevol", v, 2);
+            c.push(xml_tag("IPI", &ic.join("")));
         }
         xml_tag("impostoDevol", &c.join(""))
     }

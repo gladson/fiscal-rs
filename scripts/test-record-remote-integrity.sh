@@ -1,12 +1,13 @@
 #!/bin/sh
 set -eu
+. ./scripts/registry.sh
 root=$(mktemp -d /tmp/fiscalbr-integrity-record.XXXXXX)
 json='{}'; crate_dir="$root/crates"; npm_dir="$root/npm"; mkdir -p "$crate_dir" "$npm_dir"
-for n in fiscalbr fiscalbr-core fiscalbr-crypto fiscalbr-sefaz fiscalbr-xsd fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr-ibscbs; do
+for n in $crate_order; do
   case "$n" in fiscalbr) v=0.8.1;; fiscalbr-core) v=0.7.3;; *) v=0.1.0;; esac
   printf '%s' "$n" > "$crate_dir/$n-$v.crate"; digest=$(sha256sum "$crate_dir/$n-$v.crate" | cut -d' ' -f1); json=$(printf '%s' "$json" | jq --arg k "$n@$v" --arg d "$digest" '. + {($k):$d}')
 done
-for n in @immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-win32-x64-msvc; do
+for n in $npm_packages; do
   safe=$(printf '%s' "$n" | tr '/@' '__'); d="$root/pkg-$safe"; mkdir -p "$d/package"
   printf '{"name":"%s","version":"0.8.1"}\n' "$n" > "$d/package/package.json"
   tar -czf "$npm_dir/$safe.tgz" -C "$d" package

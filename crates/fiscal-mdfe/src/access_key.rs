@@ -25,7 +25,7 @@ pub struct MdfeAccessKeyParams<'a> {
     pub state_code: &'a str,
     /// `AAMM` — emission year/month (4 digits, `YYMM`).
     pub year_month: String,
-    /// `CNPJ` — issuer CNPJ (14 digits).
+    /// `CNPJ`/`CPF` — documento do emitente (14 dígitos para CNPJ ou 11 para CPF, com zero-padding na chave).
     pub tax_id: &'a str,
     /// `serie` — document series.
     pub series: u32,
@@ -68,6 +68,15 @@ impl MdfeAccessKey {
 pub fn build_mdfe_access_key(
     params: &MdfeAccessKeyParams<'_>,
 ) -> Result<MdfeAccessKey, FiscalError> {
+    if !params.tax_id.bytes().all(|b| b.is_ascii_digit())
+        || (params.tax_id.len() != 11 && params.tax_id.len() != 14)
+    {
+        return Err(FiscalError::XmlGeneration(format!(
+            "Documento do emitente do MDF-e deve conter 11 (CPF) ou 14 (CNPJ) dígitos numéricos, recebido \"{}\"",
+            params.tax_id
+        )));
+    }
+
     let base = format!(
         "{cuf:0>2}{aamm}{cnpj:0>14}{model:0>2}{serie:0>3}{nmdf:0>9}{tp_emis}{cmdf:0>8}",
         cuf = params.state_code,
@@ -184,6 +193,38 @@ mod tests {
             tax_id: "1234567800019X",
             series: 1,
             number: 123,
+            emission_type: "1",
+            numeric_code: "00000001",
+        };
+        assert!(build_mdfe_access_key(&params).is_err());
+    }
+
+    #[test]
+    fn builds_key_with_cpf_zero_padded_to_14_digits() {
+        let params = MdfeAccessKeyParams {
+            state_code: "43",
+            year_month: "2606".to_string(),
+            tax_id: "12345678909",
+            series: 920,
+            number: 1,
+            emission_type: "1",
+            numeric_code: "00000001",
+        };
+        let ak = build_mdfe_access_key(&params).unwrap();
+        assert_eq!(ak.key.len(), 44);
+        assert_eq!(&ak.key[6..20], "00012345678909");
+        assert_eq!(&ak.key[22..25], "920");
+        assert_eq!(ak.key.as_bytes()[43] - b'0', calculate_mod11(&ak.key[..43]));
+    }
+
+    #[test]
+    fn rejects_invalid_tax_id_length() {
+        let params = MdfeAccessKeyParams {
+            state_code: "43",
+            year_month: "2606".to_string(),
+            tax_id: "123456789012",
+            series: 1,
+            number: 1,
             emission_type: "1",
             numeric_code: "00000001",
         };

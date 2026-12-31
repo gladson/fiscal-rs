@@ -30,10 +30,10 @@ impl NFeParser<'_> {
         ] {
             add_child_dec(&mut c, field, t.get(field).map(|s| s.as_str()), 2);
         }
-        if let Some(v) = t.get("vTotTrib") {
-            if !v.is_empty() {
-                add_child_str_dec(&mut c, "vTotTrib", v, 2);
-            }
+        if let Some(v) = t.get("vTotTrib")
+            && !v.is_empty()
+        {
+            add_child_str_dec(&mut c, "vTotTrib", v, 2);
         }
         let mut total_parts = vec![xml_tag("ICMSTot", &c.join(""))];
 
@@ -54,13 +54,13 @@ impl NFeParser<'_> {
                 "vISSRet",
                 "cRegTrib",
             ] {
-                if let Some(v) = it.get(f) {
-                    if !v.is_empty() {
-                        if f == "dCompet" || f == "cRegTrib" {
-                            add_child_str(&mut ic, f, v);
-                        } else {
-                            add_child_str_dec(&mut ic, f, v, 2);
-                        }
+                if let Some(v) = it.get(f)
+                    && !v.is_empty()
+                {
+                    if f == "dCompet" || f == "cRegTrib" {
+                        add_child_str(&mut ic, f, v);
+                    } else {
+                        add_child_str_dec(&mut ic, f, v, 2);
                     }
                 }
             }
@@ -81,10 +81,10 @@ impl NFeParser<'_> {
                 "vBCRetPrev",
                 "vRetPrev",
             ] {
-                if let Some(v) = rt.get(f) {
-                    if !v.is_empty() {
-                        add_child_str_dec(&mut rc, f, v, 2);
-                    }
+                if let Some(v) = rt.get(f)
+                    && !v.is_empty()
+                {
+                    add_child_str_dec(&mut rc, f, v, 2);
                 }
             }
             if !rc.is_empty() {
@@ -107,10 +107,10 @@ impl NFeParser<'_> {
         if let Some(ref rt) = self.ret_transp {
             let mut rc = Vec::new();
             for &f in &["vServ", "vBCRet", "pICMSRet", "vICMSRet"] {
-                if let Some(v) = rt.get(f) {
-                    if !v.is_empty() {
-                        add_child_str_dec(&mut rc, f, v, 2);
-                    }
+                if let Some(v) = rt.get(f)
+                    && !v.is_empty()
+                {
+                    add_child_str_dec(&mut rc, f, v, 2);
                 }
             }
             add_child(&mut rc, "CFOP", rt.get("CFOP").map(|s| s.as_str()));
@@ -128,10 +128,10 @@ impl NFeParser<'_> {
             }
             add_child(&mut tc, "xNome", t.get("xNome").map(|s| s.as_str()));
             for &f in &["IE", "xEnder", "xMun", "UF"] {
-                if let Some(v) = t.get(f) {
-                    if !v.is_empty() {
-                        add_child_str(&mut tc, f, v);
-                    }
+                if let Some(v) = t.get(f)
+                    && !v.is_empty()
+                {
+                    add_child_str(&mut tc, f, v);
                 }
             }
             c.push(xml_tag("transporta", &tc.join("")));
@@ -142,10 +142,10 @@ impl NFeParser<'_> {
             let mut vc = Vec::new();
             add_child(&mut vc, "placa", vt.get("placa").map(|s| s.as_str()));
             add_child(&mut vc, "UF", vt.get("UF").map(|s| s.as_str()));
-            if let Some(v) = vt.get("RNTC") {
-                if !v.is_empty() {
-                    add_child_str(&mut vc, "RNTC", v);
-                }
+            if let Some(v) = vt.get("RNTC")
+                && !v.is_empty()
+            {
+                add_child_str(&mut vc, "RNTC", v);
             }
             c.push(xml_tag("veicTransp", &vc.join("")));
         }
@@ -155,10 +155,10 @@ impl NFeParser<'_> {
             let mut rc = Vec::new();
             add_child(&mut rc, "placa", reb.get("placa").map(|s| s.as_str()));
             add_child(&mut rc, "UF", reb.get("UF").map(|s| s.as_str()));
-            if let Some(v) = reb.get("RNTC") {
-                if !v.is_empty() {
-                    add_child_str(&mut rc, "RNTC", v);
-                }
+            if let Some(v) = reb.get("RNTC")
+                && !v.is_empty()
+            {
+                add_child_str(&mut rc, "RNTC", v);
             }
             c.push(xml_tag("reboque", &rc.join("")));
         }
@@ -175,21 +175,21 @@ impl NFeParser<'_> {
         for vol in &self.volumes {
             let mut vc = Vec::new();
             for &f in &["qVol", "esp", "marca", "nVol"] {
-                if let Some(v) = vol.get(f) {
-                    if !v.is_empty() {
-                        add_child_str(&mut vc, f, v);
-                    }
+                if let Some(v) = vol.get(f)
+                    && !v.is_empty()
+                {
+                    add_child_str(&mut vc, f, v);
                 }
             }
-            if let Some(v) = vol.get("pesoL") {
-                if !v.is_empty() {
-                    add_child_str_dec(&mut vc, "pesoL", v, 3);
-                }
+            if let Some(v) = vol.get("pesoL")
+                && !v.is_empty()
+            {
+                add_child_str_dec(&mut vc, "pesoL", v, 3);
             }
-            if let Some(v) = vol.get("pesoB") {
-                if !v.is_empty() {
-                    add_child_str_dec(&mut vc, "pesoB", v, 3);
-                }
+            if let Some(v) = vol.get("pesoB")
+                && !v.is_empty()
+            {
+                add_child_str_dec(&mut vc, "pesoB", v, 3);
             }
             // lacres inside vol
             if let Some(lacres) = vol.get("_lacres") {
@@ -229,76 +229,75 @@ impl NFeParser<'_> {
         let mut c = Vec::new();
         for dp in &self.det_pag_list {
             let mut dc = Vec::new();
-            if let Some(v) = dp.get("indPag") {
-                if !v.is_empty() {
-                    add_child_str(&mut dc, "indPag", v);
-                }
+            if let Some(v) = dp.get("indPag")
+                && !v.is_empty()
+            {
+                add_child_str(&mut dc, "indPag", v);
             }
             add_child(&mut dc, "tPag", dp.get("tPag").map(|s| s.as_str()));
-            if let Some(v) = dp.get("xPag") {
-                if !v.is_empty() {
-                    add_child_str(&mut dc, "xPag", v);
-                }
+            if let Some(v) = dp.get("xPag")
+                && !v.is_empty()
+            {
+                add_child_str(&mut dc, "xPag", v);
             }
             add_child_dec(&mut dc, "vPag", dp.get("vPag").map(|s| s.as_str()), 2);
-            if let Some(v) = dp.get("dPag") {
-                if !v.is_empty() {
-                    add_child_str(&mut dc, "dPag", v);
-                }
+            if let Some(v) = dp.get("dPag")
+                && !v.is_empty()
+            {
+                add_child_str(&mut dc, "dPag", v);
             }
-            if let Some(v) = dp.get("CNPJPag") {
-                if !v.is_empty() {
-                    add_child_str(&mut dc, "CNPJPag", v);
-                }
+            if let Some(v) = dp.get("CNPJPag")
+                && !v.is_empty()
+            {
+                add_child_str(&mut dc, "CNPJPag", v);
             }
-            if let Some(v) = dp.get("UFPag") {
-                if !v.is_empty() {
-                    add_child_str(&mut dc, "UFPag", v);
-                }
+            if let Some(v) = dp.get("UFPag")
+                && !v.is_empty()
+            {
+                add_child_str(&mut dc, "UFPag", v);
             }
             // Card group – only generate <card> for valid XSD values (1 or 2).
             // tpIntegra=0 is not part of the NF-e enumeration; PHP's empty("0")
             // also suppresses it, so we replicate that behaviour here.
-            if let Some(tp) = dp.get("tpIntegra") {
-                if tp == "1" || tp == "2" {
-                    let mut cc = Vec::new();
-                    add_child_str(&mut cc, "tpIntegra", tp);
-                    if let Some(v) = dp.get("CNPJ") {
-                        if !v.is_empty() {
-                            add_child_str(&mut cc, "CNPJ", v);
-                        }
-                    }
-                    if let Some(v) = dp.get("tBand") {
-                        if !v.is_empty() {
-                            add_child_str(&mut cc, "tBand", v);
-                        }
-                    }
-                    if let Some(v) = dp.get("cAut") {
-                        if !v.is_empty() {
-                            add_child_str(&mut cc, "cAut", v);
-                        }
-                    }
-                    if let Some(v) = dp.get("CNPJReceb") {
-                        if !v.is_empty() {
-                            add_child_str(&mut cc, "CNPJReceb", v);
-                        }
-                    }
-                    if let Some(v) = dp.get("idTermPag") {
-                        if !v.is_empty() {
-                            add_child_str(&mut cc, "idTermPag", v);
-                        }
-                    }
-                    dc.push(xml_tag("card", &cc.join("")));
+            if let Some(tp) = dp.get("tpIntegra")
+                && (tp == "1" || tp == "2")
+            {
+                let mut cc = Vec::new();
+                add_child_str(&mut cc, "tpIntegra", tp);
+                if let Some(v) = dp.get("CNPJ")
+                    && !v.is_empty()
+                {
+                    add_child_str(&mut cc, "CNPJ", v);
                 }
+                if let Some(v) = dp.get("tBand")
+                    && !v.is_empty()
+                {
+                    add_child_str(&mut cc, "tBand", v);
+                }
+                if let Some(v) = dp.get("cAut")
+                    && !v.is_empty()
+                {
+                    add_child_str(&mut cc, "cAut", v);
+                }
+                if let Some(v) = dp.get("CNPJReceb")
+                    && !v.is_empty()
+                {
+                    add_child_str(&mut cc, "CNPJReceb", v);
+                }
+                if let Some(v) = dp.get("idTermPag")
+                    && !v.is_empty()
+                {
+                    add_child_str(&mut cc, "idTermPag", v);
+                }
+                dc.push(xml_tag("card", &cc.join("")));
             }
             c.push(xml_tag("detPag", &dc.join("")));
         }
-        if let Some(pf) = &self.pag_fields {
-            if let Some(v) = pf.get("vTroco") {
-                if !v.is_empty() {
-                    add_child_str_dec(&mut c, "vTroco", v, 2);
-                }
-            }
+        if let Some(pf) = &self.pag_fields
+            && let Some(v) = pf.get("vTroco")
+            && !v.is_empty()
+        {
+            add_child_str_dec(&mut c, "vTroco", v, 2);
         }
         xml_tag("pag", &c.join(""))
     }

@@ -303,6 +303,8 @@ Usamos [conventional commits](https://www.conventionalcommits.org/) e [release-p
 
 Um agradecimento enorme a [**@robmachado**](https://github.com/robmachado) — criador e mantenedor do sped-nfe — e [**@gersonfs**](https://github.com/gersonfs), contribuidor ativo do projeto. Ambos me receberam de braços abertos nos PRs, consideraram minhas contribuições com seriedade e geraram discussões que melhoraram tanto o sped-nfe quanto o fiscal-rs. O fiscal-rs só existe porque o sped-nfe pavimentou o caminho por mais de uma década. Obrigado por manter o ecossistema fiscal brasileiro vivo e aberto.
 
+Também deixamos nosso agradecimento à comunidade do Projeto ACBr pela contribuição histórica como referência no ecossistema fiscal brasileiro.
+
 ## Projetos relacionados
 
 - [sped-nfe](https://github.com/nfephp-org/sped-nfe) — Implementação PHP de referência (2.400+ stars)

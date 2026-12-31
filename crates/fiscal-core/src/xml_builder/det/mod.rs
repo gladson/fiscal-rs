@@ -220,14 +220,14 @@ pub(crate) fn build_det(
     // Assemble imposto
     let mut imposto_children: Vec<String> = Vec::new();
     // vTotTrib: emitted as first child of <imposto> when > 0 (matches PHP tagimposto)
-    if let Some(ref v) = item.v_tot_trib {
-        if v.0 > 0 {
-            imposto_children.push(tag(
-                "vTotTrib",
-                &[],
-                TagContent::Text(&format_cents(v.0, 2)),
-            ));
-        }
+    if let Some(ref v) = item.v_tot_trib
+        && v.0 > 0
+    {
+        imposto_children.push(tag(
+            "vTotTrib",
+            &[],
+            TagContent::Text(&format_cents(v.0, 2)),
+        ));
     }
     if !icms_xml.is_empty() {
         imposto_children.push(icms_xml);
@@ -321,10 +321,10 @@ pub(crate) fn build_det(
         prod_children.push(tag("cBenef", &[], TagContent::Text(cb)));
     }
     // tpCredPresIBSZFM — PL_010 only, after cBenef, before gCred (NT 2025.002)
-    if data.schema_version.is_pl010() {
-        if let Some(ref tp) = item.tp_cred_pres_ibs_zfm {
-            prod_children.push(tag("tpCredPresIBSZFM", &[], TagContent::Text(tp)));
-        }
+    if data.schema_version.is_pl010()
+        && let Some(ref tp) = item.tp_cred_pres_ibs_zfm
+    {
+        prod_children.push(tag("tpCredPresIBSZFM", &[], TagContent::Text(tp)));
     }
     // gCred (crédito presumido ICMS) — up to 4 per item, inside <prod>
     for gc in item.g_cred.iter().take(4) {

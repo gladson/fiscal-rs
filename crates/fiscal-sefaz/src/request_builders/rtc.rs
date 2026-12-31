@@ -207,17 +207,33 @@ pub fn build_rtc_destino_consumo_pessoal(
     for item in itens {
         let vi = format!("{:.2}", item.v_ibs);
         let vc = format!("{:.2}", item.v_cbs);
-        let qt = format!("{:.4}", item.quantidade.unwrap_or(0.0));
-        let u = item.unidade.as_deref().unwrap_or("");
-        let ch = item.chave.as_deref().unwrap_or("");
-        let ni = item.n_item.unwrap_or(0);
         additional.push_str(&format!(
-            "<gConsumo nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>\
-             <gControleEstoque><qConsumo>{qt}</qConsumo><uConsumo>{u}</uConsumo></gControleEstoque>\
-             <DFeReferenciado><chaveAcesso>{ch}</chaveAcesso><nItem>{ni}</nItem></DFeReferenciado>\
-             </gConsumo>",
+            "<gConsumo nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>",
             item.item
         ));
+        let unidade = item.unidade.as_deref().filter(|u| !u.is_empty());
+        if item.quantidade.is_some() || unidade.is_some() {
+            additional.push_str("<gControleEstoque>");
+            if let Some(q) = item.quantidade {
+                additional.push_str(&format!("<qConsumo>{q:.4}</qConsumo>"));
+            }
+            if let Some(u) = unidade {
+                additional.push_str(&format!("<uConsumo>{u}</uConsumo>"));
+            }
+            additional.push_str("</gControleEstoque>");
+        }
+        let chave = item.chave.as_deref().filter(|c| !c.is_empty());
+        if chave.is_some() || item.n_item.is_some() {
+            additional.push_str("<DFeReferenciado>");
+            if let Some(ch) = chave {
+                additional.push_str(&format!("<chaveAcesso>{ch}</chaveAcesso>"));
+            }
+            if let Some(ni) = item.n_item {
+                additional.push_str(&format!("<nItem>{ni}</nItem>"));
+            }
+            additional.push_str("</DFeReferenciado>");
+        }
+        additional.push_str("</gConsumo>");
     }
     build_event_xml_with_org(
         access_key,
@@ -285,14 +301,22 @@ pub fn build_rtc_imobilizacao_item(
     for item in itens {
         let vi = format!("{:.2}", item.v_ibs);
         let vc = format!("{:.2}", item.v_cbs);
-        let qtd = format!("{:.4}", item.quantidade.unwrap_or(0.0));
-        let u = item.unidade.as_deref().unwrap_or("");
         additional.push_str(&format!(
-            "<gImobilizacao nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>\
-             <gControleEstoque><qImobilizado>{qtd}</qImobilizado><uImobilizado>{u}</uImobilizado></gControleEstoque>\
-             </gImobilizacao>",
+            "<gImobilizacao nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>",
             item.item
         ));
+        let unidade = item.unidade.as_deref().filter(|u| !u.is_empty());
+        if item.quantidade.is_some() || unidade.is_some() {
+            additional.push_str("<gControleEstoque>");
+            if let Some(q) = item.quantidade {
+                additional.push_str(&format!("<qImobilizado>{q:.4}</qImobilizado>"));
+            }
+            if let Some(u) = unidade {
+                additional.push_str(&format!("<uImobilizado>{u}</uImobilizado>"));
+            }
+            additional.push_str("</gControleEstoque>");
+        }
+        additional.push_str("</gImobilizacao>");
     }
     build_event_xml_with_org(
         access_key,
@@ -328,14 +352,22 @@ pub fn build_rtc_apropriacao_credito_comb(
     for item in itens {
         let vi = format!("{:.2}", item.v_ibs);
         let vc = format!("{:.2}", item.v_cbs);
-        let qtd = format!("{:.4}", item.quantidade.unwrap_or(0.0));
-        let u = item.unidade.as_deref().unwrap_or("");
         additional.push_str(&format!(
-            "<gConsumoComb nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>\
-             <gControleEstoque><qComb>{qtd}</qComb><uComb>{u}</uComb></gControleEstoque>\
-             </gConsumoComb>",
+            "<gConsumoComb nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>",
             item.item
         ));
+        let unidade = item.unidade.as_deref().filter(|u| !u.is_empty());
+        if item.quantidade.is_some() || unidade.is_some() {
+            additional.push_str("<gControleEstoque>");
+            if let Some(q) = item.quantidade {
+                additional.push_str(&format!("<qComb>{q:.4}</qComb>"));
+            }
+            if let Some(u) = unidade {
+                additional.push_str(&format!("<uComb>{u}</uComb>"));
+            }
+            additional.push_str("</gControleEstoque>");
+        }
+        additional.push_str("</gConsumoComb>");
     }
     build_event_xml_with_org(
         access_key,
@@ -507,14 +539,22 @@ pub fn build_rtc_importacao_zfm(
     for item in itens {
         let vi = format!("{:.2}", item.v_ibs);
         let vc = format!("{:.2}", item.v_cbs);
-        let qtd = format!("{:.4}", item.quantidade.unwrap_or(0.0));
-        let u = item.unidade.as_deref().unwrap_or("");
         additional.push_str(&format!(
-            "<gConsumo nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>\
-             <gControleEstoque><qtde>{qtd}</qtde><unidade>{u}</unidade></gControleEstoque>\
-             </gConsumo>",
+            "<gConsumo nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>",
             item.item
         ));
+        let unidade = item.unidade.as_deref().filter(|u| !u.is_empty());
+        if item.quantidade.is_some() || unidade.is_some() {
+            additional.push_str("<gControleEstoque>");
+            if let Some(q) = item.quantidade {
+                additional.push_str(&format!("<qtde>{q:.4}</qtde>"));
+            }
+            if let Some(u) = unidade {
+                additional.push_str(&format!("<unidade>{u}</unidade>"));
+            }
+            additional.push_str("</gControleEstoque>");
+        }
+        additional.push_str("</gConsumo>");
     }
     build_event_xml_with_org(
         access_key,
@@ -550,14 +590,22 @@ pub fn build_rtc_roubo_perda_adquirente(
     for item in itens {
         let vi = format!("{:.2}", item.v_ibs);
         let vc = format!("{:.2}", item.v_cbs);
-        let qtd = format!("{:.4}", item.quantidade.unwrap_or(0.0));
-        let u = item.unidade.as_deref().unwrap_or("");
         additional.push_str(&format!(
-            "<gPerecimento nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>\
-             <gControleEstoque><qPerecimento>{qtd}</qPerecimento><uPerecimento>{u}</uPerecimento></gControleEstoque>\
-             </gPerecimento>",
+            "<gPerecimento nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>",
             item.item
         ));
+        let unidade = item.unidade.as_deref().filter(|u| !u.is_empty());
+        if item.quantidade.is_some() || unidade.is_some() {
+            additional.push_str("<gControleEstoque>");
+            if let Some(q) = item.quantidade {
+                additional.push_str(&format!("<qPerecimento>{q:.4}</qPerecimento>"));
+            }
+            if let Some(u) = unidade {
+                additional.push_str(&format!("<uPerecimento>{u}</uPerecimento>"));
+            }
+            additional.push_str("</gControleEstoque>");
+        }
+        additional.push_str("</gPerecimento>");
     }
     build_event_xml_with_org(
         access_key,
@@ -593,17 +641,32 @@ pub fn build_rtc_roubo_perda_fornecedor(
     for item in itens {
         let vi = format!("{:.2}", item.v_ibs);
         let vc = format!("{:.2}", item.v_cbs);
-        let gvi = format!("{:.2}", item.g_controle_estoque_v_ibs.unwrap_or(0.0));
-        let gvc = format!("{:.2}", item.g_controle_estoque_v_cbs.unwrap_or(0.0));
-        let qtd = format!("{:.4}", item.quantidade.unwrap_or(0.0));
-        let u = item.unidade.as_deref().unwrap_or("");
         additional.push_str(&format!(
-            "<gPerecimento nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>\
-             <gControleEstoque><qPerecimento>{qtd}</qPerecimento><uPerecimento>{u}</uPerecimento>\
-             <vIBS>{gvi}</vIBS><vCBS>{gvc}</vCBS></gControleEstoque>\
-             </gPerecimento>",
+            "<gPerecimento nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>",
             item.item
         ));
+        let unidade = item.unidade.as_deref().filter(|u| !u.is_empty());
+        if item.quantidade.is_some()
+            || unidade.is_some()
+            || item.g_controle_estoque_v_ibs.is_some()
+            || item.g_controle_estoque_v_cbs.is_some()
+        {
+            additional.push_str("<gControleEstoque>");
+            if let Some(q) = item.quantidade {
+                additional.push_str(&format!("<qPerecimento>{q:.4}</qPerecimento>"));
+            }
+            if let Some(u) = unidade {
+                additional.push_str(&format!("<uPerecimento>{u}</uPerecimento>"));
+            }
+            if let Some(gvi) = item.g_controle_estoque_v_ibs {
+                additional.push_str(&format!("<vIBS>{gvi:.2}</vIBS>"));
+            }
+            if let Some(gvc) = item.g_controle_estoque_v_cbs {
+                additional.push_str(&format!("<vCBS>{gvc:.2}</vCBS>"));
+            }
+            additional.push_str("</gControleEstoque>");
+        }
+        additional.push_str("</gPerecimento>");
     }
     build_event_xml_with_org(
         access_key,
@@ -639,14 +702,22 @@ pub fn build_rtc_fornecimento_nao_realizado(
     for item in itens {
         let vi = format!("{:.2}", item.v_ibs);
         let vc = format!("{:.2}", item.v_cbs);
-        let qtd = format!("{:.4}", item.quantidade.unwrap_or(0.0));
-        let u = item.unidade.as_deref().unwrap_or("");
         additional.push_str(&format!(
-            "<gItemNaoFornecido nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>\
-             <gControleEstoque><qNaoFornecida>{qtd}</qNaoFornecida><uNaoFornecida>{u}</uNaoFornecida></gControleEstoque>\
-             </gItemNaoFornecido>",
+            "<gItemNaoFornecido nItem=\"{}\"><vIBS>{vi}</vIBS><vCBS>{vc}</vCBS>",
             item.item
         ));
+        let unidade = item.unidade.as_deref().filter(|u| !u.is_empty());
+        if item.quantidade.is_some() || unidade.is_some() {
+            additional.push_str("<gControleEstoque>");
+            if let Some(q) = item.quantidade {
+                additional.push_str(&format!("<qNaoFornecida>{q:.4}</qNaoFornecida>"));
+            }
+            if let Some(u) = unidade {
+                additional.push_str(&format!("<uNaoFornecida>{u}</uNaoFornecida>"));
+            }
+            additional.push_str("</gControleEstoque>");
+        }
+        additional.push_str("</gItemNaoFornecido>");
     }
     build_event_xml_with_org(
         access_key,

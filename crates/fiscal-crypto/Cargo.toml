@@ -2,7 +2,7 @@
 name = "fiscalbr-crypto"
 version = "0.5.4"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Certificate handling and XML signing for Brazilian fiscal documents"
 license = "MIT-0"
 readme = "README.md"

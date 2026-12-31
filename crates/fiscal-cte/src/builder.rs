@@ -278,18 +278,14 @@ pub(crate) fn build_party(
         c.push(tag("IE", &[], TagContent::Text(ie)));
     }
     c.push(tag("xNome", &[], TagContent::Text(&p.x_nome)));
-    if include_xfant {
-        if let Some(xf) = &p.x_fant {
-            c.push(tag("xFant", &[], TagContent::Text(xf)));
-        }
+    if include_xfant && let Some(xf) = &p.x_fant {
+        c.push(tag("xFant", &[], TagContent::Text(xf)));
     }
     if let Some(f) = &p.fone {
         c.push(tag("fone", &[], TagContent::Text(f)));
     }
-    if include_isuf {
-        if let Some(isuf) = &p.isuf {
-            c.push(tag("ISUF", &[], TagContent::Text(isuf)));
-        }
+    if include_isuf && let Some(isuf) = &p.isuf {
+        c.push(tag("ISUF", &[], TagContent::Text(isuf)));
     }
     c.push(build_endereco(ender_tag, &p.ender, false));
     if let Some(e) = &p.email {

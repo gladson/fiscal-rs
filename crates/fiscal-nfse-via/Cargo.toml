@@ -2,7 +2,7 @@
 name = "fiscalbr-nfse-via"
 version = "0.1.2"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "EXPERIMENTAL: NFS-e Via (pedágio, leiaute 1.01) — XML, eventos, cálculo e cliente REST. Não validado no Ambiente Nacional"
 license = "MIT-0"
 readme = "README.md"

@@ -238,7 +238,7 @@ jobs:
         with: { ref: '${{ needs.version-commit.outputs.release_sha }}' }
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with: { toolchain: '1.96.0' }
-      - name: Package eleven crates against a local registry
+      - name: Package workspace crates against a local registry
         run: ./scripts/package-crates.sh crate-artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -294,7 +294,7 @@ jobs:
         with:
           ref: '${{ needs.version-commit.outputs.release_sha }}'
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with: { toolchain: '1.85.0' }
+        with: { toolchain: '1.88.0' }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-crates-${{ github.event.pull_request.merge_commit_sha }}
@@ -307,7 +307,7 @@ jobs:
         with:
           name: release-manifest-${{ github.event.pull_request.merge_commit_sha }}
           path: release-manifest
-      - name: Publish eleven crates in dependency order
+      - name: Publish workspace crates in dependency order
         env:
           CARGO_REGISTRY_TOKEN: '${{ secrets.CARGO_REGISTRY_TOKEN }}'
           CRATE_PUBLISH_ENDPOINT: "${{ vars.CRATE_PUBLISH_ENDPOINT || 'https://crates.io' }}"
@@ -497,7 +497,7 @@ jobs:
         with:
           name: remote-integrity-${{ github.event.pull_request.merge_commit_sha || inputs.approved_sha }}
           path: remote-integrity
-      - name: Verify eleven crates and four npm packages before tagging
+      - name: Verify workspace crates and npm packages before tagging
         run: |
           test -s remote-integrity/remote-integrity.json || { echo 'remote integrity record missing; refusing tag/release' >&2; exit 1; }
           jq -r '.npm[] | [.name,.version,.integrity] | @tsv' remote-integrity/remote-integrity.json > /tmp/npm.tsv

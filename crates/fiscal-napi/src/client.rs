@@ -169,6 +169,125 @@ impl SefazClient {
         to_json(&resp)
     }
 
+    /// Consulta a situação completa de uma NF-e pela chave de acesso (`NFeConsultaProtocolo4`),
+    /// incluindo o protocolo e todos os eventos vinculados.
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub async fn consult_situation(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .consult_situation(&uf, sefaz_environment, &access_key)
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// Envia pedido de inutilização assinado (`NFeInutilizacao4`) e retorna a resposta
+    /// estruturada (`InutilizacaoResponse`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub async fn inutilize_parsed(
+        &self,
+        uf: String,
+        environment: String,
+        signed_inut_xml: String,
+    ) -> napi::Result<serde_json::Value> {
+        if signed_inut_xml.trim().is_empty() {
+            return Err(napi::Error::from_reason(
+                "signedInutXml não pode ser vazio".to_string(),
+            ));
+        }
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .inutilize_parsed(&uf, sefaz_environment, &signed_inut_xml)
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// Envia NF-e assinada para autorização em contingência SVC-AN ou SVC-RS.
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub async fn authorize_contingency(
+        &self,
+        issuer_uf: String,
+        environment: String,
+        signed_xml: String,
+        lot_id: String,
+    ) -> napi::Result<serde_json::Value> {
+        if signed_xml.trim().is_empty() {
+            return Err(napi::Error::from_reason(
+                "signedXml não pode ser vazio".to_string(),
+            ));
+        }
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .authorize_contingency(&issuer_uf, sefaz_environment, &signed_xml, &lot_id)
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// Envia lote assíncrono de NF-e assinadas (`NFeAutorizacao4`, `indSinc=0`, 1 a 50 notas).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub async fn authorize_batch(
+        &self,
+        uf: String,
+        environment: String,
+        signed_xmls: Vec<String>,
+        lot_id: String,
+    ) -> napi::Result<serde_json::Value> {
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .authorize_batch(&uf, sefaz_environment, &signed_xmls, &lot_id)
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// Envia lote assíncrono de NF-e assinadas com compactação GZip (`<nfeDadosMsgZip>`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub async fn authorize_batch_compressed(
+        &self,
+        uf: String,
+        environment: String,
+        signed_xmls: Vec<String>,
+        lot_id: String,
+    ) -> napi::Result<serde_json::Value> {
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .authorize_batch_compressed(&uf, sefaz_environment, &signed_xmls, &lot_id)
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// Envia lote assíncrono de NFC-e (modelo 65) assinadas (`NFeAutorizacao4`, `indSinc=0`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub async fn authorize_batch_nfce(
+        &self,
+        uf: String,
+        environment: String,
+        signed_xmls: Vec<String>,
+        lot_id: String,
+    ) -> napi::Result<serde_json::Value> {
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .authorize_batch_nfce(&uf, sefaz_environment, &signed_xmls, &lot_id)
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
     #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
     #[allow(clippy::too_many_arguments)]
     pub async fn ator_interessado(
@@ -1078,11 +1197,672 @@ impl SefazClient {
             .map_err(to_napi)?;
         to_json(&resp)
     }
+
+    /// Envia múltiplos eventos em lote (`RecepcaoEvento4`, de 1 a 20 eventos).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub async fn event_batch(
+        &self,
+        uf: String,
+        environment: String,
+        events: Vec<EventItemInput>,
+        lot_id: Option<String>,
+    ) -> napi::Result<serde_json::Value> {
+        let converted = convert_event_items(events)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .event_batch(&uf, sefaz_environment, &converted, lot_id.as_deref())
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// Envia lote de eventos de manifestação do destinatário no Ambiente Nacional (AN).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub async fn manifest_batch(
+        &self,
+        environment: String,
+        events: Vec<EventItemInput>,
+        lot_id: Option<String>,
+    ) -> napi::Result<serde_json::Value> {
+        let converted = convert_event_items(events)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .manifest_batch(sefaz_environment, &converted, lot_id.as_deref())
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// Envia evento de conciliação financeira ECONF (`tpEvento=110750` ou `110751` para cancelamento).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn conciliacao(
+        &self,
+        uf: String,
+        environment: String,
+        model: u32,
+        access_key: String,
+        ver_aplic: String,
+        det_pag: Vec<ConciliacaoDetPagInput>,
+        cancel: bool,
+        cancel_protocol: Option<String>,
+        seq: u32,
+        tax_id: String,
+    ) -> napi::Result<serde_json::Value> {
+        if model != 55 && model != 65 {
+            return Err(napi::Error::from_reason(format!(
+                "Modelo inválido para conciliação financeira: esperado 55 ou 65, recebido {model}"
+            )));
+        }
+        validate_access_key_napi(&access_key)?;
+        if cancel {
+            if cancel_protocol
+                .as_deref()
+                .is_none_or(|p| p.trim().is_empty())
+            {
+                return Err(napi::Error::from_reason(
+                    "cancelProtocol é obrigatório quando cancel=true".to_string(),
+                ));
+            }
+        } else if det_pag.is_empty() {
+            return Err(napi::Error::from_reason(
+                "detPag deve conter ao menos um pagamento quando cancel=false".to_string(),
+            ));
+        }
+
+        let converted: Vec<fiscal_sefaz::request_builders::ConciliacaoDetPag> = det_pag
+            .into_iter()
+            .map(|p| fiscal_sefaz::request_builders::ConciliacaoDetPag {
+                ind_pag: p.ind_pag,
+                t_pag: p.t_pag,
+                x_pag: p.x_pag,
+                v_pag: p.v_pag,
+                d_pag: p.d_pag,
+                cnpj_pag: p.cnpj_pag,
+                uf_pag: p.uf_pag,
+                cnpj_if: p.cnpj_if,
+                t_band: p.t_band,
+                c_aut: p.c_aut,
+                cnpj_receb: p.cnpj_receb,
+                uf_receb: p.uf_receb,
+            })
+            .collect();
+
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .conciliacao(
+                &uf,
+                sefaz_environment,
+                model as u8,
+                &access_key,
+                &ver_aplic,
+                &converted,
+                cancel,
+                cancel_protocol.as_deref(),
+                seq,
+                &tax_id,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// Envia pedido de prorrogação de ICMS (`tpEvento=111500` 1º prazo ou `111501` 2º prazo).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn prorrogacao(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        protocol: String,
+        items: Vec<ProrrogacaoItemInput>,
+        second_term: bool,
+        seq: u32,
+        tax_id: String,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        if items.is_empty() {
+            return Err(napi::Error::from_reason(
+                "items deve conter ao menos um item para prorrogação".to_string(),
+            ));
+        }
+        let mut converted = Vec::with_capacity(items.len());
+        for item in items {
+            if item.num_item == 0 {
+                return Err(napi::Error::from_reason(
+                    "numItem deve ser maior ou igual a 1".to_string(),
+                ));
+            }
+            if !item.qtde.is_finite() || item.qtde <= 0.0 {
+                return Err(napi::Error::from_reason(
+                    "qtde deve ser um número positivo finito".to_string(),
+                ));
+            }
+            converted.push(fiscal_sefaz::request_builders::ProrrogacaoItem {
+                num_item: item.num_item,
+                qtde: item.qtde,
+            });
+        }
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .prorrogacao(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                &protocol,
+                &converted,
+                second_term,
+                seq,
+                &tax_id,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Importação via ZFM não convertida em isenção (`tpEvento=112120`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_importacao_zfm(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        ver_aplic: String,
+        itens: Vec<RtcItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_importacao_zfm(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Perecimento/roubo/perda em transporte pelo fornecedor (`tpEvento=112130`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_roubo_perda_fornecedor(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        ver_aplic: String,
+        itens: Vec<RtcItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_roubo_perda_fornecedor(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Fornecimento não realizado (`tpEvento=112140`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_fornecimento_nao_realizado(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        ver_aplic: String,
+        itens: Vec<RtcItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_fornecimento_nao_realizado(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Solicitação de apropriação de crédito presumido (`tpEvento=211110`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_sol_aprop_cred_presumido(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        ver_aplic: String,
+        itens: Vec<RtcCredPresItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_cred_pres_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_sol_aprop_cred_presumido(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Destinação de item para consumo pessoal (`tpEvento=211120`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_destino_consumo_pessoal(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        tp_autor: u32,
+        ver_aplic: String,
+        itens: Vec<RtcItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_destino_consumo_pessoal(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                tp_autor as u8,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Perecimento/roubo/perda em transporte pelo adquirente (`tpEvento=211124`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_roubo_perda_adquirente(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        ver_aplic: String,
+        itens: Vec<RtcItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_roubo_perda_adquirente(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Imobilização de item (`tpEvento=211130`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_imobilizacao_item(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        ver_aplic: String,
+        itens: Vec<RtcItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_imobilizacao_item(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Apropriação de crédito de combustível (`tpEvento=211140`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_apropriacao_credito_comb(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        ver_aplic: String,
+        itens: Vec<RtcItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_apropriacao_credito_comb(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
+
+    /// RTC: Apropriação de crédito de bens e serviços (`tpEvento=211150`).
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    #[allow(clippy::too_many_arguments)]
+    pub async fn rtc_apropriacao_credito_bens(
+        &self,
+        uf: String,
+        environment: String,
+        access_key: String,
+        seq: u32,
+        tax_id: String,
+        ver_aplic: String,
+        itens: Vec<RtcItemInput>,
+    ) -> napi::Result<serde_json::Value> {
+        validate_access_key_napi(&access_key)?;
+        let converted = convert_rtc_items(itens)?;
+        let sefaz_environment = parse_sefaz_environment(&environment)?;
+        let resp = self
+            .inner
+            .rtc_apropriacao_credito_bens(
+                &uf,
+                sefaz_environment,
+                &access_key,
+                seq,
+                &tax_id,
+                &ver_aplic,
+                &converted,
+            )
+            .await
+            .map_err(to_napi)?;
+        to_json(&resp)
+    }
 }
 
-// Skipped: authorize_batch (unsupported param type), authorize_batch_compressed (unsupported param type), authorize_batch_nfce (unsupported param type), prorrogacao (unsupported param type), event_batch (unsupported param type), manifest_batch (unsupported param type), conciliacao (unsupported param type), rtc_importacao_zfm (unsupported param type), rtc_roubo_perda_fornecedor (unsupported param type), rtc_fornecimento_nao_realizado (unsupported param type), rtc_sol_aprop_cred_presumido (unsupported param type), rtc_destino_consumo_pessoal (unsupported param type), rtc_roubo_perda_adquirente (unsupported param type), rtc_imobilizacao_item (unsupported param type), rtc_apropriacao_credito_comb (unsupported param type), rtc_apropriacao_credito_bens (unsupported param type)
+// ── Tipos de entrada tipados para eventos em lote, ECONF, prorrogação e RTC ─
+
+/// Evento individual para envio em lote (`eventBatch` e `manifestBatch`).
+#[napi(object)]
+#[derive(Debug, Clone)]
+pub struct EventItemInput {
+    /// Chave de acesso de 44 dígitos da NF-e.
+    pub access_key: String,
+    /// Código do tipo de evento (`tpEvento`, ex.: `210200`, `210210`, `210220`, `210240`).
+    pub event_type: u32,
+    /// Número sequencial do evento (`nSeqEvento`).
+    pub seq: u32,
+    /// CNPJ (14 dígitos) ou CPF (11 dígitos) do autor do evento.
+    pub tax_id: String,
+    /// Tags XML adicionais para `<detEvento>` (opcional).
+    pub additional_tags: Option<String>,
+}
+
+/// Detalhe de pagamento para conciliação financeira ECONF (`conciliacao`).
+#[napi(object)]
+#[derive(Debug, Clone)]
+pub struct ConciliacaoDetPagInput {
+    /// Indicador da forma de pagamento (`0` à vista, `1` a prazo).
+    pub ind_pag: Option<String>,
+    /// Meio de pagamento (`tPag`, ex.: `"01"`, `"03"`, `"17"`).
+    pub t_pag: String,
+    /// Descrição do meio de pagamento (`xPag`).
+    pub x_pag: Option<String>,
+    /// Valor do pagamento (`vPag`, ex.: `"100.00"`).
+    pub v_pag: String,
+    /// Data do pagamento (`dPag`, formato `AAAA-MM-DD`).
+    pub d_pag: String,
+    /// CNPJ da instituição de pagamento (`CNPJPag`).
+    pub cnpj_pag: Option<String>,
+    /// UF da instituição de pagamento (`UFPag`).
+    pub uf_pag: Option<String>,
+    /// CNPJ da instituição financeira intermediadora (`CNPJIF`).
+    pub cnpj_if: Option<String>,
+    /// Bandeira do cartão (`tBand`).
+    pub t_band: Option<String>,
+    /// Código de autorização da transação (`cAut`).
+    pub c_aut: Option<String>,
+    /// CNPJ do recebedor (`CNPJReceb`).
+    pub cnpj_receb: Option<String>,
+    /// UF do recebedor (`UFReceb`).
+    pub uf_receb: Option<String>,
+}
+
+/// Item do pedido de prorrogação de ICMS (`prorrogacao`).
+#[napi(object)]
+#[derive(Debug, Clone)]
+pub struct ProrrogacaoItemInput {
+    /// Número do item na NF-e original (a partir de 1).
+    pub num_item: u32,
+    /// Quantidade solicitada para prorrogação.
+    pub qtde: f64,
+}
+
+/// Item para eventos RTC da Reforma Tributária com valores de IBS e CBS.
+#[napi(object)]
+#[derive(Debug, Clone)]
+pub struct RtcItemInput {
+    /// Número do item (`nItem`).
+    pub item: u32,
+    /// Valor de IBS (`vIBS`).
+    pub v_ibs: f64,
+    /// Valor de CBS (`vCBS`).
+    pub v_cbs: f64,
+    /// Quantidade no controle de estoque (opcional).
+    pub quantidade: Option<f64>,
+    /// Unidade de medida no controle de estoque (opcional).
+    pub unidade: Option<String>,
+    /// Chave de acesso referenciada em `<DFeReferenciado>` (opcional).
+    pub chave: Option<String>,
+    /// Número do item referenciado em `<DFeReferenciado>` (opcional).
+    pub n_item: Option<u32>,
+    /// Valor de IBS em `<gControleEstoque>` para eventos de fornecedor (opcional).
+    pub g_controle_estoque_v_ibs: Option<f64>,
+    /// Valor de CBS em `<gControleEstoque>` para eventos de fornecedor (opcional).
+    pub g_controle_estoque_v_cbs: Option<f64>,
+    /// Valor de crédito IBS (`vCredIBS`, opcional).
+    pub v_cred_ibs: Option<f64>,
+    /// Valor de crédito CBS (`vCredCBS`, opcional).
+    pub v_cred_cbs: Option<f64>,
+}
+
+/// Subgrupo IBS ou CBS para solicitação de crédito presumido RTC.
+#[napi(object)]
+#[derive(Debug, Clone)]
+pub struct RtcCredPresSubInput {
+    /// Código do crédito presumido (`cCredPres`).
+    pub c_cred_pres: String,
+    /// Percentual do crédito presumido (`pCredPres`).
+    pub p_cred_pres: f64,
+    /// Valor do crédito presumido (`vCredPres`).
+    pub v_cred_pres: f64,
+}
+
+/// Item para solicitação de apropriação de crédito presumido RTC (`tpEvento=211110`).
+#[napi(object)]
+#[derive(Debug, Clone)]
+pub struct RtcCredPresItemInput {
+    /// Número do item (`nItem`).
+    pub item: u32,
+    /// Base de cálculo (`vBC`).
+    pub v_bc: f64,
+    /// Subgrupo IBS (`gIBS`, opcional).
+    pub g_ibs: Option<RtcCredPresSubInput>,
+    /// Subgrupo CBS (`gCBS`, opcional).
+    pub g_cbs: Option<RtcCredPresSubInput>,
+}
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
+
+fn validate_access_key_napi(access_key: &str) -> napi::Result<()> {
+    if access_key.len() != 44 || !access_key.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(napi::Error::from_reason(format!(
+            "Chave de acesso inválida: esperado 44 dígitos numéricos, recebido \"{access_key}\""
+        )));
+    }
+    Ok(())
+}
+
+fn convert_event_items(
+    events: Vec<EventItemInput>,
+) -> napi::Result<Vec<fiscal_sefaz::request_builders::EventItem>> {
+    if events.is_empty() {
+        return Err(napi::Error::from_reason(
+            "Lote de eventos deve conter ao menos um evento".to_string(),
+        ));
+    }
+    if events.len() > 20 {
+        return Err(napi::Error::from_reason(format!(
+            "Lote de eventos aceita no máximo 20 eventos, recebido {}",
+            events.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(events.len());
+    for evt in events {
+        validate_access_key_napi(&evt.access_key)?;
+        out.push(fiscal_sefaz::request_builders::EventItem {
+            access_key: evt.access_key,
+            event_type: evt.event_type,
+            seq: evt.seq,
+            tax_id: evt.tax_id,
+            additional_tags: evt.additional_tags.unwrap_or_default(),
+        });
+    }
+    Ok(out)
+}
+
+fn convert_rtc_items(
+    itens: Vec<RtcItemInput>,
+) -> napi::Result<Vec<fiscal_sefaz::request_builders::RtcItem>> {
+    if itens.is_empty() {
+        return Err(napi::Error::from_reason(
+            "itens deve conter ao menos um item RTC".to_string(),
+        ));
+    }
+    Ok(itens
+        .into_iter()
+        .map(|i| fiscal_sefaz::request_builders::RtcItem {
+            item: i.item,
+            v_ibs: i.v_ibs,
+            v_cbs: i.v_cbs,
+            quantidade: i.quantidade,
+            unidade: i.unidade,
+            chave: i.chave,
+            n_item: i.n_item,
+            g_controle_estoque_v_ibs: i.g_controle_estoque_v_ibs,
+            g_controle_estoque_v_cbs: i.g_controle_estoque_v_cbs,
+            v_cred_ibs: i.v_cred_ibs,
+            v_cred_cbs: i.v_cred_cbs,
+        })
+        .collect())
+}
+
+fn convert_rtc_cred_pres_items(
+    itens: Vec<RtcCredPresItemInput>,
+) -> napi::Result<Vec<fiscal_sefaz::request_builders::RtcCredPresItem>> {
+    if itens.is_empty() {
+        return Err(napi::Error::from_reason(
+            "itens deve conter ao menos um item de crédito presumido RTC".to_string(),
+        ));
+    }
+    Ok(itens
+        .into_iter()
+        .map(|i| fiscal_sefaz::request_builders::RtcCredPresItem {
+            item: i.item,
+            v_bc: i.v_bc,
+            g_ibs: i
+                .g_ibs
+                .map(|g| fiscal_sefaz::request_builders::RtcCredPresSub {
+                    c_cred_pres: g.c_cred_pres,
+                    p_cred_pres: g.p_cred_pres,
+                    v_cred_pres: g.v_cred_pres,
+                }),
+            g_cbs: i
+                .g_cbs
+                .map(|g| fiscal_sefaz::request_builders::RtcCredPresSub {
+                    c_cred_pres: g.c_cred_pres,
+                    p_cred_pres: g.p_cred_pres,
+                    v_cred_pres: g.v_cred_pres,
+                }),
+        })
+        .collect())
+}
 
 fn to_napi(e: fiscal_core::FiscalError) -> napi::Error {
     napi::Error::from_reason(e.to_string())

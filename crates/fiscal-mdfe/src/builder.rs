@@ -29,15 +29,26 @@ use crate::{MDFE_MODEL, MDFE_NAMESPACE, MDFE_VERSION};
 ///
 /// - [`FiscalError::XmlGeneration`] if the access key cannot be built.
 pub fn build_mdfe_xml(data: &MdfeBuildData) -> Result<String, FiscalError> {
+    let emit_digits = normalize_emit_tax_id(&data.emit.tax_id)?;
+    // Segundo o XSD/manual MDF-e 3.00, emitente pessoa física (CPF) deve usar
+    // série na faixa 920..=969, exceto no Regime Especial NFF (tpEmis = "3").
+    if emit_digits.len() == 11 && data.ide.tp_emis != "3" && !(920..=969).contains(&data.ide.serie)
+    {
+        return Err(FiscalError::XmlGeneration(format!(
+            "Emitente CPF no MDF-e 3.00 exige série na faixa 920..=969 (exceto tpEmis=3 NFF), recebido {}",
+            data.ide.serie
+        )));
+    }
+
     let access_key =
-        build_mdfe_access_key_from_ide(&data.ide, &data.emit.cnpj, data.numeric_code.as_deref())?;
+        build_mdfe_access_key_from_ide(&data.ide, &emit_digits, data.numeric_code.as_deref())?;
 
     let c_mdf = &access_key.numeric_code;
     let c_dv = &access_key.key[43..44];
 
     let inf_mdfe_children = vec![
         build_ide(&data.ide, c_mdf, c_dv),
-        build_emit(&data.emit),
+        build_emit(&data.emit, &emit_digits),
         build_inf_modal(&data.modal)?,
         build_inf_doc(&data.inf_doc),
         build_tot(&data.tot),
@@ -75,6 +86,17 @@ fn format_datetime_mdfe(dt: &fiscal_core::FiscalDateTime, uf: &str) -> String {
     };
     let offset = fiscal_core::FiscalOffset::from_seconds(-secs).expect("static offset is valid");
     dt.with_offset(offset).format_seconds()
+}
+
+/// Normaliza e valida o documento do emitente (11 dígitos para CPF ou 14 para CNPJ).
+fn normalize_emit_tax_id(tax_id: &str) -> Result<String, FiscalError> {
+    let digits: String = tax_id.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() != 11 && digits.len() != 14 {
+        return Err(FiscalError::XmlGeneration(format!(
+            "Documento do emitente do MDF-e deve conter 11 (CPF) ou 14 (CNPJ) dígitos, recebido \"{tax_id}\""
+        )));
+    }
+    Ok(digits)
 }
 
 /// Choose `CNPJ` or `CPF` tag by tax-id length (14 → CNPJ, otherwise CPF).
@@ -148,8 +170,13 @@ fn build_ide(ide: &Ide, c_mdf: &str, c_dv: &str) -> String {
 
 // ── emit ─────────────────────────────────────────────────────────────────────
 
-fn build_emit(emit: &Emit) -> String {
-    let mut children = vec![tag("CNPJ", &[], TagContent::Text(&emit.cnpj))];
+fn build_emit(emit: &Emit, emit_digits: &str) -> String {
+    let doc_tag = if emit_digits.len() == 14 {
+        "CNPJ"
+    } else {
+        "CPF"
+    };
+    let mut children = vec![tag(doc_tag, &[], TagContent::Text(emit_digits))];
     if let Some(ie) = &emit.ie {
         children.push(tag("IE", &[], TagContent::Text(ie)));
     }
@@ -367,38 +394,51 @@ fn build_inf_antt(antt: &InfAntt) -> String {
             ]),
         )
     }));
-    children.extend(antt.vale_ped.iter().map(|vp| {
-        let mut vc = vec![
-            tag("CNPJForn", &[], TagContent::Text(&vp.cnpj_forn)),
-            tag("nCompra", &[], TagContent::Text(&vp.n_compra)),
-        ];
-        if let Some(v) = &vp.v_vale_ped {
-            vc.push(tag("vValePed", &[], TagContent::Text(v)));
+    if let Some(vp) = &antt.vale_ped
+        && !vp.disp.is_empty()
+    {
+        let mut vc: Vec<String> = vp
+            .disp
+            .iter()
+            .map(|d| {
+                let mut dc = vec![tag("CNPJForn", &[], TagContent::Text(&d.cnpj_forn))];
+                if let Some(pg) = &d.tax_id_pg {
+                    let pg_tag = if pg.chars().filter(|c| c.is_ascii_digit()).count() == 14 {
+                        "CNPJPg"
+                    } else {
+                        "CPFPg"
+                    };
+                    dc.push(tag(pg_tag, &[], TagContent::Text(pg)));
+                }
+                if let Some(n_compra) = &d.n_compra {
+                    dc.push(tag("nCompra", &[], TagContent::Text(n_compra)));
+                }
+                dc.push(tag("vValePed", &[], TagContent::Text(&d.v_vale_ped)));
+                if let Some(tp) = &d.tp_vale_ped {
+                    dc.push(tag("tpValePed", &[], TagContent::Text(tp)));
+                }
+                tag("disp", &[], TagContent::Children(dc))
+            })
+            .collect();
+        if let Some(categ) = &vp.categ_comb_veic {
+            vc.push(tag("categCombVeic", &[], TagContent::Text(categ)));
         }
-        vc.push(tag("tpValePed", &[], TagContent::Text(&vp.tp_vale_ped)));
-        vc.push(tag(
-            "categCombVeic",
-            &[],
-            TagContent::Text(&vp.categ_comb_veic),
-        ));
-        tag("valePed", &[], TagContent::Children(vc))
-    }));
+        children.push(tag("valePed", &[], TagContent::Children(vc)));
+    }
     tag("infANTT", &[], TagContent::Children(children))
 }
 
 fn build_prop(p: &Prop) -> String {
-    let mut children = vec![tag(tax_id_tag(&p.tax_id), &[], TagContent::Text(&p.tax_id))];
-    if let Some(r) = &p.rntrc {
-        children.push(tag("RNTRC", &[], TagContent::Text(r)));
-    }
-    children.push(tag("xNome", &[], TagContent::Text(&p.x_nome)));
-    if let Some(ie) = &p.ie {
+    let mut children = vec![
+        tag(tax_id_tag(&p.tax_id), &[], TagContent::Text(&p.tax_id)),
+        tag("RNTRC", &[], TagContent::Text(&p.rntrc)),
+        tag("xNome", &[], TagContent::Text(&p.x_nome)),
+    ];
+    if let Some((ie, uf)) = &p.ie_uf {
         children.push(tag("IE", &[], TagContent::Text(ie)));
+        children.push(tag("UF", &[], TagContent::Text(uf)));
     }
-    children.extend([
-        tag("UF", &[], TagContent::Text(&p.uf)),
-        tag("tpProp", &[], TagContent::Text(&p.tp_prop)),
-    ]);
+    children.push(tag("tpProp", &[], TagContent::Text(&p.tp_prop)));
     tag("prop", &[], TagContent::Children(children))
 }
 
@@ -442,6 +482,7 @@ fn build_veic_tracao(v: &VeicTracao) -> String {
 
 fn build_veic_reboque(v: &VeicReboque) -> String {
     let tara = v.tara.to_string();
+    let cap_kg = v.cap_kg.to_string();
     let mut children = Vec::new();
     if let Some(ci) = &v.c_int {
         children.push(tag("cInt", &[], TagContent::Text(ci)));
@@ -451,16 +492,15 @@ fn build_veic_reboque(v: &VeicReboque) -> String {
         children.push(tag("RENAVAM", &[], TagContent::Text(r)));
     }
     children.push(tag("tara", &[], TagContent::Text(&tara)));
-    if let Some(c) = v.cap_kg {
-        children.push(tag("capKG", &[], TagContent::Text(&c.to_string())));
-    }
+    children.push(tag("capKG", &[], TagContent::Text(&cap_kg)));
     if let Some(c) = v.cap_m3 {
         children.push(tag("capM3", &[], TagContent::Text(&c.to_string())));
     }
-    children.push(tag("tpCar", &[], TagContent::Text(&v.tp_car)));
+    // No XSD mdfeModalRodoviario_v3.00.xsd, <prop> precede <tpCar>.
     if let Some(prop) = &v.prop {
         children.push(build_prop(prop));
     }
+    children.push(tag("tpCar", &[], TagContent::Text(&v.tp_car)));
     if let Some(uf) = &v.uf {
         children.push(tag("UF", &[], TagContent::Text(uf)));
     }
