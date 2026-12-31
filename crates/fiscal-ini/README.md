@@ -59,15 +59,10 @@ documentação de cada módulo.
 Na NF-e, cada valor do arquivo é comparado com o XML gerado. Se o montador oficial produz
 outro valor ou não tem lugar para o campo, a leitura falha e aponta a chave. Hoje isso atinge:
 
-- base do ICMS (`vBC`) diferente do `vProd` do item, como em item com desconto, com frete na
-  base ou com base reduzida (CST 20 e 70);
 - valor unitário com mais de duas casas;
 - `cNF` e `cDV`, porque o montador gera o código numérico;
 - ICMS monofásico, partilha para a UF de destino (`ICMSUFDest`) e ST retido;
 - detalhe do monofásico de IBS e CBS e `pISEspec`, que o leiaute atual mudou.
-
-Na NFS-e nacional, endereço no exterior é recusado, porque o montador ainda não o gera no
-leiaute 1.02.
 
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 

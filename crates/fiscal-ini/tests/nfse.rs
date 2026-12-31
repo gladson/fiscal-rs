@@ -128,6 +128,41 @@ fn trocar(ini: &str, de: &str, para: &str) -> (String, usize) {
 }
 
 #[test]
+fn endereco_no_exterior_vira_xml_valido() {
+    let exterior = "<end><endExt><cPais>PT</cPais><cEndPost>1200-093</cEndPost>\
+        <xCidade>Lisboa</xCidade><xEstProvReg>Lisboa</xEstProvReg></endExt>\
+        <xLgr>Rua do Carmo</xLgr><nro>8</nro><xBairro>Chiado</xBairro></end>";
+    let xml = gerar(NACIONAL);
+    let (_, destinatario) = xml.split_once("<dest>").unwrap();
+    assert!(destinatario.contains(exterior), "{xml}");
+
+    // O mesmo endereço no tomador, com os nomes do leiaute.
+    let ini = NACIONAL
+        .replace(
+            "Endereco=Avenida do Parque\nNumero=1000\nComplemento=Sala 4\nBairro=Centro\n\
+             CodigoMunicipio=3509502\nCEP=13010-000\n",
+            "xLgr=Rua do Carmo\nnro=8\nxBairro=Chiado\ncPais=PT\ncEndPost=1200-093\n\
+             xCidade=Lisboa\nxEstProvReg=Lisboa\n",
+        )
+        .replace("CNPJCPF=98.765.432/0001-98", "NIF=PT999888777");
+    let xml = gerar(&ini);
+    let (tomador, _) = xml.split_once("</toma>").unwrap();
+    assert!(tomador.contains(exterior), "{xml}");
+}
+
+#[test]
+fn valores_entre_zero_e_um_viram_xml_valido() {
+    let xml = gerar(&NACIONAL.replace("vTotTribMun=70,00", "vTotTribMun=0,5"));
+    assert!(xml.contains("<vTotTribMun>0.50</vTotTribMun>"), "{xml}");
+    let percentuais = "pTotTribFed=0,99\npTotTribEst=0,01\npTotTribMun=0,5";
+    let xml = gerar(&NACIONAL.replace(
+        "vTotTribFed=188,30\nvTotTribEst=0\nvTotTribMun=70,00",
+        percentuais,
+    ));
+    assert!(xml.contains("<pTotTribEst>0.01</pTotTribEst>"), "{xml}");
+}
+
+#[test]
 fn erro_nacional_aponta_secao_chave_e_linha() {
     for (de, para, onde, motivo) in [
         (
@@ -162,10 +197,16 @@ fn erro_nacional_aponta_secao_chave_e_linha() {
             "o montador oficial recusou o valor",
         ),
         (
-            "NIF=PT501442600",
-            "NIF=PT501442600\ncEndPost=1200-093",
-            "[Destinatario].cEndPost",
-            "ainda não gera endereço no exterior",
+            "xEstProvReg=Lisboa",
+            "xEstProvReg=",
+            "[Destinatario].xEstProvReg",
+            "chave obrigatória ausente ou vazia",
+        ),
+        (
+            "CodigoPais=PT",
+            "CodigoPais=PT\nCEP=13010000",
+            "[Destinatario]",
+            "informe o endereço no Brasil ou no exterior, não os dois",
         ),
     ] {
         let (ini, linha) = trocar(NACIONAL, de, para);

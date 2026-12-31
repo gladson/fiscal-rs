@@ -131,9 +131,9 @@ fn erro_aponta_secao_chave_e_linha() {
         (
             "ICMS002",
             "vBC=50",
-            "vBC=45",
+            "vBC=",
             "vBC",
-            "o montador oficial gera \"50.00\" neste campo",
+            "chave obrigatória ausente ou vazia",
         ),
         (
             "Total",

@@ -4,11 +4,11 @@ use fiscal_nfse::evento_102::{DetalheEvento, PedidoEvento, build_evento_xml};
 use fiscal_nfse::nfse_102::{
     AjusteBc, AtividadeEvento, BeneficioMunicipal, BuildError, ComercioExterior, Descontos,
     Destinatario, DocAjusteBc, DocDfeNacional, DocFiscalOutro, DocOutro, Documento as Doc,
-    DpsBuildData, Endereco, EnderecoExteriorSimples, EnderecoImovelIbscbs, EnderecoNacional,
-    EnderecoObraEvento, ExigibilidadeSuspensa, Ibscbs, IbscbsSituacao, IdeDps, ImovelIbscbs,
-    InfoComplementar, LocacaoImovelIbscbs, Obra, Pessoa, PisCofins, Prestador, RegTrib, Servico,
-    Substituicao, TotTrib, TribFed, TribMun, Tributacao, UnidadeImobiliariaIbscbs, Valores,
-    build_dps_substituta_xml, build_dps_xml, id_dps,
+    DpsBuildData, Endereco, EnderecoExterior, EnderecoExteriorSimples, EnderecoImovelIbscbs,
+    EnderecoNacional, EnderecoObraEvento, ExigibilidadeSuspensa, Ibscbs, IbscbsSituacao, IdeDps,
+    ImovelIbscbs, InfoComplementar, LocacaoImovelIbscbs, Obra, Pessoa, PisCofins, Prestador,
+    RegTrib, Servico, Substituicao, TotTrib, TribFed, TribMun, Tributacao,
+    UnidadeImobiliariaIbscbs, Valores, build_dps_substituta_xml, build_dps_xml, id_dps,
 };
 
 use super::{compacto, cpf_cnpj, exige_texto, forma, texto};
@@ -204,38 +204,44 @@ fn ler_documento(s: &Secao) -> Result<Doc, IniError> {
 
 /// O endereço é opcional, mas não pode vir pela metade.
 ///
-/// O montador oficial grava o endereço no exterior com `cEnd` e `xEst`, e o leiaute 1.02 pede
-/// `cEndPost` e `xEstProvReg`. Até isso mudar lá, ele é recusado aqui, para não gerar um XML
-/// que o ambiente nacional rejeita.
+/// Endereço no Brasil (município e CEP) ou no exterior (país, código postal, cidade e estado).
 fn ler_endereco(s: &Secao) -> Result<Option<Endereco>, IniError> {
-    let exterior = [
-        "CodigoPais",
-        "cPais",
-        "cEnd",
-        "cEndPost",
-        "xCidade",
-        "xEst",
-        "xEstProvReg",
-    ];
-    if let Some(chave) = exterior.iter().find_map(|c| s.chave(c)) {
-        let motivo = "o montador oficial ainda não gera endereço no exterior no leiaute 1.02";
-        return Err(s.erro_na(chave, motivo));
-    }
     let logradouro = forma(s, &["Endereco", "xLgr"])?;
     let numero = forma(s, &["Numero", "nro"])?;
     let complemento = forma(s, &["Complemento", "xCpl"])?;
     let bairro = forma(s, &["Bairro", "xBairro"])?;
     let municipio = forma(s, &["CodigoMunicipio", "cMun"])?;
-    let partes = [logradouro, numero, complemento, bairro, municipio, "CEP"];
-    if partes.iter().all(|c| s.chave(c).is_none()) {
+    let pais = forma(s, &["CodigoPais", "cPais"])?;
+    let informada = |c: &&str| s.chave(c).is_some();
+    let no_brasil = [municipio, "CEP"];
+    let no_exterior = [pais, "cEndPost", "xCidade", "xEstProvReg"];
+    let comuns = [logradouro, numero, complemento, bairro];
+    let e_exterior = no_exterior.iter().any(informada);
+    let e_nacional = no_brasil.iter().any(informada);
+    if e_exterior && e_nacional {
+        return Err(s.erro("informe o endereço no Brasil ou no exterior, não os dois"));
+    }
+    if !e_exterior && !e_nacional && !comuns.iter().any(informada) {
         return Ok(None);
     }
-    Ok(Some(Endereco {
-        nacional: Some(EnderecoNacional {
+    let (nacional, exterior) = if e_exterior {
+        let exterior = EnderecoExterior {
+            c_pais: s.exige_texto(pais)?,
+            c_end: Some(s.exige_texto("cEndPost")?),
+            x_cidade: s.exige_texto("xCidade")?,
+            x_est: Some(s.exige_texto("xEstProvReg")?),
+        };
+        (None, Some(exterior))
+    } else {
+        let nacional = EnderecoNacional {
             c_mun: s.exige_texto(municipio)?,
             cep: s.exigir("CEP", s.compacto("CEP"))?,
-        }),
-        exterior: None,
+        };
+        (Some(nacional), None)
+    };
+    Ok(Some(Endereco {
+        nacional,
+        exterior,
         x_lgr: s.exige_texto(logradouro)?,
         nro: s.exige_texto(numero)?,
         x_cpl: s.texto(complemento),

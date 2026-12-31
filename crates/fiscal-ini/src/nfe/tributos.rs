@@ -122,8 +122,7 @@ fn ler_icms(s: &Secao, item: &mut InvoiceItemData, normal: bool) -> Result<(), I
     item.icms_cst = cst;
     item.orig = Some(s.exige_texto("orig")?);
     item.icms_mod_bc = s.inteiro("modBC")?;
-    // O montador usa o vProd como base; o valor informado é conferido com o XML.
-    s.centavos("vBC")?;
+    item.icms_v_bc = s.centavos("vBC")?;
     if let Some(taxa) = s.taxa("pICMS")? {
         item.icms_rate = taxa;
     }

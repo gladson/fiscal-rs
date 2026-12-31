@@ -366,15 +366,84 @@ fn detalhe_do_monofasico_e_recusado() {
     assert_eq!(erro.chave.as_deref(), Some("qBCMono"));
 }
 
-/// O montador oficial usa o valor do produto como base do ICMS. Uma base diferente é recusada:
-/// aceitar faria a nota sair com outro valor.
+/// Nota de um produto de R$ 100,00 em que a base do ICMS não é o valor do produto.
+fn com_base_propria(produto: &str, icms: &str, total: &str) -> Caso {
+    Caso {
+        produto: produto.into(),
+        tributos: format!("[ICMS001]\norig=0\nmodBC=3\npICMS=18\n{icms}\n{PIS_COFINS}"),
+        resto: format!("[Total]\n{total}\n"),
+        ..Caso::default()
+    }
+}
+
 #[test]
-fn base_do_icms_diferente_do_produto_e_recusada() {
-    let caso = Caso {
-        tributos: format!(
-            "[ICMS001]\norig=0\nCST=20\nmodBC=3\npRedBC=10\nvBC=90\npICMS=18\nvICMS=16,20\n\
-             {PIS_COFINS}"
+fn base_do_icms_diferente_do_produto() {
+    let st = "modBCST=4\npMVAST=40\nvBCST=140\npICMSST=18\nvICMSST=10,80";
+    for (nome, produto, icms, total, no_item, no_total) in [
+        (
+            "CST 20 com redução",
+            "",
+            "CST=20\npRedBC=20\nvBC=80\nvICMS=14,40".to_owned(),
+            "vBC=80\nvICMS=14,40\nvProd=100\nvNF=100",
+            "<pRedBC>20.0000</pRedBC><vBC>80.00</vBC>",
+            "<ICMSTot><vBC>80.00</vBC><vICMS>14.40</vICMS>",
         ),
+        (
+            "CST 70 com redução e ST",
+            "",
+            format!("CST=70\npRedBC=20\nvBC=80\nvICMS=14,40\n{st}"),
+            "vBC=80\nvICMS=14,40\nvBCST=140\nvST=10,80\nvProd=100\nvNF=110,80",
+            "<pRedBC>20.0000</pRedBC><vBC>80.00</vBC>",
+            "<ICMSTot><vBC>80.00</vBC><vICMS>14.40</vICMS>",
+        ),
+        (
+            "desconto fora da base",
+            "vDesc=10",
+            "CST=00\nvBC=90\nvICMS=16,20".to_owned(),
+            "vBC=90\nvICMS=16,20\nvProd=100\nvDesc=10\nvNF=90",
+            "<modBC>3</modBC><vBC>90.00</vBC>",
+            "<ICMSTot><vBC>90.00</vBC><vICMS>16.20</vICMS>",
+        ),
+        (
+            "frete na base",
+            "vFrete=15",
+            "CST=00\nvBC=115\nvICMS=20,70".to_owned(),
+            "vBC=115\nvICMS=20,70\nvProd=100\nvFrete=15\nvNF=115",
+            "<modBC>3</modBC><vBC>115.00</vBC>",
+            "<ICMSTot><vBC>115.00</vBC><vICMS>20.70</vICMS>",
+        ),
+        (
+            "redução, desconto e frete juntos",
+            "vDesc=10\nvFrete=15",
+            "CST=20\npRedBC=20\nvBC=84\nvICMS=15,12".to_owned(),
+            "vBC=84\nvICMS=15,12\nvProd=100\nvFrete=15\nvDesc=10\nvNF=105",
+            "<pRedBC>20.0000</pRedBC><vBC>84.00</vBC>",
+            "<ICMSTot><vBC>84.00</vBC><vICMS>15.12</vICMS>",
+        ),
+    ] {
+        let caso = com_base_propria(produto, &icms, total);
+        gerar(nome, &caso, &[no_item, no_total]);
+    }
+}
+
+/// A soma das bases dos itens tem de fechar com o total do arquivo.
+#[test]
+fn total_da_base_do_icms_e_conferido() {
+    let icms = "CST=20\npRedBC=20\nvBC=80\nvICMS=14,40";
+    let caso = com_base_propria("", icms, "vBC=100\nvICMS=14,40");
+    let erro = parse_nfe_ini(&caso.ini()).unwrap_err();
+    assert_eq!(
+        (erro.secao.as_str(), erro.chave.as_deref()),
+        ("Total", Some("vBC"))
+    );
+    assert!(erro.motivo.contains("gera \"80.00\""), "{erro}");
+}
+
+/// CST sem `vBC` no leiaute: a base informada não teria lugar no XML.
+#[test]
+fn base_do_icms_sem_lugar_no_leiaute_e_recusada() {
+    let caso = Caso {
+        tributos: format!("[ICMS001]\norig=0\nCST=41\nvBC=80\n{PIS_COFINS}"),
         ..Caso::default()
     };
     let erro = parse_nfe_ini(&caso.ini()).unwrap_err();
@@ -382,8 +451,87 @@ fn base_do_icms_diferente_do_produto_e_recusada() {
         (erro.secao.as_str(), erro.chave.as_deref()),
         ("ICMS001", Some("vBC"))
     );
-    assert!(
-        erro.motivo.contains("o montador oficial gera \"100.00\""),
-        "{erro}"
+}
+
+#[test]
+fn compra_governamental_no_cabecalho() {
+    // A chave da NF-e anterior vem na própria seção ou em seções numeradas.
+    let outra = "35270212345678000195550010000040211123456780";
+    for (nome, resto, referencias) in [
+        ("sem referência", String::new(), String::new()),
+        (
+            "na seção",
+            format!("refDFeAnt={CHAVE}\n"),
+            format!("<refDFeAnt>{CHAVE}</refDFeAnt>"),
+        ),
+        (
+            "numeradas",
+            format!("[refDFeAnt001]\nrefDFeAnt={CHAVE}\n[refDFeAnt002]\nrefDFeAnt={outra}\n"),
+            format!("<refDFeAnt>{CHAVE}</refDFeAnt><refDFeAnt>{outra}</refDFeAnt>"),
+        ),
+    ] {
+        let caso = Caso {
+            resto: format!("[gCompraGov]\ntpEnteGov=1\npRedutor=10,5\ntpOperGov=1\n{resto}"),
+            ..Caso::default()
+        };
+        let trecho = format!(
+            "<gCompraGov><tpEnteGov>1</tpEnteGov><pRedutor>10.50</pRedutor>\
+             <tpOperGov>1</tpOperGov>{referencias}</gCompraGov>"
+        );
+        gerar(nome, &caso, &[&trecho]);
+    }
+    let sem_redutor = Caso {
+        resto: "[gCompraGov]\ntpEnteGov=1\ntpOperGov=1\n".into(),
+        ..Caso::default()
+    };
+    let erro = parse_nfe_ini(&sem_redutor.ini()).unwrap_err();
+    assert_eq!(
+        (erro.secao.as_str(), erro.chave.as_deref()),
+        ("gCompraGov", Some("pRedutor"))
     );
+}
+
+#[test]
+fn total_do_imposto_seletivo() {
+    let seletivo = "[IS001]\nCSTIS=000\ncClassTribIS=000001\nvBCIS=100\npIS=1\nvIS=1,00\n";
+    let caso = |total: &str| Caso {
+        tributos: format!("{ICMS}{PIS_COFINS}{seletivo}"),
+        resto: format!("[ISTot]\n{total}\n"),
+        ..Caso::default()
+    };
+    gerar(
+        "ISTot",
+        &caso("vIS=1,00"),
+        &["</ICMSTot><ISTot><vIS>1.00</vIS></ISTot>"],
+    );
+    let erro = parse_nfe_ini(&caso("vIS=um").ini()).unwrap_err();
+    assert_eq!(
+        (erro.secao.as_str(), erro.chave.as_deref()),
+        ("ISTot", Some("vIS"))
+    );
+}
+
+#[test]
+fn reducao_da_base_do_ibs_e_da_cbs() {
+    let com = |reducao: &str| Caso {
+        tributos: format!(
+            "{ICMS}{PIS_COFINS}[IBSCBS001]\nCST=000\ncClassTrib=000001\n[gIBSCBS001]\n\
+             vBC=82,00\nvIBS=0,08\n{reducao}\n[gIBSUF001]\npIBSUF=0,1\nvIBSUF=0,08\n\
+             [gIBSMun001]\npIBSMun=0\nvIBSMun=0\n[gCBS001]\npCBS=0,9\nvCBS=0,74\n"
+        ),
+        ..Caso::default()
+    };
+    for (reducao, trecho) in [
+        (
+            "vRedBCIBS=10,29\nvRedBCCBS=5",
+            "<vRedBCIBS>10.29</vRedBCIBS><vRedBCCBS>5.00</vRedBCCBS>",
+        ),
+        ("vRedBCIBS=10,29", "<vRedBCIBS>10.29</vRedBCIBS>"),
+        ("vRedBCCBS=5", "<vRedBCCBS>5.00</vRedBCCBS>"),
+    ] {
+        let trecho = format!("<vBC>82.00</vBC><gRedBC>{trecho}</gRedBC><gIBSUF>");
+        gerar(reducao, &com(reducao), &[&trecho]);
+    }
+    let erro = parse_nfe_ini(&com("vRedBCIBS=10,295").ini()).unwrap_err();
+    assert_eq!(erro.chave.as_deref(), Some("vRedBCIBS"));
 }
