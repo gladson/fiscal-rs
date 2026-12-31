@@ -1,12 +1,10 @@
-//! Digital signing of MDF-e (model 58) XML documents.
+//! Assinatura digital XML-DSig de documentos e eventos do MDF-e (modelo 58).
 //!
-//! The MDF-e uses the **same** enveloped XML-DSig as the NF-e — RSA-SHA1 with
-//! a SHA-1 digest over `<infMDFe>`, with the `<Signature>` inserted as a child
-//! of `<MDFe>`. SEFAZ rejects SHA-256 for the MDF-e, so SHA-1 is the default.
-//!
-//! The signing mechanics are reused verbatim from [`fiscal_crypto`]; this
-//! module re-exports the MDF-e entry points so callers depend only on
-//! `fiscal-mdfe`.
+//! O MDF-e e seus eventos utilizam XML-DSig envelopado RSA-SHA1 (padrão exigido
+//! pela SVRS). As funções de assinatura são reutilizadas de [`fiscal_crypto`].
 
 pub use fiscal_crypto::certificate::SignatureAlgorithm;
-pub use fiscal_crypto::certificate::{sign_mdfe_xml, sign_mdfe_xml_with_algorithm};
+pub use fiscal_crypto::certificate::{
+    sign_mdfe_event_xml, sign_mdfe_event_xml_with_algorithm, sign_mdfe_xml,
+    sign_mdfe_xml_with_algorithm,
+};
