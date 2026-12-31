@@ -5,10 +5,20 @@ import {
   buildNfseNacionalEventoXml,
   NfseAdnClient,
   NfseNacionalClient,
+  parseNfseNacionalEventoXml,
+  parseNfseNacionalXml,
   signNfseNacionalDpsXmlWithAlgorithm,
   signNfseNacionalEventoXmlWithAlgorithm,
 } from '../index'
-import type { NfseNacionalConfiguracao, NfseNacionalDps, NfseNacionalErro, NfseNacionalEvento } from '../index'
+import type {
+  NfseNacionalConfiguracao,
+  NfseNacionalDps,
+  NfseNacionalErro,
+  NfseNacionalEvento,
+  NfseNacionalEventoParseado,
+  NfseNacionalParametroMunicipal,
+  NfseNacionalParseada,
+} from '../index'
 
 type Pfx = ConstructorParameters<typeof NfseNacionalClient>[0]
 type Pem = { chave: string; certificado: string }
@@ -63,6 +73,18 @@ export async function receber(pfx: Pfx, nsu: number): Promise<number> {
   const { documentos, ultimoNsu } = await new NfseAdnClient(pfx, 'senha', config).distribuirDfe(nsu, { lote: true })
   for (const { nsu: numero, xml } of documentos) console.log(numero, xml)
   return ultimoNsu ?? nsu
+}
+
+export async function danfseEParametros(
+  pfx: Pfx,
+  chave: string,
+): Promise<[Pfx, NfseNacionalParametroMunicipal, NfseNacionalParseada, NfseNacionalEventoParseado]> {
+  const sefin = new NfseNacionalClient(pfx, 'senha', config)
+  const pdf = await sefin.obterDanfse(chave)
+  const param = await sefin.consultarParametros('3550308', { tipo: 'aliquota', cTribNac: '010101', competencia: '2026-12' })
+  const nfseParsed = parseNfseNacionalXml('<NFSe/>')
+  const eventoParsed = parseNfseNacionalEventoXml('<evento/>')
+  return [pdf, param, nfseParsed, eventoParsed]
 }
 
 // @ts-expect-error dinheiro é texto, e não centavos

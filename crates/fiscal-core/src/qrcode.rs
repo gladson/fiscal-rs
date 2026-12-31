@@ -388,10 +388,10 @@ fn extract_dest_info(xml: &str) -> (String, String) {
     let dest_block = &xml[dest_start..dest_end];
 
     for (tag_name, id_type) in &[("CNPJ", "1"), ("CPF", "2"), ("idEstrangeiro", "3")] {
-        if let Some(val) = extract_xml_tag_value(dest_block, tag_name) {
-            if !val.is_empty() {
-                return (val, id_type.to_string());
-            }
+        if let Some(val) = extract_xml_tag_value(dest_block, tag_name)
+            && !val.is_empty()
+        {
+            return (val, id_type.to_string());
         }
     }
     (String::new(), String::new())

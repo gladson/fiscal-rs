@@ -66,6 +66,7 @@ pub mod timezone;
 pub mod types;
 /// Typestate XML builder for NF-e / NFC-e documents.
 pub mod xml_builder;
+pub mod xml_parser;
 /// XML building primitives: `tag`, `escape_xml`, and `extract_xml_tag_value`.
 pub mod xml_utils;
 

@@ -5,6 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use fiscal_core::types::{InfPaaData, InvoiceBuildData, InvoiceXmlResult};
+use fiscal_core::xml_parser::ParsedNFe;
 use ts_rs::{Config, TS, TypeVisitor};
 
 /// Declarações em uma linha só, sem comentário nem espaço: `Tipo` para `{a:string,b?:X[]}`.
@@ -25,6 +26,7 @@ fn tipos_do_npm_iguais_aos_do_rust() {
     do_rust.visit::<InvoiceBuildData>();
     do_rust.visit::<InvoiceXmlResult>();
     do_rust.visit::<InfPaaData>();
+    do_rust.visit::<ParsedNFe>();
 
     for (nome, esperado) in &do_rust.tipos {
         let atual = do_npm.get(nome).map_or("falta o tipo", String::as_str);

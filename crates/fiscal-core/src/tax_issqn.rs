@@ -167,16 +167,16 @@ pub fn create_issqn_totals() -> IssqnTotals {
 /// PHP behavior).
 fn calculate_issqn(data: &IssqnData, totals: Option<&mut IssqnTotals>) -> TaxElement {
     // Accumulate totals only when vBC > 0 (matching PHP behavior)
-    if let Some(t) = totals {
-        if data.v_bc > 0 {
-            t.v_bc += data.v_bc;
-            t.v_iss += data.v_issqn;
-            t.v_iss_ret += data.v_iss_ret.unwrap_or(0);
-            t.v_deducao += data.v_deducao.unwrap_or(0);
-            t.v_outro += data.v_outro.unwrap_or(0);
-            t.v_desc_incond += data.v_desc_incond.unwrap_or(0);
-            t.v_desc_cond += data.v_desc_cond.unwrap_or(0);
-        }
+    if let Some(t) = totals
+        && data.v_bc > 0
+    {
+        t.v_bc += data.v_bc;
+        t.v_iss += data.v_issqn;
+        t.v_iss_ret += data.v_iss_ret.unwrap_or(0);
+        t.v_deducao += data.v_deducao.unwrap_or(0);
+        t.v_outro += data.v_outro.unwrap_or(0);
+        t.v_desc_incond += data.v_desc_incond.unwrap_or(0);
+        t.v_desc_cond += data.v_desc_cond.unwrap_or(0);
     }
 
     let fields: Vec<Option<TaxField>> = vec![

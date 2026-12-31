@@ -169,27 +169,39 @@ O pacote raiz é `@immensa3g/fiscalbr`; não existe pacote npm sem escopo chamad
 
 ## Versão publicada e `master`
 
-Em 28/12/2026, a versão publicada do `fiscalbr` no crates.io e do
-`@immensa3g/fiscalbr` no npm é a 0.8.4. Estas mudanças entraram na `master` depois
-dela e só chegam aos pacotes na próxima publicação:
+A versão publicada atual do `fiscalbr` no crates.io e do `@immensa3g/fiscalbr` no npm é a `0.8.5`.
+Estas mudanças entraram na `master` para a próxima versão:
 
-- FCP-ST dos itens com CSOSN somado no `vFCPST` e no `vNF`
-  ([#41](https://github.com/gladson/fiscal-rs/pull/41));
-- emitente MEI, `CRT` 4 ([#42](https://github.com/gladson/fiscal-rs/pull/42));
-- cliente **experimental** da NFS-e Nacional, com emissão, consultas, eventos e distribuição
-  pelo ADN: no `fiscalbr-nfse`, na feature `national-client`
-  ([#45](https://github.com/gladson/fiscal-rs/pull/45)), e no pacote npm
-  ([#46](https://github.com/gladson/fiscal-rs/pull/46)).
+- **MSRV atualizado para Rust `1.88`** em todos os crates do workspace;
+- **MDF-e 3.00 completo (`fiscalbr-mdfe`, `fiscalbr-sefaz::mdfe` e Node.js):** grupos 3.00 completos,
+  emitente CPF, QR Code (`put_mdfe_qr_code`), 7 eventos oficiais (`110111` a `110118`), 21 XSDs
+  SVRS adicionados ao pacote MDF-e em `fiscalbr-xsd`, cliente SVRS assíncrono com 6 serviços
+  (**experimental**, ainda não validado em servidor real) e binding Node.js (`MdfeClient`);
+- **Classificação Tributária SVRS CFF e `fiscalbr-ibscbs` (experimental):** `CatalogoTributario`
+  (estático embarcado + carga JSON CFF sem rede e sem ponto flutuante), Anexos NCM/NBS, `cIndOp`,
+  cliente mTLS `CffClient` com cache diário de 24h em `fiscal-sefaz::cff` (e no Node.js) e motor
+  completo de IBS, CBS e Imposto Seletivo (monofasia, crédito presumido, tributação regular e base
+  NF-e);
+- **NFS-e Nacional 1.02 e Municipal:** download oficial de DANFSE (`obter_danfse`), consulta de
+  parâmetros municipais (6 rotas) e parser `<NFSe>`/`<evento>` em `fiscalbr-nfse`; motor ABRASF
+  `1.00–2.04`, catálogo IBGE, provedores Tiers 1, 2 e 3 (com suporte a `endpoint_override`,
+  proteções de homologação e notas sobre perfis ainda não testados em servidor real) e
+  `NfseMunicipalClient` no Node.js;
+- **Novos crates [`fiscalbr-pdf`](crates/fiscal-pdf) e [`fiscalbr-ini`](crates/fiscal-ini):**
+  geração de DANFE (A4 clássico e RTC), DANFCE (bobina 80/58 mm e A4), DAMDFE e DANFSE em Rust puro,
+  e adaptador INI para NF-e/NFC-e, MDF-e, NFS-e e eventos — ambos expostos no
+  `@immensa3g/fiscalbr`;
+- **Parsers XML tipados e assinatura:** `parse_nfe_xml`, `parse_mdfe_xml`, `conferir_nfe_xml`,
+  `verify_xml_signature` e correção de C14N na resolução de entidades XML.
 
 ## Migração para fiscalbr
 
-Os pacotes Rust agora usam o prefixo `fiscalbr-` e mantêm os nomes de biblioteca
-e imports Rust (`fiscal_core`, `fiscal_crypto`, `fiscal_sefaz`, entre outros).
-Atualize dependências Cargo para `fiscalbr`, `fiscalbr-core`,
-`fiscalbr-crypto`, `fiscalbr-sefaz`, `fiscalbr-xsd`, `fiscalbr-cte`,
-`fiscalbr-mdfe`, `fiscalbr-nfse` e `fiscalbr-nfse-mun`. No Node, use
-`npm install @immensa3g/fiscalbr`; os binários de plataforma são instalados
-como dependências opcionais.
+Os pacotes Rust usam o prefixo `fiscalbr-` e mantêm os nomes de biblioteca e imports Rust
+(`fiscal_core`, `fiscal_crypto`, `fiscal_sefaz`, entre outros). Atualize dependências Cargo para
+`fiscalbr`, `fiscalbr-core`, `fiscalbr-crypto`, `fiscalbr-sefaz`, `fiscalbr-xsd`, `fiscalbr-cte`,
+`fiscalbr-mdfe`, `fiscalbr-nfse`, `fiscalbr-nfse-mun`, `fiscalbr-nfse-via`, `fiscalbr-ibscbs`,
+`fiscalbr-ini` e `fiscalbr-pdf`. No Node, use `npm install @immensa3g/fiscalbr`; os binários de
+plataforma são instalados como dependências opcionais.
 
 ## Por que fiscalbr?
 
@@ -233,46 +245,62 @@ Reproduza você mesmo:
 
 ## Features
 
-- **Ciclo completo NF-e/NFC-e**: geração, assinatura, autorização, eventos, cancelamento, inutilização
+- **MSRV Rust `1.88`**: compatibilidade verificada em CI para todo o workspace
+- **Ciclo completo NF-e/NFC-e**: geração, assinatura, autorização, eventos, cancelamento, inutilização e leitura tipada (`parse_nfe_xml`)
+- **MDF-e 3.00 completo**: quatro modais, emitente CPF/CNPJ, QR Code, 7 eventos, XSDs SVRS e cliente SVRS (experimental)
+- **NFS-e Nacional 1.02 e Municipal**: DPS/eventos 1.02, DANFSE, parâmetros municipais, parser `<NFSe>`/`<evento>`, motor ABRASF `1.00–2.04` e provedores Tiers 1, 2 e 3
+- **IBS, CBS, IS e SVRS CFF (experimental)**: cálculo, conferência, `CatalogoTributario` estático/JSON e `CffClient` mTLS com cache 24h
+- **PDFs e INI nativos**: DANFE (A4/RTC), DANFCE (80/58 mm e A4), DAMDFE e DANFSE em Rust puro + adaptador INI para todos os documentos
 - **Typestate pattern**: `InvoiceBuilder<Draft>` → `<Built>` → `<Signed>` — erros impossíveis em compilação
-- **Todos os ICMS**: 15 CST (00-90) + 10 CSOSN (101-900), ICMSPart, ICMSST, ICMSUFDest
-- **Todos os tributos**: PIS, COFINS (Aliq/Qtde/NT/Outr/ST), IPI, II, ISSQN
-- **Crypto nativo**: carregamento PFX, assinatura XML-DSig RSA-SHA1 C14N, mTLS — sem child_process
+- **Todos os ICMS e tributos**: 15 CST (00-90), 10 CSOSN (101-900), ICMSPart, ICMSST, ICMSUFDest, PIS, COFINS, IPI, II e ISSQN
+- **Crypto nativo**: carregamento PFX, assinatura XML-DSig C14N (com verificação `verify_xml_signature`), mTLS — sem child_process
 - **Zero float drift**: valores monetários em centavos `i64` (`10000` = R$ 100,00)
 - **Newtypes validados**: `TaxId`, `Gtin`, `Ncm`, `Cfop` — parse, don't validate
-- **Layout 4.00**: schema SEFAZ atual
-- **FFI-ready**: uma base Rust → PyO3, napi-rs, wasm-bindgen, UniFFI
+- **FFI-ready**: uma base Rust → napi-rs (`@immensa3g/fiscalbr`)
 
 ## Workspace
+
+O workspace reúne **13 crates publicados** no crates.io e o binding Node.js no npm:
 
 | Pacote | Descrição | Versão |
 |--------|-----------|--------|
 | [`fiscalbr`](.) | Fachada que reexporta core, crypto e sefaz | [![](https://img.shields.io/crates/v/fiscalbr.svg)](https://crates.io/crates/fiscalbr) |
-| [`fiscalbr-core`](crates/fiscal-core) | Tipos, cálculos, builder XML | [![](https://img.shields.io/crates/v/fiscalbr-core.svg)](https://crates.io/crates/fiscalbr-core) |
-| [`fiscalbr-crypto`](crates/fiscal-crypto) | Certificados e assinatura XML | [![](https://img.shields.io/crates/v/fiscalbr-crypto.svg)](https://crates.io/crates/fiscalbr-crypto) |
-| [`fiscalbr-sefaz`](crates/fiscal-sefaz) | URLs SEFAZ, builders, respostas e cliente assíncrono | [![](https://img.shields.io/crates/v/fiscalbr-sefaz.svg)](https://crates.io/crates/fiscalbr-sefaz) |
-| [`fiscalbr-xsd`](crates/fiscal-xsd) | Validação contra os schemas XSD oficiais | [![](https://img.shields.io/crates/v/fiscalbr-xsd.svg)](https://crates.io/crates/fiscalbr-xsd) |
+| [`fiscalbr-core`](crates/fiscal-core) | Tipos, cálculos, builder e parser XML (`parse_nfe_xml`) | [![](https://img.shields.io/crates/v/fiscalbr-core.svg)](https://crates.io/crates/fiscalbr-core) |
+| [`fiscalbr-crypto`](crates/fiscal-crypto) | Certificados, assinatura XML-DSig C14N e `verify_xml_signature` | [![](https://img.shields.io/crates/v/fiscalbr-crypto.svg)](https://crates.io/crates/fiscalbr-crypto) |
+| [`fiscalbr-sefaz`](crates/fiscal-sefaz) | Clientes assíncronos SEFAZ (NF-e/NFC-e), MDF-e SVRS (**experimental**) e CFF mTLS (**experimental**) | [![](https://img.shields.io/crates/v/fiscalbr-sefaz.svg)](https://crates.io/crates/fiscalbr-sefaz) |
+| [`fiscalbr-xsd`](crates/fiscal-xsd) | Validação contra os schemas XSD oficiais (NF-e, CT-e, BP-e, MDF-e SVRS, NFS-e) | [![](https://img.shields.io/crates/v/fiscalbr-xsd.svg)](https://crates.io/crates/fiscalbr-xsd) |
 | [`fiscalbr-cte`](crates/fiscal-cte) | CT-e, CT-e OS, GTV-e e BP-e | [![](https://img.shields.io/crates/v/fiscalbr-cte.svg)](https://crates.io/crates/fiscalbr-cte) |
-| [`fiscalbr-mdfe`](crates/fiscal-mdfe) | MDF-e | [![](https://img.shields.io/crates/v/fiscalbr-mdfe.svg)](https://crates.io/crates/fiscalbr-mdfe) |
-| [`fiscalbr-nfse`](crates/fiscal-nfse) | NFS-e Nacional | [![](https://img.shields.io/crates/v/fiscalbr-nfse.svg)](https://crates.io/crates/fiscalbr-nfse) |
-| [`fiscalbr-nfse-mun`](crates/fiscal-nfse-mun) | NFS-e de sistemas municipais | [![](https://img.shields.io/crates/v/fiscalbr-nfse-mun.svg)](https://crates.io/crates/fiscalbr-nfse-mun) |
+| [`fiscalbr-mdfe`](crates/fiscal-mdfe) | MDF-e 3.00 completo (grupos 3.00, emitente CPF, QR Code, 7 eventos e `parse_mdfe_xml`) | [![](https://img.shields.io/crates/v/fiscalbr-mdfe.svg)](https://crates.io/crates/fiscalbr-mdfe) |
+| [`fiscalbr-nfse`](crates/fiscal-nfse) | NFS-e Nacional 1.01/1.02, parser `<NFSe>`/`<evento>` e cliente Sefin/ADN/DANFSE/parâmetros (**experimental**) | [![](https://img.shields.io/crates/v/fiscalbr-nfse.svg)](https://crates.io/crates/fiscalbr-nfse) |
+| [`fiscalbr-nfse-mun`](crates/fiscal-nfse-mun) | NFS-e municipal: motor ABRASF `1.00–2.04`, catálogo IBGE e provedores Tiers 1, 2 e 3 (**experimental** em perfis não validados) | [![](https://img.shields.io/crates/v/fiscalbr-nfse-mun.svg)](https://crates.io/crates/fiscalbr-nfse-mun) |
 | [`fiscalbr-nfse-via`](crates/fiscal-nfse-via) | **Experimental.** NFS-e Via (pedágio), leiaute 1.01 | [![](https://img.shields.io/crates/v/fiscalbr-nfse-via.svg)](https://crates.io/crates/fiscalbr-nfse-via) |
-| [`fiscalbr-ibscbs`](crates/fiscal-ibscbs) | **Experimental.** Alíquotas, cálculo e tabelas do IBS e da CBS | [![](https://img.shields.io/crates/v/fiscalbr-ibscbs.svg)](https://crates.io/crates/fiscalbr-ibscbs) |
-| [`@immensa3g/fiscalbr`](crates/fiscal-napi) | Binding para Node.js | [![](https://img.shields.io/npm/v/@immensa3g/fiscalbr.svg)](https://www.npmjs.com/package/@immensa3g/fiscalbr) |
+| [`fiscalbr-ibscbs`](crates/fiscal-ibscbs) | **Experimental.** Motor IBS/CBS/IS, `CatalogoTributario` (estático + JSON CFF), Anexos NCM/NBS e `cIndOp` | [![](https://img.shields.io/crates/v/fiscalbr-ibscbs.svg)](https://crates.io/crates/fiscalbr-ibscbs) |
+| [`fiscalbr-ini`](crates/fiscal-ini) | Adaptador INI para NF-e/NFC-e, MDF-e, NFS-e e eventos | [![](https://img.shields.io/crates/v/fiscalbr-ini.svg)](https://crates.io/crates/fiscalbr-ini) |
+| [`fiscalbr-pdf`](crates/fiscal-pdf) | Geração em Rust puro de DANFE (A4/RTC), DANFCE (80/58 mm e A4), DAMDFE e DANFSE | [![](https://img.shields.io/crates/v/fiscalbr-pdf.svg)](https://crates.io/crates/fiscalbr-pdf) |
+| [`@immensa3g/fiscalbr`](crates/fiscal-napi) | Binding nativo para Node.js (NF-e/NFC-e, MDF-e, NFS-e, IBS/CBS/CFF, INI, PDF e parsers) | [![](https://img.shields.io/npm/v/@immensa3g/fiscalbr.svg)](https://www.npmjs.com/package/@immensa3g/fiscalbr) |
 
-O `fiscalbr-nfse-via` é experimental: não foi validado no Ambiente Nacional, e as rotas e
+O `fiscalbr-nfse-via` é **experimental**: não foi validado no Ambiente Nacional, e as rotas e
 os campos da API REST ainda precisam ser confirmados no Swagger. Não use em produção.
 
-O `fiscalbr-ibscbs` também é experimental: a API pode mudar entre versões 0.x.
-O suporte a IBS/CBS documentado não equivale a apuração fiscal nem a garantia de
+O `fiscalbr-ibscbs` e o cliente `fiscal-sefaz::cff::CffClient` também são **experimentais**: a API
+pode mudar entre versões 0.x e o cliente CFF ainda não foi testado com certificado real no portal
+da SVRS. O suporte a IBS/CBS/IS documentado não equivale a apuração fiscal nem a garantia de
 vigência futura das alíquotas.
 
 A NFS-e Nacional usa o `fiscalbr-nfse`. A feature `national-client` emite a DPS, consulta
-notas, registra eventos e recebe documentos do ADN. É experimental: nunca foi testada com
-certificado real nem contra os servidores oficiais. A maior parte dos campos do JSON ainda
-precisa ser confirmada no Swagger, e rotas e campos podem ser trocados na configuração. Veja
-o [README do crate](crates/fiscal-nfse/README.md) e o
-[do pacote npm](crates/fiscal-napi/README.md).
+notas, baixa DANFSE, consulta parâmetros municipais (6 rotas), registra eventos e recebe documentos
+do ADN. É **experimental**: nunca foi testada com certificado real nem contra os servidores
+oficiais. A maior parte dos campos do JSON ainda precisa ser confirmada no Swagger, e rotas e
+campos podem ser trocados na configuração. Veja o [README do crate](crates/fiscal-nfse/README.md) e
+o [do pacote npm](crates/fiscal-napi/README.md).
+
+Na NFS-e municipal (`fiscalbr-nfse-mun`), vários provedores Tiers 1, 2 e 3 (como `Tributus`,
+`Sintese` e demais perfis construídos a partir de WSDLs/manuais públicos) ainda não foram
+testados contra servidores reais das prefeituras; use `endpoint_override` quando necessário e
+consulte as proteções de homologação (`Betha`, `IPM` e cancelamento de `SAOPAULO`) no
+[README do `fiscalbr-nfse-mun`](crates/fiscal-nfse-mun/README.md). Da mesma forma, o cliente SVRS
+do MDF-e em `fiscal-sefaz::mdfe` permanece **experimental** até validação com certificado real em
+ambiente governamental.
 
 ## Convenções de valores
 
@@ -302,6 +330,8 @@ Usamos [conventional commits](https://www.conventionalcommits.org/) e [release-p
 ## Agradecimentos
 
 Um agradecimento enorme a [**@robmachado**](https://github.com/robmachado) — criador e mantenedor do sped-nfe — e [**@gersonfs**](https://github.com/gersonfs), contribuidor ativo do projeto. Ambos me receberam de braços abertos nos PRs, consideraram minhas contribuições com seriedade e geraram discussões que melhoraram tanto o sped-nfe quanto o fiscal-rs. O fiscal-rs só existe porque o sped-nfe pavimentou o caminho por mais de uma década. Obrigado por manter o ecossistema fiscal brasileiro vivo e aberto.
+
+Também deixamos nosso agradecimento à comunidade do Projeto ACBr pela contribuição histórica como referência no ecossistema fiscal brasileiro.
 
 ## Projetos relacionados
 

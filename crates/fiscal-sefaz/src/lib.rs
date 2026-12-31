@@ -10,6 +10,8 @@
 //!
 //! The [`status_codes`] module from `fiscal-core` is re-exported for convenience.
 
+/// Cliente SVRS, builders de requisição e parsers de resposta para o MDF-e 3.00.
+pub mod mdfe;
 /// XML request builders for SEFAZ web services.
 pub mod request_builders;
 /// SEFAZ XML response parsers and typed result structs.
@@ -28,6 +30,12 @@ mod soap;
 /// Requires the `client` feature (enabled by default).
 #[cfg(feature = "client")]
 pub mod client;
+
+/// Cliente HTTP/mTLS para a API SVRS Conformidade Fácil (CFF) com cache diário.
+///
+/// Requer a feature `client` (habilitada por padrão).
+#[cfg(feature = "client")]
+pub mod cff;
 
 // Re-export status_codes from fiscal-core for convenience
 pub use fiscal_core::status_codes;

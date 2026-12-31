@@ -2,7 +2,7 @@
 name = "fiscalbr-nfse"
 version = "0.1.6"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "NFS-e Nacional (DPS 1.01 e 1.02) — XML da DPS e dos eventos, com cliente REST experimental"
 license = "MIT-0"
 repository = "https://github.com/gladson/fiscal-rs"
@@ -19,6 +19,7 @@ all-features = true
 base64 = { version = "0.22", optional = true }
 fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.6" }
 flate2 = { version = "1", optional = true }
+quick-xml = "0.41"
 reqwest = { version = ">=0.13.4, <0.13.5", default-features = false, features = ["rustls-no-provider"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"], optional = true }
 serde = { version = "1", features = ["derive"] }

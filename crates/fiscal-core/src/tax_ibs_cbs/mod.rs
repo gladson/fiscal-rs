@@ -250,10 +250,10 @@ pub(crate) fn validate_decimal(
     if integer.len() > 1 && integer.starts_with('0') {
         return invalid(path, "does not match the PL_010 decimal format");
     }
-    if let Some(fraction) = fraction {
-        if fraction.len() != decimals || !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
-            return invalid(path, "does not match the PL_010 decimal format");
-        }
+    if let Some(fraction) = fraction
+        && (fraction.len() != decimals || !fraction.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return invalid(path, "does not match the PL_010 decimal format");
     }
     if integer == "0" && fraction.is_some_and(|part| part.len() != decimals) {
         return invalid(path, "does not match the PL_010 decimal format");
@@ -273,11 +273,11 @@ fn validate_rate(path: &str, value: &str) -> Result<(), crate::FiscalError> {
     if integer.len() > 1 && integer.starts_with('0') {
         return invalid(path, "does not match the PL_010 rate format");
     }
-    if let Some(fraction) = fraction {
-        if !(2..=4).contains(&fraction.len()) || !fraction.bytes().all(|byte| byte.is_ascii_digit())
-        {
-            return invalid(path, "does not match the PL_010 rate format");
-        }
+    if let Some(fraction) = fraction
+        && (!(2..=4).contains(&fraction.len())
+            || !fraction.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return invalid(path, "does not match the PL_010 rate format");
     }
     Ok(())
 }
@@ -399,13 +399,13 @@ impl GAlcZfmCbsData {
         if !matches!(self.tp_alc_zfm_cbs.as_str(), "1" | "2") {
             return invalid("gCBS.gALCZFMCBS.tpALCZFMCBS", "deve ser 1 ou 2");
         }
-        if let Some(value) = &self.n_proc_suframa {
-            if !(8..=12).contains(&value.chars().count()) || value.trim() != value {
-                return invalid(
-                    "gCBS.gALCZFMCBS.nProcSuframa",
-                    "deve ter de 8 a 12 caracteres, sem espaço nas pontas",
-                );
-            }
+        if let Some(value) = &self.n_proc_suframa
+            && (!(8..=12).contains(&value.chars().count()) || value.trim() != value)
+        {
+            return invalid(
+                "gCBS.gALCZFMCBS.nProcSuframa",
+                "deve ter de 8 a 12 caracteres, sem espaço nas pontas",
+            );
         }
         validate_rate("gCBS.gALCZFMCBS.pAliqEfetRegCBS", &self.p_aliq_efet_reg_cbs)?;
         validate_decimal("gCBS.gALCZFMCBS.vTribRegCBS", &self.v_trib_reg_cbs, 13, 2)

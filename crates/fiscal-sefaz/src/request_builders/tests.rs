@@ -1489,6 +1489,34 @@ fn dist_dfe_request_access_key_non_numeric_uses_cons_nsu() {
     assert!(xml.contains("<consNSU><NSU>ABC123</NSU></consNSU>"));
 }
 
+#[test]
+fn dist_dfe_query_specific_nsu_iniciado_por_zero_emite_cons_nsu() {
+    let xml = build_dist_dfe_query_request(
+        "SP",
+        TEST_CNPJ,
+        DistDFeQuery::SpecificNsu("000000000000123"),
+        SefazEnvironment::Homologation,
+    );
+    assert!(xml.contains("<consNSU><NSU>000000000000123</NSU></consNSU>"));
+    assert!(!xml.contains("<distNSU>"));
+
+    let ult = build_dist_dfe_query_request(
+        "SP",
+        TEST_CNPJ,
+        DistDFeQuery::UltNsu("000000000000123"),
+        SefazEnvironment::Homologation,
+    );
+    assert!(ult.contains("<distNSU><ultNSU>000000000000123</ultNSU></distNSU>"));
+
+    let ch = build_dist_dfe_query_request(
+        "SP",
+        TEST_CNPJ,
+        DistDFeQuery::AccessKey(TEST_KEY),
+        SefazEnvironment::Homologation,
+    );
+    assert!(ch.contains(&format!("<consChNFe><chNFe>{TEST_KEY}</chNFe></consChNFe>")));
+}
+
 // ── Cadastro with unknown search type (line 528) ────────────────
 
 #[test]
@@ -1916,6 +1944,26 @@ fn rtc_destino_consumo_pessoal_structure() {
     assert!(xml.contains(&format!("<chaveAcesso>{TEST_KEY}</chaveAcesso>")));
     assert!(xml.contains("<nItem>1</nItem>"));
     assert!(xml.contains("</gConsumo>"));
+}
+
+#[test]
+fn rtc_destino_consumo_pessoal_omite_tags_opcionais_ausentes() {
+    let itens = vec![RtcItem::new(1, 15.00, 7.50)];
+    let xml = build_rtc_destino_consumo_pessoal(
+        TEST_KEY,
+        1,
+        SefazEnvironment::Homologation,
+        TEST_CNPJ,
+        "SP",
+        2,
+        "APP-1.0",
+        &itens,
+        None,
+    );
+    assert!(xml.contains("<gConsumo nItem=\"1\"><vIBS>15.00</vIBS><vCBS>7.50</vCBS></gConsumo>"));
+    assert!(!xml.contains("<DFeReferenciado>"));
+    assert!(!xml.contains("<chaveAcesso>"));
+    assert!(!xml.contains("<gControleEstoque>"));
 }
 
 // ── RTC: build_rtc_aceite_debito (lines 2001-2025) ──────────────

@@ -1,13 +1,12 @@
-//! Integration tests: full road-modal MDF-e XML build + access key.
+//! Testes de integração: geração de XML MDF-e 3.00 e chave de acesso.
 
 use fiscal_core::xml_builder::access_key::calculate_mod11;
 use fiscal_core::{FiscalDate, FiscalDateTime, FiscalOffset};
 use fiscal_mdfe::build_mdfe_xml;
 use fiscal_mdfe::types::*;
 
-/// A representative road-modal MDF-e with two linked NF-e, one trailer, one
-/// driver, an ANTT block, and additional info. `numeric_code` is fixed so the
-/// access key is deterministic.
+/// MDF-e rodoviário representativo com duas NF-e, um reboque, um condutor,
+/// bloco ANTT e informações adicionais. `numeric_code` fixo para determinismo.
 fn sample() -> MdfeBuildData {
     let dh = FiscalDateTime::from_local(
         FiscalDate::new(2026, 6, 4).unwrap(),
@@ -21,9 +20,10 @@ fn sample() -> MdfeBuildData {
 
     MdfeBuildData {
         ide: Ide {
-            c_uf: "43".to_string(), // RS
+            c_uf: "43".to_string(),
             tp_amb: "2".to_string(),
             tp_emit: "1".to_string(),
+            tp_transp: None,
             serie: 1,
             n_mdf: 123,
             modal: "1".to_string(),
@@ -39,9 +39,11 @@ fn sample() -> MdfeBuildData {
             }],
             inf_percurso: vec!["SC".to_string()],
             dh_ini_viagem: Some(dh),
+            ind_canal_verde: None,
+            ind_carrega_posterior: None,
         },
         emit: Emit {
-            cnpj: "12345678000190".to_string(),
+            tax_id: "12345678000190".to_string(),
             ie: Some("1234567890".to_string()),
             x_nome: "Transportadora Exemplo LTDA".to_string(),
             x_fant: Some("Exemplo Log".to_string()),
@@ -62,7 +64,9 @@ fn sample() -> MdfeBuildData {
             inf_antt: Some(InfAntt {
                 rntrc: Some("12345678".to_string()),
                 inf_ciot: vec![],
-                vale_ped: vec![],
+                vale_ped: None,
+                inf_contratante: vec![],
+                inf_pag: vec![],
             }),
             veic_tracao: VeicTracao {
                 c_int: None,
@@ -85,25 +89,27 @@ fn sample() -> MdfeBuildData {
                 placa: "XYZ4E56".to_string(),
                 renavam: Some("98765432109".to_string()),
                 tara: 5000,
-                cap_kg: Some(30000),
+                cap_kg: 30000,
                 cap_m3: None,
                 prop: None,
                 tp_car: "02".to_string(),
                 uf: Some("RS".to_string()),
             }],
+            cod_ag_porto: None,
+            lac_rodo: vec![],
         }),
         inf_doc: InfDoc {
-            inf_mun_descarga: vec![MunDescarga {
-                c_mun: "4205407".to_string(),
-                x_mun: "Florianopolis".to_string(),
-                inf_nfe: vec![
-                    "43260312345678000190550010000001231123456780".to_string(),
-                    "43260312345678000190550010000001241123456781".to_string(),
+            inf_mun_descarga: vec![MunDescarga::with_nfe_keys(
+                "4205407",
+                "Florianopolis",
+                [
+                    "43260312345678000190550010000001231123456780",
+                    "43260312345678000190550010000001241123456781",
                 ],
-                inf_cte: vec![],
-                inf_mdfe: vec![],
-            }],
+            )],
         },
+        seg: vec![],
+        prod_pred: None,
         tot: Tot {
             q_cte: None,
             q_nfe: Some(2),
@@ -112,10 +118,15 @@ fn sample() -> MdfeBuildData {
             c_unid: "01".to_string(),
             q_carga: 1200.5,
         },
+        lacres: vec![],
+        aut_xml: vec![],
         inf_adic: Some(InfAdic {
             inf_ad_fisco: None,
             inf_cpl: Some("Carga frágil".to_string()),
         }),
+        inf_resp_tec: None,
+        inf_solic_nff: None,
+        inf_paa: None,
         numeric_code: Some("00000001".to_string()),
     }
 }
@@ -124,12 +135,10 @@ fn sample() -> MdfeBuildData {
 fn builds_well_formed_road_mdfe() {
     let xml = build_mdfe_xml(&sample()).unwrap();
 
-    // Envelope + signed root.
     assert!(xml.starts_with("<MDFe xmlns=\"http://www.portalfiscal.inf.br/mdfe\">"));
     assert!(xml.contains("<infMDFe versao=\"3.00\" Id=\"MDFe"));
     assert!(xml.ends_with("</MDFe>"));
 
-    // Blocks present in schema order.
     let pos = |needle: &str| {
         xml.find(needle)
             .unwrap_or_else(|| panic!("missing {needle}"))
@@ -140,14 +149,12 @@ fn builds_well_formed_road_mdfe() {
     assert!(pos("<infDoc>") < pos("<tot>"));
     assert!(pos("<tot>") < pos("<infAdic>"));
 
-    // ide ordering: mod=58 / cMDF / cDV / modal.
     assert!(xml.contains("<mod>58</mod>"));
     assert!(xml.contains("<cMDF>00000001</cMDF>"));
     assert!(xml.contains("<modal>1</modal>"));
     assert!(pos("<cMDF>") < pos("<cDV>"));
     assert!(pos("<cDV>") < pos("<modal>"));
 
-    // Road modal content.
     assert!(xml.contains("<infModal versaoModal=\"3.00\">"));
     assert!(xml.contains("<rodo>"));
     assert!(xml.contains("<RNTRC>12345678</RNTRC>"));
@@ -159,7 +166,6 @@ fn builds_well_formed_road_mdfe() {
     assert!(xml.contains("<veicReboque>"));
     assert!(xml.contains("<placa>XYZ4E56</placa>"));
 
-    // Linked docs + totals.
     assert!(xml.contains("<chNFe>43260312345678000190550010000001231123456780</chNFe>"));
     assert!(xml.contains("<chNFe>43260312345678000190550010000001241123456781</chNFe>"));
     assert!(xml.contains("<qNFe>2</qNFe>"));
@@ -167,7 +173,6 @@ fn builds_well_formed_road_mdfe() {
     assert!(xml.contains("<cUnid>01</cUnid>"));
     assert!(xml.contains("<qCarga>1200.5000</qCarga>"));
 
-    // infAdic.
     assert!(xml.contains("<infCpl>Carga frágil</infCpl>"));
 }
 
@@ -175,24 +180,21 @@ fn builds_well_formed_road_mdfe() {
 fn access_key_embedded_in_id_is_valid() {
     let xml = build_mdfe_xml(&sample()).unwrap();
 
-    // Extract the 44-digit key from Id="MDFe{key}".
     let start = xml.find("Id=\"MDFe").unwrap() + "Id=\"MDFe".len();
     let key = &xml[start..start + 44];
 
     assert_eq!(key.len(), 44);
     assert!(key.bytes().all(|b| b.is_ascii_digit()));
 
-    // Layout checks.
-    assert_eq!(&key[0..2], "43"); // cUF
-    assert_eq!(&key[2..6], "2606"); // AAMM (2026-06)
-    assert_eq!(&key[6..20], "12345678000190"); // CNPJ
-    assert_eq!(&key[20..22], "58"); // mod
-    assert_eq!(&key[22..25], "001"); // serie
-    assert_eq!(&key[25..34], "000000123"); // nMDF
-    assert_eq!(&key[34..35], "1"); // tpEmis
-    assert_eq!(&key[35..43], "00000001"); // cMDF
+    assert_eq!(&key[0..2], "43");
+    assert_eq!(&key[2..6], "2606");
+    assert_eq!(&key[6..20], "12345678000190");
+    assert_eq!(&key[20..22], "58");
+    assert_eq!(&key[22..25], "001");
+    assert_eq!(&key[25..34], "000000123");
+    assert_eq!(&key[34..35], "1");
+    assert_eq!(&key[35..43], "00000001");
 
-    // Check digit is the mod-11 of the first 43 digits.
     let dv = calculate_mod11(&key[..43]);
     assert_eq!(key.as_bytes()[43] - b'0', dv);
 }
@@ -243,7 +245,6 @@ fn aquav_modal_builds_required_fields_and_optional_groups() {
     });
     let xml = build_mdfe_xml(&data).unwrap();
     assert!(xml.contains("<infModal versaoModal=\"3.00\"><aquav>"));
-    // Required fields appear in schema order, then optionals.
     assert!(xml.contains(
         "<aquav><irin>1234567890</irin><tpEmb>06</tpEmb><cEmbar>EMB001</cEmbar><xEmbar>Navio Exemplo</xEmbar><nViag>1</nViag><cPrtEmb>BRRIG</cPrtEmb><cPrtDest>BRSSZ</cPrtDest><tpNav>1</tpNav><infTermCarreg><cTermCarreg>12345678</cTermCarreg><xTermCarreg>Terminal A</xTermCarreg></infTermCarreg><MMSI>123456789</MMSI></aquav>"
     ));
@@ -287,11 +288,31 @@ fn ferrov_modal_builds_trem_and_wagons() {
     assert!(xml.contains(
         "<ferrov><trem><xPref>TREM01</xPref><xOri>POA</xOri><xDest>SPO</xDest><qVag>2</qVag></trem>"
     ));
-    // First wagon carries optional tpVag + nSeq; second omits them.
     assert!(xml.contains(
         "<vag><pesoBC>50.000</pesoBC><pesoR>48.500</pesoR><tpVag>HFE</tpVag><serie>001</serie><nVag>12345</nVag><nSeq>1</nSeq><TU>45.000</TU></vag>"
     ));
     assert!(xml.contains(
         "<vag><pesoBC>60.000</pesoBC><pesoR>59.000</pesoR><serie>002</serie><nVag>12346</nVag><TU>55.000</TU></vag>"
     ));
+}
+
+#[test]
+fn desserializacao_json_aceita_chaves_simples_e_objetos_completos() {
+    let json = serde_json::json!({
+        "c_mun": "4205407",
+        "x_mun": "Florianopolis",
+        "inf_nfe": [
+            "43260312345678000190550010000001231123456780",
+            {
+                "ch_nfe": "43260312345678000190550010000001241123456781",
+                "ind_reentrega": "1"
+            }
+        ],
+        "inf_cte": ["43260312345678000190570010000000011000000010"]
+    });
+    let mun: MunDescarga = serde_json::from_value(json).unwrap();
+    assert_eq!(mun.inf_nfe.len(), 2);
+    assert_eq!(mun.inf_nfe[0].ind_reentrega, None);
+    assert_eq!(mun.inf_nfe[1].ind_reentrega.as_deref(), Some("1"));
+    assert_eq!(mun.inf_cte.len(), 1);
 }

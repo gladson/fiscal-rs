@@ -59,6 +59,7 @@ pub fn dps() -> DpsBuildData {
             c_nbs: None,
             c_int_contrib: None,
             x_desc_serv: "Serviço de teste".into(),
+            ..Default::default()
         },
         valores: Valores {
             v_serv: "100.00".into(),
@@ -67,10 +68,13 @@ pub fn dps() -> DpsBuildData {
                     trib_issqn: "1".into(),
                     tp_ret_issqn: "1".into(),
                     p_aliq: Some("5.00".into()),
+                    ..Default::default()
                 },
                 trib_fed: None,
                 ind_tot_trib: "0".into(),
+                tot_trib: None,
             }),
+            ..Default::default()
         },
         ibscbs: None,
     }

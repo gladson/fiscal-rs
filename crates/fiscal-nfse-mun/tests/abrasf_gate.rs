@@ -40,11 +40,13 @@ fn sample() -> EmitInput {
                 nbs: None,
                 c_class_trib: None,
                 c_ind_op: None,
+                ..Default::default()
             },
             natureza_operacao: None,
             regime_especial_tributacao: None,
             incentivador_cultural: false,
             intermediario: None,
+            ..Default::default()
         },
     }
 }

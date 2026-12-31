@@ -902,14 +902,13 @@ impl Conferencia {
         let exato = parametros.calcular(tributo, v_bc)?;
         let aceitos = calculos_aceitos(tributo, &[parametros], efetiva, p_dif, v_bc)?;
 
-        if let (Some(v_dif), Some(_)) = (total.v_dif, p_dif) {
-            if !aceitos
+        if let (Some(v_dif), Some(_)) = (total.v_dif, p_dif)
+            && !aceitos
                 .iter()
                 .any(|t| perto(v_dif, t.v_dif.0.into(), TOLERANCIA))
-            {
-                let campo = format!("o valor diferido de {tributo}");
-                self.apontar(regras.v_dif, diferenca(&campo, v_dif, exato.v_dif));
-            }
+        {
+            let campo = format!("o valor diferido de {tributo}");
+            self.apontar(regras.v_dif, diferenca(&campo, v_dif, exato.v_dif));
         }
         if !aceitos.iter().any(|t| valor_aceito(total.valor, t)) {
             let campo = format!("o valor de {tributo}");

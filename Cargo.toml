@@ -11,6 +11,8 @@ members = [
     "crates/fiscal-xsd",
     "crates/fiscal-mdfe",
     "crates/fiscal-nfse-mun",
+    "crates/fiscal-ini",
+    "crates/fiscal-pdf",
 ]
 exclude = [
     "benchmarks/rust",
@@ -21,7 +23,7 @@ resolver = "2"
 name = "fiscalbr"
 version = "0.8.5"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Brazilian fiscal document library (NF-e/NFC-e) — Rust port of sped-nfe"
 license = "MIT-0"
 readme = "README.crate.md"

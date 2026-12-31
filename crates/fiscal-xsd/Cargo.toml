@@ -2,7 +2,7 @@
 name = "fiscalbr-xsd"
 version = "0.1.3"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Fast, opt-in XSD schema validation for Brazilian fiscal documents (NF-e, MDF-e, …). Compile-once per thread, validate in sub-millisecond."
 license = "MIT-0"
 readme = "README.md"
@@ -19,7 +19,8 @@ tempfile = "3"
 default = []
 ## Embed the official MDF-e 3.00 schemas + expose `schemas::mdfe()`.
 mdfe = []
-## Embed the official NF-e/NFC-e 4.00 schemas + expose `schemas::nfe_lote()`.
+## Embed the official NF-e/NFC-e 4.00 schemas + expose `schemas::nfe()`,
+## `schemas::nfe_proc()`, `schemas::nfe_lote()`, inutilização, eventos e distribuição de DF-e.
 nfe = []
 ## Embed the official CT-e 4.00 schemas + expose `schemas::cte()`.
 cte = []

@@ -25,6 +25,10 @@ export function emitir(base: Base, item: Omit<InvoiceItemData, 'ibsCbs'>): strin
 
 export const semIbsCbs = (xml: string): boolean => conferirNfse(xml) === null
 
+export const baseDoIcms: InvoiceItemData['icmsVBc'] = 8000
+// @ts-expect-error a base do ICMS vai em centavos, como número
+export const baseErrada: InvoiceItemData['icmsVBc'] = '80.00'
+
 export const regimeDoMei: InvoiceBuildData['issuer']['taxRegime'] = 'mei'
 // @ts-expect-error o regime do MEI se chama 'mei'
 export const regimeErrado: InvoiceBuildData['issuer']['taxRegime'] = 'MEI'

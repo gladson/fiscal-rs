@@ -30,6 +30,20 @@ pub struct Contrato {
     pub rota_eventos: String,
     /// Sefin: consulta de um evento, com `{chave}`, `{tipo}` e `{sequencia}`.
     pub rota_evento: String,
+    /// Sefin/ADN: download do DANFSE em PDF, com `{chave}`.
+    pub rota_danfse: String,
+    /// Parâmetros municipais: dados do convênio, com `{cMun}`.
+    pub rota_param_convenio: String,
+    /// Parâmetros municipais: alíquota vigente, com `{cMun}` e `{cTribNac}`.
+    pub rota_param_aliquota: String,
+    /// Parâmetros municipais: histórico de alíquotas, com `{cMun}` e `{cTribNac}`.
+    pub rota_param_historico_aliquota: String,
+    /// Parâmetros municipais: regimes especiais, com `{cMun}` e `{cTribNac}`.
+    pub rota_param_regimes_especiais: String,
+    /// Parâmetros municipais: regras de retenções, com `{cMun}`.
+    pub rota_param_retencoes: String,
+    /// Parâmetros municipais: benefícios municipais, com `{cMun}`.
+    pub rota_param_beneficios: String,
     /// ADN: distribuição de documentos, com `{nsu}`.
     pub rota_dfe: String,
     /// ADN: primeiro NSU de um dia, com `{data}` em AAAA-MM-DD.
@@ -99,6 +113,15 @@ impl Contrato {
             rota_dps: "/dps/{id}".into(),
             rota_eventos: "/nfse/{chave}/eventos".into(),
             rota_evento: "/nfse/{chave}/eventos/{tipo}/{sequencia}".into(),
+            rota_danfse: "/danfse/{chave}".into(),
+            rota_param_convenio: "/parametros_municipais/{cMun}/convenio".into(),
+            rota_param_aliquota: "/parametros_municipais/{cMun}/{cTribNac}/aliquota".into(),
+            rota_param_historico_aliquota:
+                "/parametros_municipais/{cMun}/{cTribNac}/historicoaliquota".into(),
+            rota_param_regimes_especiais:
+                "/parametros_municipais/{cMun}/{cTribNac}/regimesespeciais".into(),
+            rota_param_retencoes: "/parametros_municipais/{cMun}/retencoes".into(),
+            rota_param_beneficios: "/parametros_municipais/{cMun}/beneficios".into(),
             rota_dfe: "/DFe/{nsu}".into(),
             rota_primeiro_nsu: "/DFe/PrimeiroNSU/{data}".into(),
             rota_eventos_adn: "/NFSe/{chave}/Eventos".into(),

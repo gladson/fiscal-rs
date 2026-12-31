@@ -126,11 +126,11 @@ pub fn adjust_nfe_contingency(xml: &str, contingency: &Contingency) -> Result<St
     // Update cDV (check digit is last char of access key)
     let new_cdv = &new_key[new_key.len() - 1..];
     // Replace <cDV> tag
-    if let Some(start) = xml.find("<cDV>") {
-        if let Some(end) = xml[start..].find("</cDV>") {
-            let full_end = start + end + "</cDV>".len();
-            xml = format!("{}<cDV>{new_cdv}</cDV>{}", &xml[..start], &xml[full_end..]);
-        }
+    if let Some(start) = xml.find("<cDV>")
+        && let Some(end) = xml[start..].find("</cDV>")
+    {
+        let full_end = start + end + "</cDV>".len();
+        xml = format!("{}<cDV>{new_cdv}</cDV>{}", &xml[..start], &xml[full_end..]);
     }
 
     // Update infNFe Id attribute
@@ -152,30 +152,30 @@ pub fn adjust_nfe_contingency(xml: &str, contingency: &Contingency) -> Result<St
 /// Remove XML digital signature block if present.
 fn remove_signature(xml: &str) -> String {
     // Remove <Signature xmlns...>...</Signature>
-    if let Some(start) = xml.find("<Signature") {
-        if let Some(end) = xml.find("</Signature>") {
-            let full_end = end + "</Signature>".len();
-            return format!("{}{}", xml[..start].trim_end(), &xml[full_end..])
-                .trim()
-                .to_string();
-        }
+    if let Some(start) = xml.find("<Signature")
+        && let Some(end) = xml.find("</Signature>")
+    {
+        let full_end = end + "</Signature>".len();
+        return format!("{}{}", xml[..start].trim_end(), &xml[full_end..])
+            .trim()
+            .to_string();
     }
     xml.to_string()
 }
 
 /// Extract the emitter's CNPJ or CPF from the <emit> block.
 pub(super) fn extract_emitter_doc(xml: &str) -> String {
-    if let Some(emit_start) = xml.find("<emit>") {
-        if let Some(emit_end) = xml.find("</emit>") {
-            let emit_block = &xml[emit_start..emit_end];
-            // Try CNPJ first
-            if let Some(cnpj) = extract_inner(emit_block, "CNPJ") {
-                return cnpj;
-            }
-            // Then CPF
-            if let Some(cpf) = extract_inner(emit_block, "CPF") {
-                return cpf;
-            }
+    if let Some(emit_start) = xml.find("<emit>")
+        && let Some(emit_end) = xml.find("</emit>")
+    {
+        let emit_block = &xml[emit_start..emit_end];
+        // Try CNPJ first
+        if let Some(cnpj) = extract_inner(emit_block, "CNPJ") {
+            return cnpj;
+        }
+        // Then CPF
+        if let Some(cpf) = extract_inner(emit_block, "CPF") {
+            return cpf;
         }
     }
     String::new()

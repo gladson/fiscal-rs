@@ -36,6 +36,8 @@ pub mod evento_102;
 pub mod national_client;
 /// Public data structures and explicit XML builder for NFS-e Nacional 1.02 (NT009).
 pub mod nfse_102;
+/// Parser estruturado de XML `<NFSe>` e `<evento>` da NFS-e Nacional.
+pub mod parser;
 /// Public data structures for the DPS XML blocks.
 pub mod types;
 

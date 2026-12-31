@@ -4,7 +4,9 @@ use fiscal_core::FiscalError;
 use fiscal_core::types::SefazEnvironment;
 
 use crate::request_builders;
-use crate::response_parsers::{self, AuthorizationResponse, StatusResponse};
+use crate::response_parsers::{
+    self, AuthorizationResponse, ConsultaSituacaoResponse, StatusResponse,
+};
 use crate::services::SefazService;
 
 use super::SefazClient;
@@ -333,6 +335,31 @@ impl SefazClient {
             .await?;
         response_parsers::parse_autorizacao_response(&raw)
     }
+
+    /// Consulta a situação completa de uma NF-e pela chave de acesso (`NFeConsultaProtocolo4`),
+    /// retornando [`ConsultaSituacaoResponse`] com protocolo e todos os eventos vinculados.
+    ///
+    /// # Errors
+    ///
+    /// Retorna [`FiscalError::Network`] em falha de transporte ou
+    /// [`FiscalError::XmlParsing`] se a resposta estiver malformada.
+    pub async fn consult_situation(
+        &self,
+        uf: &str,
+        environment: SefazEnvironment,
+        access_key: &str,
+    ) -> Result<ConsultaSituacaoResponse, FiscalError> {
+        let request_xml = request_builders::build_consulta_request(access_key, environment);
+        let raw = self
+            .send(
+                SefazService::ConsultaProtocolo,
+                uf,
+                environment,
+                &request_xml,
+            )
+            .await?;
+        response_parsers::parse_consulta_situacao_response(&raw)
+    }
 }
 
 #[cfg(test)]
@@ -401,5 +428,39 @@ mod tests {
         let result =
             get_sefaz_contingency_url("XX", SefazEnvironment::Production, "NfeAutorizacao");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn consult_situation_e_inutilize_parsed_validam_uf_sem_rede() {
+        use std::future::Future;
+        use std::pin::pin;
+        use std::task::{Context, Poll, Waker};
+
+        let pfx_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../..",
+            "/tests/fixtures/certs/novo_cert_cnpj_06157250000116_senha_minhasenha.pfx"
+        );
+        let pfx = std::fs::read(pfx_path).expect("certificado PFX de teste não encontrado");
+        let client = crate::client::SefazClient::new(&pfx, "minhasenha").expect("client");
+
+        let mut cx = Context::from_waker(Waker::noop());
+
+        let fut_sit = pin!(client.consult_situation(
+            "XX",
+            SefazEnvironment::Homologation,
+            "41250106157250000116550010000000011000000017",
+        ));
+        match fut_sit.poll(&mut cx) {
+            Poll::Ready(Err(fiscal_core::FiscalError::InvalidStateCode(_))) => {}
+            other => panic!("esperava InvalidStateCode em consult_situation, obteve {other:?}"),
+        }
+
+        let fut_inut =
+            pin!(client.inutilize_parsed("XX", SefazEnvironment::Homologation, "<inutNFe/>",));
+        match fut_inut.poll(&mut cx) {
+            Poll::Ready(Err(fiscal_core::FiscalError::InvalidStateCode(_))) => {}
+            other => panic!("esperava InvalidStateCode em inutilize_parsed, obteve {other:?}"),
+        }
     }
 }

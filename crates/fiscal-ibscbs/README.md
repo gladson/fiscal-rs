@@ -1,13 +1,14 @@
 # fiscalbr-ibscbs
 
-Versão publicada em 28/12/2026: `0.1.0`.
-
-Cálculo do IBS e da CBS para documentos fiscais eletrônicos. O crate só faz contas: não
+Cálculo, classificação tributária e conferência do IBS, da CBS e do Imposto Seletivo (IS)
+para documentos fiscais eletrônicos. O crate só faz contas e consultas em memória: não
 acessa a rede, não gera XML e não usa ponto flutuante.
 
+**MSRV:** Rust `1.88`.
+
 > **Experimental.** A API pode mudar entre versões 0.x. No projeto, o
-> `fiscalbr-nfse-via` e o pacote npm usam o crate. O cálculo não constitui apuração
-> fiscal nem garantia sobre alíquotas futuras.
+> `fiscalbr-nfse-via`, o `fiscalbr-sefaz::cff` e o pacote npm usam o crate. O cálculo não
+> constitui apuração fiscal nem garantia sobre alíquotas futuras.
 
 ## O que existe hoje
 
@@ -15,13 +16,13 @@ acessa a rede, não gera XML e não usa ponto flutuante.
 |-------|----------|
 | Alíquotas por data, de 2026 a 2028 | Implementado; a CBS de 2028 ainda não foi publicada |
 | Alíquota efetiva, com redução e redutor de compras governamentais | Implementado |
-| Diferimento, valor do tributo e totais | Implementado |
-| Tabelas de CST, cClassTrib e cCredPres | Implementado; as exceções por finalidade, regime e compra governamental, não |
-| Preenchimento dos grupos da NF-e e da NFC-e | Implementado |
-| Conferência da NF-e e da NFC-e | Implementado para `gIBSCBS`, `IBSCBSTot`, `vItem`, `vNFTot` e os campos novos da reforma |
+| Diferimento, crédito presumido, tributação regular, valor do tributo e totais | Implementado |
+| Tributação monofásica (`monofasia`) e Imposto Seletivo (`imposto_seletivo`) | Implementado |
+| `CatalogoTributario` (tabelas estáticas embarcadas + carga JSON CFF sem rede/sem float) | Implementado |
+| Tabelas de CST, `cClassTrib`, `cCredPres`, Anexos NCM/NBS e `cIndOp` | Implementado (com cliente mTLS `CffClient` e cache 24h em `fiscal-sefaz::cff`, experimental) |
+| Preenchimento dos grupos e cálculo de base da NF-e e da NFC-e | Implementado |
+| Conferência da NF-e e da NFC-e (`conferir_nfe`, `conferir_nfe_xml`) | Implementado para `gIBSCBS`, `IBSCBSTot`, `vItem`, `vNFTot` e os campos novos da reforma |
 | Prévia e conferência da NFS-e nacional 1.02 | Implementado; a prévia não calcula o crédito presumido |
-| Base de cálculo | Implementado só para a NFS-e nacional; nos outros documentos, quem chama informa a base |
-| Cálculo de redução de base, devolução, crédito presumido, tributação regular, monofasia e Imposto Seletivo | Não implementado |
 
 ## Uso
 
@@ -37,7 +38,7 @@ let calculado = item.calcular()?;
 assert_eq!(calculado.v_ibs, Cents(100)); // R$ 1,00
 assert_eq!(calculado.cbs.valor, Cents(10_400)); // R$ 104,00
 
-let totais = totalizar(&[calculado, calculado])?;
+let totais = totalizar(&[calculado.clone(), calculado])?;
 assert_eq!(totais.v_cbs, Cents(20_800));
 # Ok::<(), fiscal_ibscbs::Erro>(())
 ```
@@ -82,6 +83,8 @@ item 1: vCBS é 104.02, mas o esperado é 104.00 (regra UB67-10, rejeição 1069
   líquido, `DFeReferenciado`, `gPagAntecipado`, `ICMSPrevistoPagtoAntecip`, `gPgtoVinc` e
   Simples Nacional. O que a NT só orienta, sem rejeição publicada, sai com `rejeicao` igual a
   `None`.
+- `conferir_nfe_xml` aplica as três conferências ao XML de uma nota já emitida (`<NFe>` ou
+  `<nfeProc>`).
 - Uma nota sem divergências ainda pode ser rejeitada. A documentação do módulo `conferencia`
   lista o que ele não confere.
 
@@ -155,10 +158,16 @@ if let Some(nota) = ler_nfse(&xml)? {
 - Quando falta a alíquota de uma data, o cálculo é recusado com um erro.
 - Os combustíveis dos arts. 172 a 180 da LC 214/2025 ficam fora da tabela.
 
-## Tabelas oficiais
+## Tabelas oficiais e SVRS CFF
 
-`classificar` procura o cClassTrib e confere o CST e a vigência. O resultado traz as reduções,
-os documentos que aceitam o código e os grupos exigidos ou vedados:
+`CatalogoTributario::embarcado()` reúne as tabelas oficiais de CST, `cClassTrib`, `cCredPres`,
+Anexos NCM/NBS e indicadores de operação (`cIndOp`). Com a feature `serde`,
+`CatalogoTributario::de_cff_json(...)` carrega snapshots JSON obtidos da API SVRS Conformidade
+Fácil (CFF) sem rede e sem ponto flutuante; o cliente mTLS com cache diário de 24h fica em
+`fiscal_sefaz::cff::CffClient` (**experimental**, ainda sem teste com certificado real na SVRS).
+
+`classificar` procura o `cClassTrib` nas tabelas embarcadas e confere o CST e a vigência. O
+resultado traz as reduções, os documentos que aceitam o código e os grupos exigidos ou vedados:
 
 ```rust
 use fiscal_core::{FiscalDate, newtypes::Rate4};

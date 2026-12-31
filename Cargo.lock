@@ -528,6 +528,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "fdeflate"
+version = "0.3.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
+dependencies = [
+ "simd-adler32",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -540,8 +549,12 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
  "fiscalbr-ibscbs",
+ "fiscalbr-ini",
+ "fiscalbr-mdfe",
  "fiscalbr-nfse",
+ "fiscalbr-nfse-mun",
  "fiscalbr-nfse-via",
+ "fiscalbr-pdf",
  "fiscalbr-sefaz",
  "napi",
  "napi-build",
@@ -604,6 +617,7 @@ dependencies = [
  "pbkdf2",
  "pkcs12",
  "pkcs8",
+ "quick-xml",
  "rand 0.9.5",
  "rc2",
  "rsa",
@@ -633,8 +647,21 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-xsd",
  "quick-xml",
+ "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "fiscalbr-ini"
+version = "0.1.0"
+dependencies = [
+ "fiscalbr-core",
+ "fiscalbr-mdfe",
+ "fiscalbr-nfse",
+ "fiscalbr-nfse-mun",
+ "fiscalbr-sefaz",
+ "fiscalbr-xsd",
 ]
 
 [[package]]
@@ -643,6 +670,7 @@ version = "0.1.5"
 dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-xsd",
  "quick-xml",
  "serde",
  "serde_json",
@@ -659,6 +687,7 @@ dependencies = [
  "fiscalbr-crypto",
  "fiscalbr-xsd",
  "flate2",
+ "quick-xml",
  "reqwest",
  "rustls",
  "serde",
@@ -672,14 +701,18 @@ name = "fiscalbr-nfse-mun"
 version = "0.1.5"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-nfse",
  "fiscalbr-xsd",
  "idna",
  "idna_adapter",
+ "quick-xml",
  "reqwest",
  "rustls",
  "serde",
+ "serde_json",
  "tokio",
  "url",
 ]
@@ -704,12 +737,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "fiscalbr-pdf"
+version = "0.1.0"
+dependencies = [
+ "fiscalbr-core",
+ "fiscalbr-mdfe",
+ "fiscalbr-nfse",
+ "fiscalbr-nfse-mun",
+ "fiscalbr-xsd",
+ "flate2",
+ "pdf-writer",
+ "png",
+ "qrcode",
+ "subsetter",
+ "thiserror",
+ "ttf-parser",
+]
+
+[[package]]
 name = "fiscalbr-sefaz"
 version = "0.7.5"
 dependencies = [
  "base64 0.22.1",
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-ibscbs",
+ "fiscalbr-mdfe",
+ "fiscalbr-xsd",
  "flate2",
  "idna",
  "idna_adapter",
@@ -717,6 +771,10 @@ dependencies = [
  "reqwest",
  "rustls",
  "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
  "url",
 ]
 
@@ -741,7 +799,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
 dependencies = [
  "crc32fast",
- "miniz_oxide",
+ "miniz_oxide 0.9.1",
  "zlib-rs",
 ]
 
@@ -1406,6 +1464,16 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "miniz_oxide"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
+dependencies = [
+ "adler2",
+ "simd-adler32",
+]
+
+[[package]]
+name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
@@ -1570,6 +1638,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdf-writer"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ebae694e2aa3805ba367e04697e9b41ebe8954ef86ae32b69534f4829899f3d"
+dependencies = [
+ "bitflags",
+ "itoa",
+ "memchr",
+ "ryu",
+]
+
+[[package]]
 name = "pem-rfc7468"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1631,6 +1711,19 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "png"
+version = "0.18.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
+dependencies = [
+ "bitflags",
+ "crc32fast",
+ "fdeflate",
+ "flate2",
+ "miniz_oxide 0.8.9",
+]
 
 [[package]]
 name = "portable-atomic"
@@ -1703,6 +1796,12 @@ dependencies = [
  "tempfile",
  "unarray",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "quick-error"
@@ -2092,6 +2191,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryu"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
 name = "schannel"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2304,6 +2409,15 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "subsetter"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38803281d1c23166c5ebcb455439a5d2afe711cc909cf88af72448c297756ad6"
+dependencies = [
+ "rustc-hash",
+]
 
 [[package]]
 name = "subtle"
@@ -2602,6 +2716,12 @@ dependencies = [
  "syn 2.0.119",
  "termcolor",
 ]
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "typenum"

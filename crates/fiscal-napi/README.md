@@ -1,19 +1,30 @@
 # @immensa3g/fiscalbr
 
-Versão npm publicada em 28/12/2026: `0.8.4` (o crate Rust `fiscal-napi` do workspace é `0.2.0`).
-
 Biblioteca para Node.js que monta, assina e transmite documentos fiscais
-eletrônicos brasileiros: **NF-e** (modelo 55) e **NFC-e** (modelo 65).
+eletrônicos brasileiros: **NF-e** (modelo 55), **NFC-e** (modelo 65),
+**MDF-e** (modelo 58), **NFS-e Nacional** e **NFS-e municipal**.
 
 ## O que ela faz
 
-- **Monta o XML** no leiaute 4.00 a partir de um objeto JavaScript, com a chave
-  de acesso de 44 dígitos e os grupos de impostos.
-- **Assina o XML** com o certificado digital A1 (arquivo `.pfx`/`.p12`).
+- **Monta o XML** de NF-e/NFC-e 4.00 a partir de um objeto JavaScript, com chave
+  de acesso de 44 dígitos e todos os grupos de impostos.
+- **Assina e verifica o XML** com o certificado digital A1 (`.pfx`/`.p12`), C14N e
+  `verifyXmlSignature`.
 - **Conversa com a SEFAZ**: autorização, consulta, cancelamento, carta de
   correção, inutilização, manifestação e distribuição de documentos.
-- **Calcula e confere o IBS e a CBS** da reforma tributária (experimental).
-- **Emite, consulta e cancela a NFS-e Nacional** e a **NFS-e Via** (experimental).
+- **MDF-e 3.00 completo**: grupos 3.00, emitente CPF, QR Code, 7 eventos oficiais e
+  `MdfeClient` para os 6 serviços da SVRS (**experimental**, sem teste em servidor real).
+- **Calcula, classifica e confere IBS, CBS e Imposto Seletivo** da reforma tributária,
+  incluindo monofasia, Anexos NCM/NBS, `cIndOp` e `CffClient` mTLS com cache diário
+  de 24h (**experimental**).
+- **NFS-e Nacional 1.02 e NFS-e Via** (**experimental**): emissão, consultas, eventos,
+  download de DANFSE (`obterDanfse`), parâmetros municipais (6 rotas), ADN e parsers
+  `parseNfseNacionalXml` / `parseNfseNacionalEventoXml`.
+- **NFS-e municipal**: `NfseMunicipalClient` com catálogo IBGE, motor ABRASF `1.00–2.04`
+  e provedores Tiers 1, 2 e 3.
+- **Gera o PDF** do DANFE (A4 clássico e RTC), DANFCE (80/58 mm e A4), DAMDFE e DANFSE.
+- **Lê arquivos INI** de NF-e/NFC-e, MDF-e, NFS-e e eventos, além de **ler XML** de
+  NF-e, NFC-e e MDF-e (`parseNfeXml`, `parseMdfeXml`).
 - **Apoia a rotina de emissão**: contingência, QR Code da NFC-e, junção do
   protocolo de autorização e conversão de TXT para XML.
 
@@ -34,7 +45,7 @@ automaticamente só o da sua máquina. Plataformas suportadas hoje:
 
 Ainda não há binário para macOS nem para Alpine Linux (musl). Não instale com
 `--omit=optional`: sem o pacote da plataforma, a biblioteca não carrega.
-O binding N-API não altera o MSRV da biblioteca Rust; requisitos de compilação e
+O binding N-API não altera o MSRV do núcleo Rust (`1.88`); requisitos de compilação e
 artefatos publicados são matrizes distintas.
 
 ## Instalação
@@ -148,6 +159,39 @@ Comece sempre em homologação (`environment: 'homologation'`): as notas emitida
 nesse ambiente não têm valor fiscal. Os códigos de imposto dos exemplos são
 ilustrativos; os corretos dependem da sua operação.
 
+## PDF, leitura e assinatura
+
+As funções de PDF recebem o XML, de preferência o autorizado, e devolvem um `Buffer`:
+
+```js
+import { readFileSync, writeFileSync } from 'node:fs'
+import { gerarDanfePdf, gerarDanfcePdf, gerarDamdfePdf, gerarDanfsePdf } from '@immensa3g/fiscalbr'
+
+const logo = readFileSync('logo.png') // PNG ou JPEG
+writeFileSync('danfe.pdf', gerarDanfePdf(xmlNfe, { logo, orientacao: 'paisagem' }))
+writeFileSync('danfce.pdf', gerarDanfcePdf(xmlNfce, { papel: '58mm' }))
+writeFileSync('damdfe.pdf', gerarDamdfePdf(xmlMdfe, { encerrado: true }))
+writeFileSync('danfse.pdf', gerarDanfsePdf(xmlNfse))
+```
+
+O DANFE usa o modelo da reforma (NT 2026.010) se a nota tem IBS, CBS ou Imposto Seletivo ou foi
+emitida a partir de 01/12/2026. `modelo: 'classico'` ou `'rtc'` fixa a escolha. O DANFSe lê a NFS-e
+Nacional, a municipal no padrão ABRASF e a de São Paulo.
+
+```js
+import { parseNfeXml, parseMdfeXml, verifyXmlSignature } from '@immensa3g/fiscalbr'
+
+const { invoice, accessKey, protocol } = parseNfeXml(xmlNfe) // invoice serve em buildInvoice
+const { mdfe } = parseMdfeXml(xmlMdfe) // mdfe serve em buildMdfeXml
+const { signatures } = verifyXmlSignature(xmlNfe)
+```
+
+`verifyXmlSignature` lança erro se o conteúdo mudou depois de assinado. Ela **não valida o
+certificado**: a cadeia até a ICP-Brasil, a revogação, a validade e o titular ficam por sua conta.
+
+Os erros têm `code`, como `'XML_INVALIDO'`, `'ENTRADA_INVALIDA'`, `'LOGO_INVALIDO'` ou
+`'ASSINATURA_INVALIDA'`, e, se o problema é de um campo, o nome em `campo`.
+
 ## Reforma tributária: IBS e CBS
 
 Os grupos da reforma só saem com `schemaVersion: 'pL010'`. Sem ele, o XML continua igual e os
@@ -178,13 +222,19 @@ for (const d of conferirNfe(notaDaReforma, true)) {
 const { xml } = buildInvoice(notaDaReforma)
 ```
 
-> **Experimental.** `calcularIbsCbs`, `conferirNfe` e `conferirNfse` podem mudar em qualquer
-> versão. Uma lista vazia de divergências não garante a autorização da nota.
+> **Experimental.** `calcularIbsCbs`, `calcularIbsCbsComContexto`, `calcularBaseNfeIbsCbs`,
+> `calcularMonofasia`, `calcularImpostoSeletivo`, `classificarIbsCbs`, `consultarAnexosNcmNbs`,
+> `consultarIndicadorOperacao`, `CffClient`, `conferirNfe` e `conferirNfse` podem mudar em
+> qualquer versão. Uma lista vazia de divergências não garante a autorização da nota, e o
+> `CffClient` ainda não foi testado com certificado real na SVRS.
 
-- `calcularIbsCbs` tem as alíquotas de 2026 e 2027 e cobre alíquota padrão, redução e
-  diferimento. Se o código exige outro grupo, como `gTribRegular` ou o monofásico, lança um
-  erro. A base de cálculo é responsabilidade de quem chama, e compra governamental não é
-  tratada.
+- `calcularIbsCbs` e `calcularIbsCbsComContexto` cobrem alíquotas de 2026–2028, redução,
+  diferimento, crédito presumido, tributação regular e compra governamental; `calcularMonofasia`
+  e `calcularImpostoSeletivo` tratam regimes monofásico e seletivo.
+- `classificarIbsCbs`, `consultarAnexosNcmNbs`, `consultarIndicadorOperacao` e
+  `consultarCreditoPresumido` consultam as tabelas embarcadas (sem rede e sem ponto flutuante).
+  Para baixar atualizações da API SVRS CFF via mTLS com cache diário de 24h, use `CffClient`
+  (`consultarClassTrib`, `consultarCredPresumido`, `consultarAnexos` e `consultarIndOper`).
 - `calculationMethod: 'rtcByDate'` soma IBS, CBS e IS a `vItem` e `vNFTot` só a partir do
   início da cobrança. Os outros métodos não cumprem as regras VB01-10, VB01-20 e W60-10, que
   ainda vão entrar em vigor. `conferirNfe(nota, true)` confere as três.
@@ -194,8 +244,6 @@ const { xml } = buildInvoice(notaDaReforma)
   a assinatura** nem o esquema e não consulta o Sistema Nacional.
 
 ### MEI
-
-> Entrou na `master` depois da 0.8.4: só funciona a partir da próxima versão publicada.
 
 Com `issuer.taxRegime` igual a `'mei'`, a nota sai com `CRT` 4. Informe em `icmsCst` um CSOSN
 que o MEI pode usar: 102, 300, 400 ou 900 na NF-e, e 102 ou 300 na NFC-e.
@@ -234,12 +282,23 @@ Todos são opcionais. A coluna "Onde" diz em que objeto da nota o campo vai.
 O grupo `infPAA` depende do `Id` da nota, então entra depois: chame `addInfPaa(xml, dados)`
 entre `buildInvoice` e a assinatura.
 
+## MDF-e 3.00
+
+Geração de XML 3.00 (com emitente CNPJ ou CPF e os quatro modais), QR Code (`putMdfeQrCode`),
+assinatura (`signMdfeXmlWithAlgorithm`), os 7 eventos oficiais (`buildMdfeCancelamentoXml`,
+`buildMdfeEncerramentoXml`, `buildMdfeInclusaoCondutorXml`, `buildMdfeInclusaoDfeXml`,
+`buildMdfePagamentoOperacaoXml`, `buildMdfeConfirmacaoServicoXml`,
+`buildMdfeAlteracaoPagamentoXml`), leitura (`parseMdfeXml`) e cliente SVRS assíncrono
+(`MdfeClient`, com os 6 serviços: recepção síncrona, eventos, consulta, status, não encerrados e
+distribuição DF-e).
+
+> **Experimental (transmissão SVRS).** O cliente `MdfeClient` ainda não foi testado com
+> certificado real contra o ambiente SVRS; comece sempre em homologação.
+
 ## NFS-e Nacional (experimental)
 
-> Entrou na `master` depois da 0.8.4: só funciona a partir da próxima versão publicada.
-
-Gera a DPS e os eventos no leiaute **1.02** e fala com a Sefin Nacional e com o Ambiente de
-Dados Nacional (ADN).
+Gera a DPS e os eventos no leiaute **1.02**, lê retornos `<NFSe>`/`<evento>` e fala com a Sefin
+Nacional e com o Ambiente de Dados Nacional (ADN).
 
 > **Experimental.** Nada foi enviado aos servidores do governo. As rotas vêm dos manuais
 > públicos, mas a maior parte dos campos do JSON vem de cópias **não oficiais** do Swagger e
@@ -294,8 +353,14 @@ try {
 
 | Classe | Métodos |
 |---|---|
-| `NfseNacionalClient` | `emitirDps`, `consultarNfse`, `consultarDps`, `dpsGerouNfse`, `registrarEvento`, `consultarEvento` |
+| `NfseNacionalClient` | `emitirDps`, `consultarNfse`, `consultarDps`, `dpsGerouNfse`, `registrarEvento`, `consultarEvento`, `obterDanfse`, `consultarParametros` |
 | `NfseAdnClient` | `distribuirDfe`, `eventosDaNfse`, `primeiroNsu` |
+
+- `obterDanfse(chave)` baixa o PDF oficial do DANFSE como `Buffer`; `consultarParametros(cMun, consulta)`
+  consulta as 6 rotas de parâmetros municipais (convênio, alíquota, histórico, regimes especiais,
+  retenções e benefícios).
+- `parseNfseNacionalXml(xml)` e `parseNfseNacionalEventoXml(xml)` extraem os campos estruturados
+  de `<NFSe>` e `<evento>` sem ponto flutuante.
 
 - Dinheiro e percentual são **texto** com duas casas, diferente da NF-e e da NFS-e Via. Um
   número é recusado.
@@ -384,6 +449,79 @@ const { situacao } = await cliente.consultarProtocolo(protocolo)
   `cancelar` e `substituir` enviam.
 - As regras do Anexo IV que o crate para Rust confere localmente ainda não estão
   disponíveis aqui.
+
+## NFS-e municipal (`NfseMunicipalClient`)
+
+`NfseMunicipalClient` expõe catálogo IBGE, motor ABRASF `1.00–2.04` e provedores Tiers 1, 2 e 3:
+
+- **Tier 1:** `SAOPAULO`, `ISSNet`, `Giss`, `DSF`, `WebISS` e `Simpliss`;
+- **Tier 2:** `Fiorilli`, `Betha`, `Pronim` (e `Pronim 2.02`), `EloTech`, `Tributus` e `Sintese`;
+- **Tier 3:** `IPM`, `EL`, `ISSSalvador` e `GINFES`.
+
+Se o município não está no catálogo, informe `provedor` e `endpointOverride`:
+
+```js
+import { NfseMunicipalClient } from '@immensa3g/fiscalbr'
+
+const cliente = new NfseMunicipalClient(pfx, senha, {
+  codigoMunicipio, // código IBGE
+  ambiente: '1',
+  cnpj,
+  inscricaoMunicipal,
+  provedor: 'Fiorilli',
+  endpointOverride: 'https://endereco-da-prefeitura/IssWebWS',
+  credenciais: { usuario, senha: senhaDoWebservice },
+})
+const { status, numeroNfse, motivo } = await cliente.emitir(input)
+```
+
+> **Experimental em perfis não validados.** Os provedores foram construídos a partir de WSDLs,
+> XSDs e manuais públicos, mas grande parte deles ainda não foi testada contra servidores reais
+> das prefeituras.
+
+- **Tributus e Sintese**: o perfil ABRASF 2.04 **não foi confirmado com o provedor**, que não publica
+  documentação técnica.
+- **EloTech**: as mensagens **não são assinadas**. Onde a prefeitura exigir a assinatura "OASIS"
+  (WS-Security), a emissão não funciona. A emissão é só por lote: use `emitirLote` com um RPS.
+- **Proteções de homologação**: `Betha` (qualquer operação em homologação), `IPM` (cancelamento em
+  homologação) e `SAOPAULO` (cancelamento em homologação) exigem `endpointOverride` explícito
+  porque compartilham endereço com a produção.
+- **Pronim**: o padrão é a ABRASF 2.03; para município na 2.02, use `provedor: 'Pronim 2.02'`.
+- **ISSSalvador**: o cancelamento via webservice é desabilitado pela prefeitura (`cancelar` retorna
+  não implementado).
+
+## Leitura de arquivos INI
+
+Para sistemas que já exportam documentos em INI. Cada função recebe o texto do arquivo e
+devolve o mesmo objeto que o montador do documento recebe:
+
+| Documento | Objeto | XML sem assinatura |
+|-----------|--------|--------------------|
+| NF-e e NFC-e | `parseNfeIni` → `buildInvoice` | `nfeIniToXml` |
+| Eventos da NF-e | `parseNfeEventoIni` | |
+| MDF-e | `parseMdfeIni` → `buildMdfeXml` | `mdfeIniToXml` |
+| Eventos do MDF-e | `parseMdfeEventoIni` → `buildMdfeEventXml` | |
+| NFS-e Nacional | `parseNfseNacionalIni` → `buildNfseNacionalDpsXml` | `nfseNacionalIniToXml` |
+| NFS-e municipal | `parseNfseMunicipalIni` → `NfseMunicipalClient` | |
+| Cancelamento de NFS-e | `parseNfseCancelamentoIni` | |
+
+```js
+import { readFileSync } from 'node:fs'
+import { nfeIniToXml } from '@immensa3g/fiscalbr'
+
+try {
+  const { xml, accessKey } = nfeIniToXml(readFileSync('nota.ini', 'utf8'))
+  console.log(accessKey, xml)
+} catch (erro) {
+  if (erro.code !== 'INI_INVALIDO') throw erro
+  // [Produto003].vProd (linha 84): valor decimal inválido
+  console.error(erro.message, erro.secao, erro.chave, erro.linha)
+}
+```
+
+`chave` e `linha` são `null` quando o problema não está em uma chave ou em uma linha, como na
+falta de uma seção. As regras do arquivo e o que ainda não é aceito estão no
+[README do `fiscalbr-ini`](https://github.com/gladson/fiscal-rs/blob/master/crates/fiscal-ini/README.md).
 
 ## Links
 

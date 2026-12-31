@@ -48,15 +48,10 @@ jobs:
       - name: Load binding and check generated contract
         working-directory: crates/fiscal-napi
         run: node -e "const b=require('./index.js'); if (typeof b.buildInvoice !== 'function') process.exit(1)"
-      - name: Test the NFS-e Via binding against a local fake server
+      # O próprio Node expande o padrão, porque o PowerShell do Windows não expande.
+      - name: Test the binding in Node.js
         working-directory: crates/fiscal-napi
-        run: node --test test/nfse-via.test.js
-      - name: Test the national NFS-e binding against a local fake server
-        working-directory: crates/fiscal-napi
-        run: node --test test/nfse-nacional.test.js
-      - name: Test the tax reform fields and checks
-        working-directory: crates/fiscal-napi
-        run: node --test test/reforma.test.js
+        run: node --test "test/*.test.js"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: canary-binding-${{ matrix.npm }}
@@ -82,14 +77,14 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: canary-binding-*
-          path: crates/fiscal-napi/artifacts
-          merge-multiple: true
+          path: binding-artifacts
       - name: Assemble and load all packages without publishing
         working-directory: crates/fiscal-napi
         run: |
+          ./../../scripts/collect-napi-artifacts.sh ../../binding-artifacts artifacts 3
           ./../../scripts/verify-artifacts.sh artifacts 3
           cp artifacts/index.js artifacts/index.d.ts .
-          npx --yes --package=typescript@5.9.3 tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext test/nfse-via.tipos.ts test/nfse-nacional.tipos.ts test/nota.tipos.ts
+          npx --yes --package=typescript@5.9.3 tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext test/*.tipos.ts
           npx --yes --package=@napi-rs/cli@${{ env.NAPI_CLI_VERSION }} napi artifacts --output-dir . --npm-dir npm
           mkdir -p artifacts/tarballs
           for d in ./npm/*; do npm pack --ignore-scripts --pack-destination artifacts/tarballs "$d"; done

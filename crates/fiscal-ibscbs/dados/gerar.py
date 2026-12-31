@@ -94,7 +94,7 @@ TIPOS_ALIQUOTA = {
 # dados que a biblioteca não usa. Continuam na planilha.
 IGNORADAS_CLASSE = {
     "DescriçãoCST-IBS/CBS", "DescriçãocClassTrib", "LCRedação", "RegulamentoCBS",
-    "RegulamentoIBS", "DataAtualização", "ANEXO", "Link",
+    "RegulamentoIBS", "DataAtualização",
 }
 IGNORADAS_CREDITO = {"AlíquotaCBS", "AlíquotaIBS"}
 
@@ -254,7 +254,8 @@ def gerar():
     for linha in csts:
         saida.append(
             f"    Cst {{ codigo: {texto(codigo(linha, chave, 3))}, "
-            f"descricao: {texto(linha[descricao])}, grupos: {lista(linha, GRUPOS_CST)} }},"
+            f"descricao: {texto(linha[descricao])}, grupos: {lista(linha, GRUPOS_CST)}, "
+            f"publicacao: None, inicio: None, fim: None }},"
         )
     saida.append("];")
 
@@ -262,7 +263,7 @@ def gerar():
         abas["CLASSIFICACAO"], "cClass ", "cClassTrib",
         {
             chave, "cClassTrib", "NomecClassTrib", "LC214/25", "TipodeAlíquota", "pRedIBS",
-            "pRedCBS", "tpRBSN", "tpDoacao", "dIniVig", "dFimVig",
+            "pRedCBS", "tpRBSN", "tpDoacao", "dIniVig", "dFimVig", "ANEXO", "Link",
             *GRUPOS_CLASSE, *DOCUMENTOS, *IGNORADAS_CLASSE,
         },
     )
@@ -272,10 +273,17 @@ def gerar():
         classe = codigo(linha, "cClassTrib", 6)
         exigir(classe[:3] == linha[chave] in codigos_cst, f"{classe}: CST {linha[chave]}")
         dispositivo = linha.get("LC214/25")
+        anexo = linha.get("ANEXO")
+        if anexo is not None:
+            exigir(anexo.isdigit(), f"{classe}: ANEXO inválido: {anexo!r}")
+        link = linha.get("Link")
         campos = {
             "codigo": texto(classe),
             "nome": texto(linha["NomecClassTrib"]),
+            "nome_reduzido": "None",
             "dispositivo": opcional(dispositivo and texto(dispositivo)),
+            "nro_anexo": opcional(anexo),
+            "url_legislacao": opcional(link and texto(link)),
             "tipo_aliquota": TIPOS_ALIQUOTA[linha["TipodeAlíquota"]],
             "reducao_ibs": percentual(linha, "pRedIBS"),
             "reducao_cbs": percentual(linha, "pRedCBS"),

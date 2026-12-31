@@ -137,6 +137,29 @@ test('gera a DPS com o identificador e os dados informados', () => {
   assert.ok(gerar((d) => { d.ide.nDps = 123456789012345 }).xml.includes('<nDPS>123456789012345</nDPS>'))
 })
 
+test('endereço no exterior e valor abaixo de 1 seguem o leiaute', () => {
+  const comEndereco = (mudar = () => {}) =>
+    gerar((d) => {
+      const exterior = { cPais: 'PT', cEnd: '1200-093', xCidade: 'Lisboa', xEst: 'Lisboa' }
+      mudar(exterior)
+      d.toma = {
+        doc: { nif: 'PT501442600' },
+        xNome: 'CLIENTE DO EXTERIOR',
+        end: { exterior, xLgr: 'Rua do Carmo', nro: '8', xBairro: 'Chiado' },
+      }
+      d.valores.vServ = '0.50'
+    }).xml
+  const xml = comEndereco()
+  assert.ok(
+    xml.includes(
+      '<endExt><cPais>PT</cPais><cEndPost>1200-093</cEndPost><xCidade>Lisboa</xCidade>' +
+        '<xEstProvReg>Lisboa</xEstProvReg></endExt>',
+    ),
+  )
+  assert.ok(xml.includes('<vServ>0.50</vServ>'))
+  assert.throws(() => comEndereco((e) => delete e.cEnd), /cEndPost/)
+})
+
 test('gera a DPS que substitui outra nota', async () => {
   const { xml } = gerar(undefined, { chSubstda: CHAVE, cMotivo: '99', xMotivo: 'Erro na descrição' })
   assert.ok(xml.includes(
@@ -422,4 +445,66 @@ test('configuração errada é recusada ao criar o cliente', async () => {
     await falha(() => criar(classe, url, { contrato: { rotaNotas: '/x' } }), { code, message: /rotaNotas/ })
     await falha(() => new nfse[classe](certificados.pfx, certificados.senha, {}), { code, message: /ambiente/ })
   }
+})
+
+test('baixa o PDF do DANFSE e consulta os seis parâmetros municipais', async () => {
+  const pdf = Buffer.from('%PDF-1.4\n%danfse\n%%EOF')
+  const danfse = await sefin(() => [200, pdf, 'application/pdf'], (c) => c.obterDanfse(CHAVE))
+  assert.ok(Buffer.isBuffer(danfse.resultado))
+  assert.deepEqual(danfse.resultado, pdf)
+  assert.equal(danfse.pedidos[0].rota, `/danfse/${CHAVE}`)
+
+  await sefin(
+    () => [200, 'nao e pdf', 'text/plain'],
+    (c) => falha(() => c.obterDanfse(CHAVE), { code: 'RESPOSTA_ILEGIVEL' }),
+  )
+
+  const corpo = { aderente: true }
+  const { resultado, pedidos } = await sefin(
+    () => [200, corpo],
+    async (c) => [
+      await c.consultarParametros('3550308', { tipo: 'convenio' }),
+      await c.consultarParametros('3550308', { tipo: 'aliquota', cTribNac: '010101', competencia: '2026-12' }),
+      await c.consultarParametros('3550308', { tipo: 'historico_aliquota', cTribNac: '010101' }),
+      await c.consultarParametros('3550308', { tipo: 'regimes_especiais', cTribNac: '010101', competencia: '2026-12-01' }),
+      await c.consultarParametros('3550308', { tipo: 'retencoes', competencia: '2026-12' }),
+      await c.consultarParametros('3550308', { tipo: 'beneficios', nBm: '12345678901234', competencia: '2026-12' }),
+    ],
+  )
+  assert.equal(resultado.length, 6)
+  for (const r of resultado) assert.deepEqual(r, { cMun: '3550308', resposta: corpo })
+  assert.deepEqual(pedidos.map((p) => p.rota), [
+    '/parametros_municipais/3550308/convenio',
+    '/parametros_municipais/3550308/010101/aliquota?competencia=2026-12',
+    '/parametros_municipais/3550308/010101/historicoaliquota',
+    '/parametros_municipais/3550308/010101/regimesespeciais?competencia=2026-12-01',
+    '/parametros_municipais/3550308/retencoes?competencia=2026-12',
+    '/parametros_municipais/3550308/beneficios?nBM=12345678901234&competencia=2026-12',
+  ])
+})
+
+test('parseia XML <NFSe> e <evento> e gera novos blocos da DPS 1.02', () => {
+  const { xml } = gerar((d) => {
+    d.serv.obra = { cObra: 'OBRA-2026' }
+    d.serv.infoCompl = { xInfComp: 'Obs complementar' }
+    d.valores.vDescCondIncond = { vDescIncond: '5.00' }
+    d.valores.trib.tribMun.bm = { nBm: '12345678901234', pRedBcBm: '10.00' }
+    d.valores.trib.totTrib = { simplesNacional: '6.00' }
+    delete d.valores.trib.indTotTrib
+  })
+  assert.ok(xml.includes('<obra><cObra>OBRA-2026</cObra></obra>'))
+  assert.ok(xml.includes('<infoCompl><xInfComp>Obs complementar</xInfComp></infoCompl>'))
+  assert.ok(xml.includes('<vDescCondIncond><vDescIncond>5.00</vDescIncond></vDescCondIncond>'))
+  assert.ok(xml.includes('<pTotTribSN>6.00</pTotTribSN>'))
+
+  const nfseXml = `<NFSe versao="1.02"><infNFSe Id="NFS${CHAVE}"><nNFSe>77</nNFSe><xLocEmi>São Paulo</xLocEmi><valores><vBC>100.00</vBC><vISSQN>5.00</vISSQN><vLiq>100.00</vLiq></valores></infNFSe></NFSe>`
+  const parsed = nfse.parseNfseNacionalXml(nfseXml)
+  assert.equal(parsed.chave, CHAVE)
+  assert.equal(parsed.numero, '77')
+  assert.equal(parsed.valores.vIssqn, '5.00')
+
+  const evXml = `<evento versao="1.02"><infEvento Id="EVT${CHAVE}101101001"><nSeqEvento>1</nSeqEvento><pedRegEvento versao="1.02"><infPedReg Id="PRE${CHAVE}101101"><chNFSe>${CHAVE}</chNFSe><e101101><xDesc>Cancelamento</xDesc><cMotivo>2</cMotivo></e101101></infPedReg></pedRegEvento></infEvento></evento>`
+  const parsedEv = nfse.parseNfseNacionalEventoXml(evXml)
+  assert.equal(parsedEv.codigoEvento, '101101')
+  assert.equal(parsedEv.nSeqEvento, 1)
 })

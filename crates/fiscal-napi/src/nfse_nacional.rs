@@ -9,11 +9,16 @@ use std::time::Duration;
 use fiscal_core::FiscalDate;
 use fiscal_nfse::evento_102::{PedidoEvento, build_evento_xml};
 use fiscal_nfse::national_client::{
-    Ambiente, Cliente, Configuracao, Contrato, CorpoResposta, DocumentoDfe, DpsConsultada, Erro,
-    EventoRegistrado, FiltroDfe, LoteDfe, Mensagem, NfseConsultada, NfseEmitida, Servico,
+    Ambiente, Cliente, Configuracao, ConsultaParametroMunicipal, Contrato, CorpoResposta,
+    DocumentoDfe, DpsConsultada, Erro, EventoRegistrado, FiltroDfe, LoteDfe, Mensagem,
+    NfseConsultada, NfseEmitida, ParametroMunicipal, Servico,
 };
 use fiscal_nfse::nfse_102::{
     BuildError, DpsBuildData, Substituicao, build_dps_substituta_xml, build_dps_xml, id_dps,
+};
+use fiscal_nfse::parser::{
+    EmitenteParseado, EventoParseado, IbscbsNfseParseado, NfseParseada, ParseError,
+    ResumoDpsParseado, TotCibsParseado, ValoresNfseParseados, parse_evento_xml, parse_nfse_xml,
 };
 use napi::Env;
 use napi::bindgen_prelude::Buffer;
@@ -241,11 +246,11 @@ pub struct NfseNacionalEnderecoNacional {
 pub struct NfseNacionalEnderecoExterior {
     /// Código ISO do país, com 2 letras.
     pub c_pais: String,
-    /// Código postal.
+    /// Código postal (`cEndPost`). O leiaute exige.
     pub c_end: Option<String>,
     /// Cidade.
     pub x_cidade: String,
-    /// Estado, província ou região.
+    /// Estado, província ou região (`xEstProvReg`). O leiaute exige.
     pub x_est: Option<String>,
 }
 
@@ -270,6 +275,164 @@ pub struct NfseNacionalServico {
     pub c_int_contrib: Option<String>,
     /// Descrição do serviço.
     pub x_desc_serv: String,
+    /// Comércio exterior (`comExt`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub com_ext: Option<NfseNacionalComercioExterior>,
+    /// Obra de construção civil (`obra`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub obra: Option<NfseNacionalObra>,
+    /// Atividade ou evento (`atvEvento`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub atv_evento: Option<NfseNacionalAtividadeEvento>,
+    /// Informações complementares do serviço (`infoCompl`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub info_compl: Option<NfseNacionalInfoComplementar>,
+}
+
+/// Comércio exterior (`comExt`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalComercioExterior {
+    /// Modo de prestação (`0` a `5`).
+    pub md_prestacao: String,
+    /// Vínculo entre as partes (`0` a `6` ou `9`).
+    pub vinc_prest: String,
+    /// Código da moeda (3 dígitos).
+    pub tp_moeda: String,
+    /// Número da fatura comercial.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_fatura: Option<String>,
+    /// Valor da fatura.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_fatura: Option<String>,
+    /// Mecanismo de apoio/fomento do prestador (`00`..`08`).
+    pub mec_af_comex_p: String,
+    /// Mecanismo de apoio/fomento do tomador (`00`..`26`).
+    pub mec_af_comex_t: String,
+    /// Movimentação temporária de bens (`0`..`3`).
+    pub mov_temp_bens: String,
+    /// Número da DUIMP (15 caracteres).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_duimp: Option<String>,
+    /// Número da DU-E (14 caracteres).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_due: Option<String>,
+    /// Compartilhamento com o MDIC (`0` ou `1`).
+    pub mdic: String,
+    /// Número do contrato de câmbio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_cont_cambio: Option<String>,
+}
+
+/// Endereço simples no exterior para obra ou evento.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalEnderecoExteriorSimples {
+    /// Código postal no exterior.
+    pub c_end_post: String,
+    /// Cidade.
+    pub x_cidade: String,
+    /// Estado, província ou região.
+    pub x_est_prov_reg: String,
+}
+
+/// Endereço de obra ou evento. Informe `cep` ou `endExt`.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalEnderecoObraEvento {
+    /// CEP (8 dígitos).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cep: Option<String>,
+    /// Endereço no exterior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ext: Option<NfseNacionalEnderecoExteriorSimples>,
+    /// Logradouro.
+    pub x_lgr: String,
+    /// Número.
+    pub nro: String,
+    /// Complemento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_cpl: Option<String>,
+    /// Bairro.
+    pub x_bairro: String,
+}
+
+/// Obra de construção civil (`obra`). Informe `cObra`, `cCib` ou `end`.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalObra {
+    /// Inscrição imobiliária fiscal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insc_imob_fisc: Option<String>,
+    /// Código da obra.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c_obra: Option<String>,
+    /// Cadastro Imobiliário Brasileiro (8 caracteres).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c_cib: Option<String>,
+    /// Endereço da obra.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<NfseNacionalEnderecoObraEvento>,
+}
+
+/// Atividade ou evento (`atvEvento`). Informe `idAtvEvt` ou `end`.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalAtividadeEvento {
+    /// Nome do evento.
+    pub x_nome: String,
+    /// Data de início (`AAAA-MM-DD`).
+    pub dt_ini: String,
+    /// Data de término (`AAAA-MM-DD`).
+    pub dt_fim: String,
+    /// Código IBGE do município.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c_mun: Option<String>,
+    /// Identificação do evento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_atv_evt: Option<String>,
+    /// Endereço do evento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<NfseNacionalEnderecoObraEvento>,
+}
+
+/// Informações complementares do serviço (`infoCompl`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalInfoComplementar {
+    /// Documento técnico / ART / RRT.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_doc_tec: Option<String>,
+    /// Documento de referência.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc_ref: Option<String>,
+    /// Número do pedido.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_ped: Option<String>,
+    /// Itens do pedido.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_item_ped: Option<Vec<String>>,
+    /// Informações complementares livres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_inf_comp: Option<String>,
 }
 
 /// Valores do serviço.
@@ -279,10 +442,135 @@ pub struct NfseNacionalServico {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
 pub struct NfseNacionalValores {
+    /// Valor recebido pelo intermediário (`vReceb`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_receb: Option<String>,
     /// Valor do serviço, como `'100.00'`.
     pub v_serv: String,
+    /// Descontos incondicionado e condicionado (`vDescCondIncond`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_desc_cond_incond: Option<NfseNacionalDescontos>,
+    /// Ajustes de base de cálculo (`vAjusteBC` — unifica deduções/reduções e reembolsos/repasses na 1.02).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_ajuste_bc: Option<NfseNacionalAjusteBc>,
     /// Tributos. O leiaute exige este grupo.
     pub trib: Option<NfseNacionalTributacao>,
+}
+
+/// Descontos (`vDescCondIncond`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalDescontos {
+    /// Desconto incondicionado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_desc_incond: Option<String>,
+    /// Desconto condicionado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_desc_cond: Option<String>,
+}
+
+/// Ajustes de base de cálculo (`vAjusteBC`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalAjusteBc {
+    /// Percentual de ajuste na BC do ISSQN.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p_ajuste_bc_issqn: Option<String>,
+    /// Valor de ajuste na BC do ISSQN.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_ajuste_bc_issqn: Option<String>,
+    /// Documentos comprobatórios.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documentos: Option<Vec<NfseNacionalDocAjusteBc>>,
+    /// Ajuste na BC de IBS/CBS em comércio exterior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_ajuste_bc_ibscbs_com_ext: Option<String>,
+}
+
+/// Documento comprobatório de ajuste de BC (`docAjusteBC`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalDocAjusteBc {
+    /// Tipo de ajuste (`tpAjusteBC`).
+    pub tp_ajuste_bc: String,
+    /// Descrição complementar do tipo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_tp_ajuste_bc: Option<String>,
+    /// Valor total do documento.
+    pub v_tot_doc: String,
+    /// Valor do ajuste aplicado.
+    pub v_ajuste_aplic: String,
+    /// Data de emissão (`AAAA-MM-DD`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dt_emi_doc: Option<String>,
+    /// Data de competência (`AAAA-MM-DD`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dt_comp_doc: Option<String>,
+    /// DF-e nacional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dfe_nacional: Option<NfseNacionalDocDfeNacional>,
+    /// Outro documento fiscal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc_fiscal_outro: Option<NfseNacionalDocFiscalOutro>,
+    /// Documento não fiscal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc_outro: Option<NfseNacionalDocOutro>,
+    /// Fornecedor do documento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fornec: Option<NfseNacionalPessoa>,
+}
+
+/// DF-e nacional referenciado no ajuste de BC.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalDocDfeNacional {
+    /// Tipo da chave (`1` NFS-e, `2` NF-e, `3` CT-e, `9` Outro).
+    pub tipo_chave_dfe: String,
+    /// Descrição quando tipo = `9`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_tipo_chave_dfe: Option<String>,
+    /// Chave de acesso.
+    pub chave_dfe: String,
+}
+
+/// Outro documento fiscal referenciado no ajuste de BC.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalDocFiscalOutro {
+    /// Código IBGE do município.
+    pub c_mun_doc_fiscal: String,
+    /// Número do documento.
+    pub n_doc_fiscal: String,
+    /// Descrição do documento.
+    pub x_doc_fiscal: String,
+}
+
+/// Documento não fiscal referenciado no ajuste de BC.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalDocOutro {
+    /// Número do documento.
+    pub n_doc: String,
+    /// Descrição do documento.
+    pub x_doc: String,
 }
 
 /// Tributos.
@@ -296,9 +584,65 @@ pub struct NfseNacionalTributacao {
     pub trib_mun: NfseNacionalTribMun,
     /// Tributos federais.
     pub trib_fed: Option<NfseNacionalTribFed>,
-    /// Total aproximado dos tributos. Só existe o valor 0, não informado.
+    /// Total aproximado dos tributos (atalho legado; só existe o valor `'0'`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[napi(ts_type = "'0'")]
-    pub ind_tot_trib: String,
+    pub ind_tot_trib: Option<String>,
+    /// Totalização aproximada dos tributos (`vTotTrib`, `pTotTrib`, `indTotTrib` ou `pTotTribSN`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tot_trib: Option<NfseNacionalTotTrib>,
+}
+
+/// Total aproximado dos tributos (`totTrib`). Informe exatamente um dos campos.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalTotTrib {
+    /// Valores monetários aproximados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valores: Option<NfseNacionalTotTribValores>,
+    /// Percentuais aproximados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percentuais: Option<NfseNacionalTotTribPercentuais>,
+    /// Indicador de não informação (`'0'`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[napi(ts_type = "'0'")]
+    pub indicador: Option<String>,
+    /// Percentual aproximado no Simples Nacional (`pTotTribSN`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simples_nacional: Option<String>,
+}
+
+/// Valores monetários aproximados dos tributos.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalTotTribValores {
+    /// Tributos federais.
+    pub v_tot_trib_fed: String,
+    /// Tributos estaduais.
+    pub v_tot_trib_est: String,
+    /// Tributos municipais.
+    pub v_tot_trib_mun: String,
+}
+
+/// Percentuais aproximados dos tributos.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalTotTribPercentuais {
+    /// Percentual federal.
+    pub p_tot_trib_fed: String,
+    /// Percentual estadual.
+    pub p_tot_trib_est: String,
+    /// Percentual municipal.
+    pub p_tot_trib_mun: String,
 }
 
 /// ISSQN.
@@ -311,11 +655,54 @@ pub struct NfseNacionalTribMun {
     /// Tributação: 1 tributável, 2 imunidade, 3 exportação, 4 não incidência.
     #[napi(ts_type = "'1' | '2' | '3' | '4'")]
     pub trib_issqn: String,
+    /// País de resultado do serviço (ISO 2 letras).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c_pais_result: Option<String>,
+    /// Tipo de imunidade (`0`..`5`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tp_imunidade: Option<String>,
+    /// Exigibilidade suspensa (`exigSusp`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exig_susp: Option<NfseNacionalExigSusp>,
+    /// Benefício municipal (`BM`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bm: Option<NfseNacionalBeneficioMunicipal>,
     /// Retenção: 1 não retido, 2 pelo tomador, 3 pelo intermediário.
     #[napi(ts_type = "'1' | '2' | '3'")]
     pub tp_ret_issqn: String,
     /// Alíquota, como `'5.00'`.
     pub p_aliq: Option<String>,
+}
+
+/// Exigibilidade suspensa do ISSQN (`exigSusp`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalExigSusp {
+    /// `1` decisão judicial, `2` processo administrativo.
+    #[napi(ts_type = "'1' | '2'")]
+    pub tp_susp: String,
+    /// Número do processo (30 dígitos).
+    pub n_processo: String,
+}
+
+/// Benefício municipal (`BM`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalBeneficioMunicipal {
+    /// Número do benefício municipal (14 dígitos).
+    pub n_bm: String,
+    /// Valor de redução da BC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_red_bc_bm: Option<String>,
+    /// Percentual de redução da BC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub p_red_bc_bm: Option<String>,
 }
 
 /// Tributos federais.
@@ -371,12 +758,102 @@ pub struct NfseNacionalIbsCbs {
     pub ind_final: Option<String>,
     /// Código indicador da operação, com 6 dígitos.
     pub c_ind_op: Option<String>,
+    /// Tipo de operação (`1`..`5`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tp_oper: Option<String>,
+    /// Chaves de NFS-e referenciadas (`gRefNFSe`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_ref_nfse: Option<Vec<String>>,
+    /// Tipo de ente governamental (`1`..`4`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tp_ente_gov: Option<String>,
+    /// Informações de imóveis (`imovel`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imovel: Option<NfseNacionalImovelIbsCbs>,
     /// Situação tributária, com 3 dígitos.
     pub cst: String,
     /// Classificação tributária, com 6 dígitos.
     pub c_class_trib: String,
     /// Crédito presumido, tributação regular e diferimento.
     pub g_ibscbs: Option<NfseNacionalIbsCbsSituacao>,
+}
+
+/// Informações de imóveis no IBS/CBS (`imovel`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalImovelIbsCbs {
+    /// Código IBGE do município (7 dígitos).
+    pub c_mun: String,
+    /// Dados de locação de imóvel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_locacao: Option<NfseNacionalLocacaoImovel>,
+    /// Unidades imobiliárias vinculadas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub g_unid_imob: Option<Vec<NfseNacionalUnidadeImobiliaria>>,
+}
+
+/// Locação de imóvel (`gLocacao`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalLocacaoImovel {
+    /// Percentual de copropriedade.
+    pub p_copropriedade: String,
+    /// Valor total da operação.
+    pub v_tot_oper: String,
+    /// Total de descontos incondicionados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_desc_incond_tot: Option<String>,
+    /// Total de descontos condicionados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_desc_cond_tot: Option<String>,
+    /// Data de vencimento original (`AAAA-MM-DD`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub d_venc_orig: Option<String>,
+}
+
+/// Unidade imobiliária (`gUnidImob`). Informe `cCib` ou `end`.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalUnidadeImobiliaria {
+    /// Inscrição imobiliária fiscal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insc_imob_fisc: Option<String>,
+    /// Cadastro Imobiliário Brasileiro (8 caracteres).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c_cib: Option<String>,
+    /// Endereço do imóvel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<NfseNacionalEnderecoImovel>,
+}
+
+/// Endereço do imóvel (`TCEnderImovel`).
+///
+/// @experimental
+#[napi(object)]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), deny_unknown_fields)]
+pub struct NfseNacionalEnderecoImovel {
+    /// CEP (8 dígitos).
+    pub cep: String,
+    /// Logradouro.
+    pub x_lgr: String,
+    /// Número.
+    pub nro: String,
+    /// Complemento.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_cpl: Option<String>,
+    /// Bairro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_bairro: Option<String>,
 }
 
 /// Crédito presumido, tributação regular e diferimento.
@@ -669,6 +1146,20 @@ contrato! {
     rota_eventos,
     /// Sefin: consulta de um evento, com `{chave}`, `{tipo}` e `{sequencia}`.
     rota_evento,
+    /// Sefin/ADN: download do DANFSE em PDF, com `{chave}`.
+    rota_danfse,
+    /// Parâmetros municipais: dados do convênio, com `{cMun}`.
+    rota_param_convenio,
+    /// Parâmetros municipais: alíquota vigente, com `{cMun}` e `{cTribNac}`.
+    rota_param_aliquota,
+    /// Parâmetros municipais: histórico de alíquotas, com `{cMun}` e `{cTribNac}`.
+    rota_param_historico_aliquota,
+    /// Parâmetros municipais: regimes especiais, com `{cMun}` e `{cTribNac}`.
+    rota_param_regimes_especiais,
+    /// Parâmetros municipais: regras de retenções, com `{cMun}`.
+    rota_param_retencoes,
+    /// Parâmetros municipais: benefícios municipais, com `{cMun}`.
+    rota_param_beneficios,
     /// ADN: distribuição de documentos, com `{nsu}`.
     rota_dfe,
     /// ADN: primeiro NSU de um dia, com `{data}` em AAAA-MM-DD.
@@ -1008,6 +1499,423 @@ impl NfseNacionalClient {
             Ok(evento.await?.map(Into::into))
         };
         Retorno(consultar().await)
+    }
+
+    /// Baixa o PDF oficial do DANFSE pela chave de acesso da NFS-e.
+    ///
+    /// @experimental
+    #[napi(ts_return_type = "Promise<Buffer>")]
+    pub async fn obter_danfse(&self, chave: String) -> Retorno<Buffer> {
+        let pdf = self.inner.obter_danfse(&chave).await;
+        Retorno(pdf.map(Buffer::from).map_err(Into::into))
+    }
+
+    /// Consulta os parâmetros municipais do Sistema Nacional para um município IBGE.
+    ///
+    /// @experimental
+    #[napi(ts_return_type = "Promise<NfseNacionalParametroMunicipal>")]
+    pub async fn consultar_parametros(
+        &self,
+        c_mun: String,
+        #[napi(ts_arg_type = "NfseNacionalConsultaParametro")] consulta: Value,
+    ) -> Retorno<NfseNacionalParametroMunicipal> {
+        let consultar = async || {
+            let consulta: NfseNacionalConsultaParametro = ler("consulta", consulta)?;
+            let consulta = consulta.para_crate()?;
+            let res = self.inner.consultar_parametros(&c_mun, consulta).await?;
+            Ok(res.into())
+        };
+        Retorno(consultar().await)
+    }
+}
+
+/// Consulta aos parâmetros municipais do Sistema Nacional.
+///
+/// @experimental
+#[napi(object)]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NfseNacionalConsultaParametro {
+    /// Tipo da consulta: `'convenio'`, `'aliquota'`, `'historico_aliquota'`,
+    /// `'regimes_especiais'`, `'retencoes'` ou `'beneficios'`.
+    #[napi(
+        ts_type = "'convenio' | 'aliquota' | 'historico_aliquota' | 'regimes_especiais' | 'retencoes' | 'beneficios'"
+    )]
+    pub tipo: String,
+    /// Código de tributação nacional (6 dígitos).
+    pub c_trib_nac: Option<String>,
+    /// Competência (`AAAA-MM` ou `AAAA-MM-DD`).
+    pub competencia: Option<String>,
+    /// Número do benefício municipal (14 dígitos).
+    pub n_bm: Option<String>,
+}
+
+impl NfseNacionalConsultaParametro {
+    fn para_crate(self) -> Result<ConsultaParametroMunicipal, Falha> {
+        match self.tipo.as_str() {
+            "convenio" => Ok(ConsultaParametroMunicipal::Convenio),
+            "aliquota" => Ok(ConsultaParametroMunicipal::Aliquota {
+                c_trib_nac: self
+                    .c_trib_nac
+                    .ok_or_else(|| Falha::entrada("cTribNac", "obrigatório para aliquota"))?,
+                competencia: self
+                    .competencia
+                    .ok_or_else(|| Falha::entrada("competencia", "obrigatório para aliquota"))?,
+            }),
+            "historico_aliquota" => Ok(ConsultaParametroMunicipal::HistoricoAliquota {
+                c_trib_nac: self.c_trib_nac.ok_or_else(|| {
+                    Falha::entrada("cTribNac", "obrigatório para historico_aliquota")
+                })?,
+            }),
+            "regimes_especiais" => Ok(ConsultaParametroMunicipal::RegimesEspeciais {
+                c_trib_nac: self.c_trib_nac.ok_or_else(|| {
+                    Falha::entrada("cTribNac", "obrigatório para regimes_especiais")
+                })?,
+                competencia: self.competencia.ok_or_else(|| {
+                    Falha::entrada("competencia", "obrigatório para regimes_especiais")
+                })?,
+            }),
+            "retencoes" => Ok(ConsultaParametroMunicipal::Retencoes {
+                competencia: self
+                    .competencia
+                    .ok_or_else(|| Falha::entrada("competencia", "obrigatório para retencoes"))?,
+            }),
+            "beneficios" => Ok(ConsultaParametroMunicipal::Beneficios {
+                n_bm: self.n_bm,
+                competencia: self.competencia,
+            }),
+            _ => Err(Falha::entrada(
+                "tipo",
+                "esperado convenio, aliquota, historico_aliquota, regimes_especiais, retencoes ou beneficios",
+            )),
+        }
+    }
+}
+
+/// Resultado de uma consulta de parâmetros municipais.
+///
+/// @experimental
+#[napi(object)]
+pub struct NfseNacionalParametroMunicipal {
+    /// Código IBGE do município consultado.
+    pub c_mun: String,
+    /// Resposta JSON completa devolvida pela API.
+    #[napi(ts_type = "unknown")]
+    pub resposta: Value,
+}
+
+impl From<ParametroMunicipal> for NfseNacionalParametroMunicipal {
+    fn from(p: ParametroMunicipal) -> Self {
+        Self {
+            c_mun: p.c_mun,
+            resposta: p.resposta,
+        }
+    }
+}
+
+// ── Parser de XML <NFSe> e <evento> ─────────────────────────────────────────
+
+/// Dados extraídos de um XML `<NFSe>` da NFS-e Nacional.
+///
+/// @experimental
+#[napi(object)]
+pub struct NfseNacionalParseada {
+    pub versao: Option<String>,
+    pub id: String,
+    pub chave: String,
+    pub numero: String,
+    pub n_dfse: Option<String>,
+    pub c_stat: Option<String>,
+    pub dh_proc: Option<String>,
+    pub x_loc_emi: Option<String>,
+    pub x_loc_prestacao: Option<String>,
+    pub c_loc_incid: Option<String>,
+    pub x_loc_incid: Option<String>,
+    pub x_trib_nac: Option<String>,
+    pub x_trib_mun: Option<String>,
+    pub x_nbs: Option<String>,
+    pub ver_aplic: Option<String>,
+    pub amb_ger: Option<String>,
+    pub tp_emis: Option<String>,
+    pub x_out_inf: Option<String>,
+    pub emitente: Option<NfseNacionalEmitenteParseado>,
+    pub valores: NfseNacionalValoresParseados,
+    pub ibscbs: Option<NfseNacionalIbsCbsParseado>,
+    pub dps: Option<NfseNacionalResumoDpsParseado>,
+}
+
+/// Emitente extraído de `<infNFSe><emit>`.
+///
+/// @experimental
+#[napi(object)]
+pub struct NfseNacionalEmitenteParseado {
+    pub doc: Option<String>,
+    pub im: Option<String>,
+    pub x_nome: Option<String>,
+    pub x_fant: Option<String>,
+    pub x_lgr: Option<String>,
+    pub nro: Option<String>,
+    pub x_cpl: Option<String>,
+    pub x_bairro: Option<String>,
+    pub c_mun: Option<String>,
+    pub uf: Option<String>,
+    pub cep: Option<String>,
+    pub fone: Option<String>,
+    pub email: Option<String>,
+}
+
+/// Valores calculados do ISSQN extraídos de `<infNFSe><valores>`.
+///
+/// @experimental
+#[napi(object)]
+pub struct NfseNacionalValoresParseados {
+    pub v_calc_ajuste_bc_issqn: Option<String>,
+    pub tp_bm: Option<String>,
+    pub v_calc_bm: Option<String>,
+    pub v_bc: Option<String>,
+    pub p_aliq_aplic: Option<String>,
+    pub v_issqn: Option<String>,
+    pub v_total_ret: Option<String>,
+    pub v_liq: Option<String>,
+}
+
+/// Valores calculados de IBS e CBS extraídos de `<infNFSe><IBSCBS>`.
+///
+/// @experimental
+#[napi(object)]
+pub struct NfseNacionalIbsCbsParseado {
+    pub c_localidade_incid: Option<String>,
+    pub x_localidade_incid: Option<String>,
+    pub p_redutor: Option<String>,
+    pub v_bc: Option<String>,
+    pub p_aliq_efet_uf: Option<String>,
+    pub p_aliq_efet_mun: Option<String>,
+    pub p_aliq_efet_cbs: Option<String>,
+    pub tot_cibs: Option<NfseNacionalTotCibsParseado>,
+}
+
+/// Totais consolidados de IBS e CBS (`totCIBS`).
+///
+/// @experimental
+#[napi(object)]
+pub struct NfseNacionalTotCibsParseado {
+    pub v_tot_nf: Option<String>,
+    pub v_ibs_tot: Option<String>,
+    pub v_ibs_uf: Option<String>,
+    pub v_ibs_mun: Option<String>,
+    pub v_cbs: Option<String>,
+}
+
+/// Resumo da DPS embutida em `<infNFSe><DPS>`.
+///
+/// @experimental
+#[napi(object)]
+pub struct NfseNacionalResumoDpsParseado {
+    pub id: Option<String>,
+    pub tp_amb: Option<String>,
+    pub dh_emi: Option<String>,
+    pub serie: Option<String>,
+    pub n_dps: Option<String>,
+    pub d_compet: Option<String>,
+    pub c_loc_emi: Option<String>,
+    pub prestador_doc: Option<String>,
+    pub prestador_nome: Option<String>,
+    pub tomador_doc: Option<String>,
+    pub tomador_nome: Option<String>,
+    pub c_trib_nac: Option<String>,
+    pub x_desc_serv: Option<String>,
+    pub v_serv: Option<String>,
+    pub p_aliq: Option<String>,
+}
+
+/// Dados extraídos de um XML `<evento>` de retorno.
+///
+/// @experimental
+#[napi(object)]
+pub struct NfseNacionalEventoParseado {
+    pub versao: Option<String>,
+    pub id: String,
+    pub ver_aplic: Option<String>,
+    pub amb_ger: Option<String>,
+    pub n_seq_evento: Option<u32>,
+    pub dh_proc: Option<String>,
+    pub n_dfse: Option<String>,
+    pub tp_amb: Option<String>,
+    pub dh_evento: Option<String>,
+    pub autor_doc: Option<String>,
+    pub ch_nfse: Option<String>,
+    pub codigo_evento: Option<String>,
+    pub x_desc: Option<String>,
+    pub c_motivo: Option<String>,
+    pub x_motivo: Option<String>,
+    pub ch_substituta: Option<String>,
+    pub cpf_ag_trib: Option<String>,
+    pub n_proc_adm: Option<String>,
+    pub x_proc_adm: Option<String>,
+    pub id_evento_ref: Option<String>,
+    pub cod_evento_ref: Option<String>,
+}
+
+/// Faz o parsing estruturado de um XML `<NFSe>` da NFS-e Nacional.
+///
+/// @experimental
+#[napi(ts_return_type = "NfseNacionalParseada")]
+pub fn parse_nfse_nacional_xml(xml: String) -> Retorno<NfseNacionalParseada> {
+    Retorno(parse_nfse_xml(&xml).map(Into::into).map_err(Into::into))
+}
+
+/// Faz o parsing estruturado de um XML `<evento>` da NFS-e Nacional.
+///
+/// @experimental
+#[napi(ts_return_type = "NfseNacionalEventoParseado")]
+pub fn parse_nfse_nacional_evento_xml(xml: String) -> Retorno<NfseNacionalEventoParseado> {
+    Retorno(parse_evento_xml(&xml).map(Into::into).map_err(Into::into))
+}
+
+impl From<ParseError> for Falha {
+    fn from(e: ParseError) -> Self {
+        Self::entrada("xml", e.mensagem)
+    }
+}
+
+impl From<EmitenteParseado> for NfseNacionalEmitenteParseado {
+    fn from(e: EmitenteParseado) -> Self {
+        Self {
+            doc: e.doc,
+            im: e.im,
+            x_nome: e.x_nome,
+            x_fant: e.x_fant,
+            x_lgr: e.x_lgr,
+            nro: e.nro,
+            x_cpl: e.x_cpl,
+            x_bairro: e.x_bairro,
+            c_mun: e.c_mun,
+            uf: e.uf,
+            cep: e.cep,
+            fone: e.fone,
+            email: e.email,
+        }
+    }
+}
+
+impl From<ValoresNfseParseados> for NfseNacionalValoresParseados {
+    fn from(v: ValoresNfseParseados) -> Self {
+        Self {
+            v_calc_ajuste_bc_issqn: v.v_calc_ajuste_bc_issqn,
+            tp_bm: v.tp_bm,
+            v_calc_bm: v.v_calc_bm,
+            v_bc: v.v_bc,
+            p_aliq_aplic: v.p_aliq_aplic,
+            v_issqn: v.v_issqn,
+            v_total_ret: v.v_total_ret,
+            v_liq: v.v_liq,
+        }
+    }
+}
+
+impl From<TotCibsParseado> for NfseNacionalTotCibsParseado {
+    fn from(t: TotCibsParseado) -> Self {
+        Self {
+            v_tot_nf: t.v_tot_nf,
+            v_ibs_tot: t.v_ibs_tot,
+            v_ibs_uf: t.v_ibs_uf,
+            v_ibs_mun: t.v_ibs_mun,
+            v_cbs: t.v_cbs,
+        }
+    }
+}
+
+impl From<IbscbsNfseParseado> for NfseNacionalIbsCbsParseado {
+    fn from(i: IbscbsNfseParseado) -> Self {
+        Self {
+            c_localidade_incid: i.c_localidade_incid,
+            x_localidade_incid: i.x_localidade_incid,
+            p_redutor: i.p_redutor,
+            v_bc: i.v_bc,
+            p_aliq_efet_uf: i.p_aliq_efet_uf,
+            p_aliq_efet_mun: i.p_aliq_efet_mun,
+            p_aliq_efet_cbs: i.p_aliq_efet_cbs,
+            tot_cibs: i.tot_cibs.map(Into::into),
+        }
+    }
+}
+
+impl From<ResumoDpsParseado> for NfseNacionalResumoDpsParseado {
+    fn from(d: ResumoDpsParseado) -> Self {
+        Self {
+            id: d.id,
+            tp_amb: d.tp_amb,
+            dh_emi: d.dh_emi,
+            serie: d.serie,
+            n_dps: d.n_dps,
+            d_compet: d.d_compet,
+            c_loc_emi: d.c_loc_emi,
+            prestador_doc: d.prestador_doc,
+            prestador_nome: d.prestador_nome,
+            tomador_doc: d.tomador_doc,
+            tomador_nome: d.tomador_nome,
+            c_trib_nac: d.c_trib_nac,
+            x_desc_serv: d.x_desc_serv,
+            v_serv: d.v_serv,
+            p_aliq: d.p_aliq,
+        }
+    }
+}
+
+impl From<NfseParseada> for NfseNacionalParseada {
+    fn from(n: NfseParseada) -> Self {
+        Self {
+            versao: n.versao,
+            id: n.id,
+            chave: n.chave,
+            numero: n.numero,
+            n_dfse: n.n_dfse,
+            c_stat: n.c_stat,
+            dh_proc: n.dh_proc,
+            x_loc_emi: n.x_loc_emi,
+            x_loc_prestacao: n.x_loc_prestacao,
+            c_loc_incid: n.c_loc_incid,
+            x_loc_incid: n.x_loc_incid,
+            x_trib_nac: n.x_trib_nac,
+            x_trib_mun: n.x_trib_mun,
+            x_nbs: n.x_nbs,
+            ver_aplic: n.ver_aplic,
+            amb_ger: n.amb_ger,
+            tp_emis: n.tp_emis,
+            x_out_inf: n.x_out_inf,
+            emitente: n.emitente.map(Into::into),
+            valores: n.valores.into(),
+            ibscbs: n.ibscbs.map(Into::into),
+            dps: n.dps.map(Into::into),
+        }
+    }
+}
+
+impl From<EventoParseado> for NfseNacionalEventoParseado {
+    fn from(e: EventoParseado) -> Self {
+        Self {
+            versao: e.versao,
+            id: e.id,
+            ver_aplic: e.ver_aplic,
+            amb_ger: e.amb_ger,
+            n_seq_evento: e.n_seq_evento,
+            dh_proc: e.dh_proc,
+            n_dfse: e.n_dfse,
+            tp_amb: e.tp_amb,
+            dh_evento: e.dh_evento,
+            autor_doc: e.autor_doc,
+            ch_nfse: e.ch_nfse,
+            codigo_evento: e.codigo_evento,
+            x_desc: e.x_desc,
+            c_motivo: e.c_motivo,
+            x_motivo: e.x_motivo,
+            ch_substituta: e.ch_substituta,
+            cpf_ag_trib: e.cpf_ag_trib,
+            n_proc_adm: e.n_proc_adm,
+            x_proc_adm: e.x_proc_adm,
+            id_evento_ref: e.id_evento_ref,
+            cod_evento_ref: e.cod_evento_ref,
+        }
     }
 }
 

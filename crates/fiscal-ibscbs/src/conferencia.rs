@@ -6,7 +6,8 @@
 //! reforma, como `tpNFDebito`, `cIndOp` e `DFeReferenciado`, e inclui as NTs 2026.001,
 //! 2026.005, 2026.006 e 2026.008, além do CSOSN e do CFOP do MEI (NT 2024.001 v1.20).
 //! [`conferir_valor_total_nfe`] confere `vItem` e `vNFTot` (regras VB01-10, VB01-20 e
-//! W60-10). As três só leem a nota.
+//! W60-10). As três só leem a nota. [`conferir_nfe_xml`] aplica as três a uma nota já
+//! emitida, a partir do XML.
 //!
 //! Nos valores calculados, a diferença de R$ 0,01 é aceita e a de R$ 0,02, não. Os
 //! totais, o `vIBS` do item e a alíquota efetiva devem ser exatos, porque a NT não
@@ -46,10 +47,12 @@ use fiscal_core::tax_ibs_cbs::{
 use fiscal_core::types::{
     CalculationMethod, InvoiceBuildData, InvoiceItemData, InvoiceModel, SefazEnvironment, TaxRegime,
 };
+use fiscal_core::xml_parser::parse_nfe_xml;
 
 use crate::calculo::{CEM_POR_CENTO, Parametros, dividir};
 use crate::classificacao::{
-    CCLASSTRIB, CClassTrib, CST, Documento, Grupo, Regra, classificar, credito_presumido,
+    CCLASSTRIB, CClassTrib, CST, ContextoOperacao, Documento, Grupo, Regra, classificar,
+    credito_presumido,
 };
 use crate::erro::{Erro, Result, Tributo};
 use crate::vigencia::{aliquota_aceita, vigencia_em};
@@ -156,16 +159,67 @@ pub fn conferir_valor_total_nfe(nota: &InvoiceBuildData) -> Result<Vec<Divergenc
             });
         }
     }
-    if let Some(&total) = valores_no_xml(&xml, "vNFTot")?.first() {
-        if total != soma {
-            divergencias.push(Divergencia {
-                item: None,
-                regra: "W60-10",
-                rejeicao: Some(1094),
-                motivo: diferenca("vNFTot", Cents(total), Cents(soma)),
-            });
-        }
+    if let Some(&total) = valores_no_xml(&xml, "vNFTot")?.first()
+        && total != soma
+    {
+        divergencias.push(Divergencia {
+            item: None,
+            regra: "W60-10",
+            rejeicao: Some(1094),
+            motivo: diferenca("vNFTot", Cents(total), Cents(soma)),
+        });
     }
+    Ok(divergencias)
+}
+
+/// Confere uma NF-e ou NFC-e já emitida, a partir do XML de `<NFe>` ou `<nfeProc>`.
+///
+/// Junta, nesta ordem, o que [`conferir_nfe`], [`conferir_campos_nfe`] e
+/// [`conferir_valor_total_nfe`] apontam. `vItem` é opcional no leiaute: no item sem ele,
+/// a VB01-10 e a VB01-20 não são conferidas, e basta um item assim para a W60-10 também
+/// não ser, porque falta parcela na soma.
+///
+/// Não acessa a rede, não valida o XML contra o XSD e não confere a assinatura.
+///
+/// # Errors
+///
+/// - [`Erro::XmlNfeInvalido`] se o texto não for uma NF-e ou NFC-e legível;
+/// - [`Erro::LeiauteSemIbsCbs`] se a nota não tiver nenhum campo da reforma;
+/// - [`Erro::NotaInvalida`] se o `fiscal-core` não souber gerar a nota de novo, o que
+///   acontece com os CSTs de ICMS 02, 15, 53 e 61. Sem isso não há `vItem` esperado. As
+///   outras duas funções ainda servem, com a nota lida por
+///   [`parse_nfe_xml`];
+/// - os demais erros das três funções.
+///
+/// ```
+/// # fn exemplo(xml: &str) -> fiscal_ibscbs::Result<()> {
+/// for divergencia in fiscal_ibscbs::conferir_nfe_xml(xml)? {
+///     println!("{divergencia}");
+/// }
+/// # Ok(())
+/// # }
+/// ```
+pub fn conferir_nfe_xml(xml: &str) -> Result<Vec<Divergencia>> {
+    let nota = parse_nfe_xml(xml)
+        .map_err(|e| Erro::XmlNfeInvalido(e.to_string()))?
+        .invoice;
+    let mut divergencias = conferir_nfe(&nota)?;
+    divergencias.extend(conferir_campos_nfe(&nota)?);
+
+    let sem_v_item = |i: &InvoiceItemData| i.v_item.is_none();
+    let falta_parcela = nota.items.iter().any(sem_v_item);
+    let conferivel = |d: &Divergencia| match d.item {
+        Some(numero) => !nota
+            .items
+            .iter()
+            .any(|i| i.item_number == numero && sem_v_item(i)),
+        None => !falta_parcela,
+    };
+    divergencias.extend(
+        conferir_valor_total_nfe(&nota)?
+            .into_iter()
+            .filter(conferivel),
+    );
     Ok(divergencias)
 }
 
@@ -427,29 +481,31 @@ impl Conferencia<'_> {
         Some(classe)
     }
 
+    fn contexto(&self) -> ContextoOperacao {
+        ContextoOperacao::de_nota(self.nota, self.redutor)
+    }
+
     /// Grupos que o CST exige ou veda no item.
     fn conferir_presenca(&mut self, d: &IbsCbsData, classe: &CClassTrib) {
-        let regra = classe.regra(Grupo::IbsCbs);
+        let ctx = self.contexto();
+        let regra = classe.regra_no_contexto(Grupo::IbsCbs, &ctx);
         self.apontar_se(
             regra == Regra::Veda && d.g_ibs_cbs.is_some(),
             ("UB13-20", 1021),
             "o CST não permite gIBSCBS",
         );
-        let dispensado = self.finalidade == 4
-            || self.credito(&["03", "06"])
-            || self.debito(&["07", "09"])
-            || self.regime_sem_opcao(TaxRegime::SimplesNacional);
         self.apontar_se(
-            regra == Regra::Exige && d.g_ibs_cbs.is_none() && !dispensado,
+            regra == Regra::Exige && d.g_ibs_cbs.is_none(),
             ("UB13-30", 1022),
             "o CST exige gIBSCBS",
         );
         self.apontar_se(
-            classe.regra(Grupo::IbsCbsMono) == Regra::Veda && d.g_ibs_cbs_mono.is_some(),
+            classe.regra_no_contexto(Grupo::IbsCbsMono, &ctx) == Regra::Veda
+                && d.g_ibs_cbs_mono.is_some(),
             ("UB13-39", 1151),
             "o CST não permite gIBSCBSMono",
         );
-        let regra = classe.regra(Grupo::TransferenciaCredito);
+        let regra = classe.regra_no_contexto(Grupo::TransferenciaCredito, &ctx);
         self.apontar_se(
             regra == Regra::Veda && d.g_transf_cred.is_some(),
             ("UB13-44", 1131),
@@ -556,7 +612,11 @@ impl Conferencia<'_> {
         classe: &CClassTrib,
     ) -> Result<()> {
         let tributo = regras.tributo;
-        match (classe.regra(Grupo::Diferimento), informado.dif) {
+        let ctx = self.contexto();
+        match (
+            classe.regra_no_contexto(Grupo::Diferimento, &ctx),
+            informado.dif,
+        ) {
             (Regra::Veda, Some(_)) => self.apontar(
                 regras.diferimento_vedado,
                 format!("o CST não permite gDif em {tributo}"),
@@ -568,16 +628,16 @@ impl Conferencia<'_> {
             _ => {}
         }
 
-        let exige = classe.regra(Grupo::Reducao) == Regra::Exige;
-        let compra_gov = self.nota.compra_gov.is_some();
+        let regra_reducao = classe.regra_no_contexto(Grupo::Reducao, &ctx);
+        let exige = regra_reducao == Regra::Exige || self.nota.compra_gov.is_some();
         let Some(red) = informado.red else {
-            if exige || compra_gov {
+            if exige {
                 let motivo = format!("o CST ou a compra governamental exige gRed em {tributo}");
                 self.apontar(regras.reducao_ausente, motivo);
             }
             return Ok(());
         };
-        if !exige && !compra_gov {
+        if !exige {
             let motivo = format!("o CST não permite gRed em {tributo}");
             self.apontar(regras.reducao_vedada, motivo);
             return Ok(());

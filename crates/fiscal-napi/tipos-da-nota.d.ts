@@ -1,4 +1,4 @@
-/* Tipos da entrada de buildInvoice e buildAndSignInvoice.
+/* Tipos da entrada de buildInvoice e buildAndSignInvoice e do resultado de parseNfeXml.
  *
  * O napi copia este arquivo para o começo do index.d.ts. O teste
  * `tests/tipos_da_nota.rs` confere nomes, tipos e obrigatoriedade com os do Rust. */
@@ -402,6 +402,8 @@ export interface InvoiceItemData {
   icmsRate: Rate
   /** Valor do ICMS (`vICMS`). */
   icmsAmount: Cents
+  /** Base do ICMS (`vBC`). Padrão: o valor do produto (`vProd`). */
+  icmsVBc?: Cents | null
   /** Modalidade da base do ICMS (`modBC`). */
   icmsModBc?: number | null
   /** Redução da base do ICMS (`pRedBC`). */
@@ -1809,3 +1811,160 @@ export interface GRedData {
   pAliqEfet: string
 }
 
+/** NF-e ou NFC-e lida de um XML. */
+export interface ParsedNFe {
+  /** Nota nos tipos usados na emissão. */
+  invoice: InvoiceBuildData
+  /** Chave de acesso de 44 posições, sem o prefixo `NFe`. */
+  accessKey: string
+  /** `DigestValue` da assinatura, em base64. A leitura não o confere. */
+  signatureDigest?: string | null
+  /** Conteúdo do QR Code (`qrCode`). */
+  qrCode?: string | null
+  /** Endereço de consulta pela chave (`urlChave`). */
+  urlChave?: string | null
+  /** Protocolo de autorização ou denegação, no `<nfeProc>`. */
+  protocol?: ParsedProtocol | null
+  /** Cancelamento homologado que acompanha o `<nfeProc>`. */
+  cancelEvent?: ParsedEvent | null
+  /** Versão do leiaute (`infNFe/@versao`). */
+  version: string
+  /** Município do fato gerador (`cMunFG`), que pode não ser o do emitente. */
+  cMunFg: string
+  /** `hashCSRT` do responsável técnico. O CSRT não pode ser obtido a partir dele. */
+  hashCsrt?: string | null
+  /** Totais do grupo `ICMSTot`, como vieram no XML. */
+  totals: ParsedTotals
+  /** Detalhes de cada item que não cabem em `InvoiceItemData`, na ordem de `invoice.items`. */
+  itemDetails: Array<ParsedItemDetail>
+}
+
+/** Protocolo (`infProt`), com o mesmo leiaute na NF-e e no MDF-e. */
+export interface ParsedProtocol {
+  /** Número do protocolo. Ausente em nota rejeitada. */
+  nProt?: string | null
+  /** Data e hora do recebimento. */
+  dhRecbto: string
+  /** Código da situação. */
+  cStat: string
+  /** Descrição da situação. */
+  xMotivo: string
+  /** `DigestValue` registrado pela SEFAZ, em base64. */
+  digVal?: string | null
+  /** Versão do aplicativo da SEFAZ. */
+  verAplic?: string | null
+}
+
+/** Evento registrado pela SEFAZ (`retEvento/infEvento`). */
+export interface ParsedEvent {
+  /** Tipo do evento, como `110111`. */
+  tpEvento: string
+  /** Descrição do evento. */
+  xEvento?: string | null
+  /** Número sequencial do evento. */
+  nSeqEvento?: string | null
+  /** Código da situação. */
+  cStat: string
+  /** Descrição da situação. */
+  xMotivo: string
+  /** Número do protocolo do evento. */
+  nProt?: string | null
+  /** Data e hora do registro. */
+  dhRegEvento?: string | null
+  /** Justificativa, quando o pedido do evento também está no XML. */
+  xJust?: string | null
+}
+
+/** Valores do grupo `total/ICMSTot`, em centavos. `null` é campo ausente no XML. */
+export interface ParsedTotals {
+  /** Base do ICMS. */
+  vBc?: Cents | null
+  /** ICMS. */
+  vIcms?: Cents | null
+  /** ICMS desonerado. */
+  vIcmsDeson?: Cents | null
+  /** Fundo de combate à pobreza da UF de destino. */
+  vFcpUfDest?: Cents | null
+  /** ICMS interestadual da UF de destino. */
+  vIcmsUfDest?: Cents | null
+  /** ICMS interestadual da UF do remetente. */
+  vIcmsUfRemet?: Cents | null
+  /** Fundo de combate à pobreza. */
+  vFcp?: Cents | null
+  /** Base do ICMS por substituição tributária. */
+  vBcSt?: Cents | null
+  /** ICMS por substituição tributária. */
+  vSt?: Cents | null
+  /** Fundo de combate à pobreza retido por substituição tributária. */
+  vFcpSt?: Cents | null
+  /** Fundo de combate à pobreza retido antes por substituição tributária. */
+  vFcpStRet?: Cents | null
+  /** Quantidade tributada do ICMS monofásico próprio, em centésimos. */
+  qBcMono?: Cents | null
+  /** ICMS monofásico próprio. */
+  vIcmsMono?: Cents | null
+  /** Quantidade tributada do ICMS monofásico sujeito a retenção, em centésimos. */
+  qBcMonoReten?: Cents | null
+  /** ICMS monofásico sujeito a retenção. */
+  vIcmsMonoReten?: Cents | null
+  /** Quantidade tributada do ICMS monofásico já retido, em centésimos. */
+  qBcMonoRet?: Cents | null
+  /** ICMS monofásico já retido. */
+  vIcmsMonoRet?: Cents | null
+  /** Produtos e serviços. */
+  vProd?: Cents | null
+  /** Frete. */
+  vFrete?: Cents | null
+  /** Seguro. */
+  vSeg?: Cents | null
+  /** Desconto. */
+  vDesc?: Cents | null
+  /** Imposto de importação. */
+  vIi?: Cents | null
+  /** IPI. */
+  vIpi?: Cents | null
+  /** IPI devolvido. */
+  vIpiDevol?: Cents | null
+  /** PIS. */
+  vPis?: Cents | null
+  /** COFINS. */
+  vCofins?: Cents | null
+  /** Outras despesas acessórias. */
+  vOutro?: Cents | null
+  /** Total da nota. */
+  vNf?: Cents | null
+  /** Total aproximado dos tributos. */
+  vTotTrib?: Cents | null
+}
+
+/** Item com os textos exatos do XML. */
+export interface ParsedItemDetail {
+  /** Número do item (`det/@nItem`). */
+  itemNumber: number
+  /** Quantidade comercial. */
+  qCom: string
+  /** Valor unitário comercial, com até 10 casas. */
+  vUnCom: string
+  /** Quantidade tributável. */
+  qTrib: string
+  /** Valor unitário tributável, com até 10 casas. */
+  vUnTrib: string
+  /** Grupo do ICMS usado, como `ICMS00` ou `ICMSSN102`. */
+  icmsGroup?: string | null
+  /** Todos os campos do grupo do ICMS. */
+  icms: Array<XmlField>
+  /** Campos da partilha do ICMS com a UF de destino (`ICMSUFDest`). */
+  icmsUfDest: Array<XmlField>
+  /** Campos do IPI fora da tributação: `CNPJProd`, `cSelo`, `qSelo` e `cEnq`. */
+  ipi: Array<XmlField>
+  /** Alíquota específica do Imposto Seletivo (`adRemIS`). */
+  adRemIs?: string | null
+}
+
+/** Campo do XML com o nome da tag e o texto original. */
+export interface XmlField {
+  /** Nome da tag. */
+  name: string
+  /** Texto da tag. */
+  value: string
+}

@@ -153,10 +153,10 @@ fn parse_pbes1_params(params_data: &[u8]) -> Result<(&[u8], i32), String> {
     let (inner, _) = read_sequence(params_data)?;
     let (salt, remaining) = read_octet_string(inner)?;
     let mut iterations: i32 = 1; // default per RFC 7292 (deprecated but present)
-    if !remaining.is_empty() {
-        if let Ok((iters, _)) = read_integer_u32(remaining) {
-            iterations = iters as i32;
-        }
+    if !remaining.is_empty()
+        && let Ok((iters, _)) = read_integer_u32(remaining)
+    {
+        iterations = iters as i32;
     }
     Ok((salt, iterations))
 }
@@ -250,17 +250,18 @@ fn decrypt_pbes2(
     // Parse optional keyLength and prf
     let mut prf_is_sha256 = false;
     let mut remaining = remaining;
-    if !remaining.is_empty() && remaining[0] == 0x02 {
-        if let Ok((_kl, rest)) = read_integer_u32(remaining) {
-            remaining = rest;
-        }
+    if !remaining.is_empty()
+        && remaining[0] == 0x02
+        && let Ok((_kl, rest)) = read_integer_u32(remaining)
+    {
+        remaining = rest;
     }
-    if !remaining.is_empty() && remaining[0] == 0x30 {
-        if let Ok((prf_inner, _)) = read_sequence(remaining) {
-            if let Ok((prf_oid, _)) = read_oid(prf_inner) {
-                prf_is_sha256 = prf_oid.contains(".2.9");
-            }
-        }
+    if !remaining.is_empty()
+        && remaining[0] == 0x30
+        && let Ok((prf_inner, _)) = read_sequence(remaining)
+        && let Ok((prf_oid, _)) = read_oid(prf_inner)
+    {
+        prf_is_sha256 = prf_oid.contains(".2.9");
     }
 
     // Encryption scheme: SEQUENCE { OID, OCTET STRING (IV) }
@@ -460,10 +461,10 @@ fn collect_from_safe_bags(
             OID_KEY_BAG if pkey_der.is_none() => {
                 // keyBag: bag_value is [0] EXPLICIT wrapping PrivateKeyInfo
                 // Strip the wrapper to get the raw PKCS#8 DER
-                if let Ok((tag, inner, _)) = read_tlv(&bag.bag_value) {
-                    if tag == 0xA0 {
-                        pkey_der = Some(inner.to_vec());
-                    }
+                if let Ok((tag, inner, _)) = read_tlv(&bag.bag_value)
+                    && tag == 0xA0
+                {
+                    pkey_der = Some(inner.to_vec());
                 }
             }
             OID_PKCS8_SHROUDED_KEY_BAG if pkey_der.is_none() => {

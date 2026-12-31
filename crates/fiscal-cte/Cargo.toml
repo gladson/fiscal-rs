@@ -2,7 +2,7 @@
 name = "fiscalbr-cte"
 version = "0.1.6"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Types and XML builder for CT-e (57), CT-e OS (67), GTV-e (64) and BP-e (63) — Brazilian transport fiscal documents"
 license = "MIT-0"
 repository = "https://github.com/gladson/fiscal-rs"

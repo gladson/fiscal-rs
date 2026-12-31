@@ -9,10 +9,10 @@ pub(super) fn strip_soap_envelope(xml: &str) -> String {
 
     // Strip SOAP Body wrapper — look for the innermost Body content.
     // Handles `<soap:Body>`, `<soapenv:Body>`, `<S:Body>`, etc.
-    if let Some(body_start) = find_tag_content_start(&s, "Body") {
-        if let Some(body_end) = find_closing_tag_pos(&s[body_start..], "Body") {
-            s = s[body_start..body_start + body_end].to_string();
-        }
+    if let Some(body_start) = find_tag_content_start(&s, "Body")
+        && let Some(body_end) = find_closing_tag_pos(&s[body_start..], "Body")
+    {
+        s = s[body_start..body_start + body_end].to_string();
     }
 
     // Remove common namespace prefixes so extract_xml_tag_value works

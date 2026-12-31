@@ -764,6 +764,60 @@ fn canonicalize_keeps_gt_inside_attribute_value() {
     );
 }
 
+/// O esperado é a saída de `xmllint --c14n` (libxml2) para o mesmo XML. No texto, aspas e
+/// apóstrofo saem literais. No atributo, as aspas continuam escapadas.
+#[test]
+fn canonicalize_resolve_entidades_como_a_libxml2() {
+    let xml = r##"<a z="&quot;x&quot; &#34;y&#x22; &apos;w&apos; &#39;k&#x27; &amp; &lt; &gt; > &#9;&#10;&#13;" b='d"e'>&quot;x&quot; &#34;y&#x22; &apos;w&apos; &#39;k&#x27; &amp; &#38; &lt; &#60; &gt; > &#9;&#10;&#13; &#231;<c d="&amp;quot;"/>&amp;quot;</a>"##;
+    let esperado = concat!(
+        r##"<a b="d&quot;e" z="&quot;x&quot; &quot;y&quot; 'w' 'k' &amp; &lt; > > &#x9;&#xA;&#xD;">"x" "y" 'w' 'k' &amp; &amp; &lt; &lt; &gt; &gt; 	"##,
+        "\n",
+        r##"&#xD; ç<c d="&amp;quot;"></c>&amp;quot;</a>"##,
+    );
+    assert_eq!(canonicalize_xml(xml), esperado);
+    // A conferência usa outra implementação, que tem de chegar à mesma forma.
+    let documento = super::dom::Document::parse(xml).unwrap();
+    assert_eq!(documento.canonicalize(0, None), esperado);
+    // Canonicalizar de novo não muda nada.
+    assert_eq!(canonicalize_xml(esperado), esperado);
+}
+
+#[test]
+fn canonicalize_normaliza_quebras_de_linha() {
+    let xml = "<a b=\"1\r\n2\t3\">x\r\ny\rz</a>";
+    assert_eq!(canonicalize_xml(xml), "<a b=\"1 2 3\">x\ny\nz</a>");
+}
+
+/// O XML enviado fica como veio, com as entidades, e a assinatura confere.
+#[test]
+fn assinatura_de_texto_com_aspas_e_apostrofo_escapados_confere() {
+    let cert = load_certificate(&test_pfx_cnpj(), PASSWORD).unwrap();
+    let (chave, certificado) = (&cert.private_key, &cert.certificate);
+    for nome in [
+        "Bar &quot;Um&quot; d&apos;Oeste &amp; Cia &lt;ME&gt;",
+        "Bar &#34;Um&#x22; d&#39;Oeste &#38; Cia",
+        "Bar \"Um\" d'Oeste > Cia",
+    ] {
+        let conteudo = format!(
+            "<xNome>{nome}</xNome><obsCont xCampo=\"A &quot;B&quot; d&apos;C\"><xTexto>x</xTexto></obsCont>"
+        );
+        let nota = format!(
+            "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe versao=\"4.00\" Id=\"NFe1\">{conteudo}</infNFe></NFe>"
+        );
+        let lote = format!("<PedidoEnvioLoteRPS xmlns=\"urn:sp\">{conteudo}</PedidoEnvioLoteRPS>");
+        let assinados = [
+            sign_xml_with_algorithm(&nota, chave, certificado, SignatureAlgorithm::Sha1),
+            sign_xml_with_algorithm(&nota, chave, certificado, SignatureAlgorithm::Sha256),
+            sign_sp_lote_xml(&lote, "PedidoEnvioLoteRPS", chave, certificado),
+        ];
+        for assinado in assinados {
+            let assinado = assinado.unwrap();
+            assert!(assinado.contains(&conteudo), "{nome}");
+            crate::verify_xml_signature(&assinado).unwrap_or_else(|e| panic!("{nome}: {e}"));
+        }
+    }
+}
+
 #[test]
 fn extract_element_id_ignores_gt_in_earlier_attribute() {
     let xml = r#"<infNFe a="x>y" Id="NFe123" versao="4.00"></infNFe>"#;
@@ -923,4 +977,45 @@ fn existing_signers_still_require_uppercase_id() {
     assert!(sign_dps_xml(&xml, &cert.private_key, &cert.certificate).is_ok());
     let lowercase = xml.replace(" Id=", " id=");
     assert!(sign_dps_xml(&lowercase, &cert.private_key, &cert.certificate).is_err());
+}
+
+#[test]
+fn sign_mdfe_event_xml_assina_inf_evento_dentro_de_evento_mdfe() {
+    let cert = load_certificate(&test_pfx_cnpj(), PASSWORD).unwrap();
+    let xml = "<eventoMDFe xmlns=\"http://www.portalfiscal.inf.br/mdfe\" versao=\"3.00\"><infEvento Id=\"ID1101124326061234567800019058001000000123100000001501\"><tpAmb>2</tpAmb></infEvento></eventoMDFe>";
+
+    let signed_sha1 = sign_mdfe_event_xml(xml, &cert.private_key, &cert.certificate).unwrap();
+    assert!(
+        signed_sha1.contains("URI=\"#ID1101124326061234567800019058001000000123100000001501\"")
+    );
+    assert!(signed_sha1.contains("xmldsig#rsa-sha1"));
+    assert!(signed_sha1.ends_with("</Signature></eventoMDFe>"));
+
+    let signed_sha256 = sign_mdfe_event_xml_with_algorithm(
+        xml,
+        &cert.private_key,
+        &cert.certificate,
+        SignatureAlgorithm::Sha256,
+    )
+    .unwrap();
+    assert!(signed_sha256.contains("xmldsig-more#rsa-sha256"));
+    assert!(signed_sha256.ends_with("</Signature></eventoMDFe>"));
+
+    // Deve falhar sem fechamento </eventoMDFe> ou sem atributo Id.
+    assert!(
+        sign_mdfe_event_xml(
+            &xml.replace("</eventoMDFe>", ""),
+            &cert.private_key,
+            &cert.certificate
+        )
+        .is_err()
+    );
+    assert!(
+        sign_mdfe_event_xml(
+            &xml.replace(" Id=", " id="),
+            &cert.private_key,
+            &cert.certificate
+        )
+        .is_err()
+    );
 }

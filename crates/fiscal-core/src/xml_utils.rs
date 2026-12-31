@@ -214,23 +214,21 @@ pub fn pretty_print_xml(xml: &str) -> String {
             }
             XmlToken::Tag(t) => {
                 // Opening tag -- check if next token is Text followed by closing tag
-                if i + 2 < tokens.len() {
-                    if let (XmlToken::Text(text), XmlToken::Tag(close)) =
+                if i + 2 < tokens.len()
+                    && let (XmlToken::Text(text), XmlToken::Tag(close)) =
                         (&tokens[i + 1], &tokens[i + 2])
-                    {
-                        if close.starts_with("</") {
-                            // Inline text element: <tag>text</tag>
-                            for _ in 0..depth {
-                                result.push_str(indent);
-                            }
-                            result.push_str(t);
-                            result.push_str(text);
-                            result.push_str(close);
-                            result.push('\n');
-                            i += 3;
-                            continue;
-                        }
+                    && close.starts_with("</")
+                {
+                    // Inline text element: <tag>text</tag>
+                    for _ in 0..depth {
+                        result.push_str(indent);
                     }
+                    result.push_str(t);
+                    result.push_str(text);
+                    result.push_str(close);
+                    result.push('\n');
+                    i += 3;
+                    continue;
                 }
                 for _ in 0..depth {
                     result.push_str(indent);

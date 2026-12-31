@@ -1,0 +1,36 @@
+[package]
+name = "fiscalbr-ini"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Leitura de arquivos INI de NF-e, NFC-e, MDF-e e NFS-e para os tipos do fiscalbr"
+license = "MIT-0"
+repository = "https://github.com/gladson/fiscal-rs"
+include = ["Cargo.toml", "CHANGELOG.md", "README.md", "LICENSE", "LICENSE-ORIGINAL", "src/**", "tests/**"]
+keywords = ["ini", "nfe", "nfse", "mdfe", "brazil"]
+categories = ["parser-implementations", "finance"]
+readme = "README.md"
+
+[features]
+default = ["nfe", "mdfe", "nfse", "nfse-mun"]
+# NF-e, NFC-e e eventos.
+nfe = []
+# MDF-e e eventos.
+mdfe = ["dep:fiscal_mdfe"]
+# NFS-e Nacional (DPS 1.02) e cancelamento nacional.
+nfse = ["dep:fiscal_nfse"]
+# NFS-e municipal e cancelamento municipal.
+nfse-mun = ["dep:fiscal_nfse_mun"]
+
+[dependencies]
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.6" }
+fiscal_mdfe = { package = "fiscalbr-mdfe", path = "../fiscal-mdfe", version = "0.1.5", optional = true }
+fiscal_nfse = { package = "fiscalbr-nfse", path = "../fiscal-nfse", version = "0.1.6", optional = true }
+fiscal_nfse_mun = { package = "fiscalbr-nfse-mun", path = "../fiscal-nfse-mun", version = "0.1.5", optional = true }
+
+[dev-dependencies]
+fiscal_sefaz = { package = "fiscalbr-sefaz", path = "../fiscal-sefaz", version = "0.7.5", default-features = false }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.3", features = ["nfe", "mdfe", "nfse_102"] }
+
+[lib]
+name = "fiscal_ini"

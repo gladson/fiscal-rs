@@ -95,43 +95,28 @@ pub fn build_pag(
 
             // Card details – only emit <card> for valid tpIntegra ("1" or "2").
             // tpIntegra=0 is not in the XSD enumeration, so we skip it.
-            if let Some(cards) = card_details {
-                if let Some(card) = cards.get(i) {
-                    if let Some(ref integ) = card.integ_type {
-                        if integ == "1" || integ == "2" {
-                            let mut card_children =
-                                vec![tag("tpIntegra", &[], TagContent::Text(integ))];
-                            if let Some(ref tid) = card.card_tax_id {
-                                card_children.push(tag("CNPJ", &[], TagContent::Text(tid)));
-                            }
-                            if let Some(ref brand) = card.card_brand {
-                                card_children.push(tag("tBand", &[], TagContent::Text(brand)));
-                            }
-                            if let Some(ref auth) = card.auth_code {
-                                card_children.push(tag("cAut", &[], TagContent::Text(auth)));
-                            }
-                            if let Some(ref cnpj_receb) = card.cnpj_receb {
-                                card_children.push(tag(
-                                    "CNPJReceb",
-                                    &[],
-                                    TagContent::Text(cnpj_receb),
-                                ));
-                            }
-                            if let Some(ref id_term) = card.id_term_pag {
-                                card_children.push(tag(
-                                    "idTermPag",
-                                    &[],
-                                    TagContent::Text(id_term),
-                                ));
-                            }
-                            det_children.push(tag(
-                                "card",
-                                &[],
-                                TagContent::Children(card_children),
-                            ));
-                        }
-                    }
+            if let Some(cards) = card_details
+                && let Some(card) = cards.get(i)
+                && let Some(ref integ) = card.integ_type
+                && (integ == "1" || integ == "2")
+            {
+                let mut card_children = vec![tag("tpIntegra", &[], TagContent::Text(integ))];
+                if let Some(ref tid) = card.card_tax_id {
+                    card_children.push(tag("CNPJ", &[], TagContent::Text(tid)));
                 }
+                if let Some(ref brand) = card.card_brand {
+                    card_children.push(tag("tBand", &[], TagContent::Text(brand)));
+                }
+                if let Some(ref auth) = card.auth_code {
+                    card_children.push(tag("cAut", &[], TagContent::Text(auth)));
+                }
+                if let Some(ref cnpj_receb) = card.cnpj_receb {
+                    card_children.push(tag("CNPJReceb", &[], TagContent::Text(cnpj_receb)));
+                }
+                if let Some(ref id_term) = card.id_term_pag {
+                    card_children.push(tag("idTermPag", &[], TagContent::Text(id_term)));
+                }
+                det_children.push(tag("card", &[], TagContent::Children(card_children)));
             }
 
             tag("detPag", &[], TagContent::Children(det_children))
@@ -139,10 +124,10 @@ pub fn build_pag(
         .collect();
 
     // vTroco after all detPag elements
-    if let Some(change) = change_amount {
-        if change.0 > 0 {
-            det_pag_elements.push(tag("vTroco", &[], TagContent::Text(&fc2(change.0))));
-        }
+    if let Some(change) = change_amount
+        && change.0 > 0
+    {
+        det_pag_elements.push(tag("vTroco", &[], TagContent::Text(&fc2(change.0))));
     }
 
     tag("pag", &[], TagContent::Children(det_pag_elements))

@@ -97,10 +97,15 @@ pub fn get_certificate_info(
 ) -> Result<CertificateInfo, FiscalError> {
     let parsed = pkcs12_parser::pkcs12_parse(pfx_buffer, passphrase)?;
 
-    // Parse X.509 certificate from DER
     let cert = x509_cert::Certificate::from_der(&parsed.cert)
         .map_err(|e| FiscalError::Certificate(format!("Failed to parse certificate: {e}")))?;
+    certificate_info(&cert)
+}
 
+/// Dados de exibição de um certificado X.509.
+pub(super) fn certificate_info(
+    cert: &x509_cert::Certificate,
+) -> Result<CertificateInfo, FiscalError> {
     let common_name = extract_cn_from_name(&cert.tbs_certificate.subject);
     let issuer = extract_cn_from_name(&cert.tbs_certificate.issuer);
 

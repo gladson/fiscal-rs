@@ -270,20 +270,20 @@ impl<'a> NFeParser<'a> {
                 self.nf_ref_nfp_pending = Some(std.clone());
             }
             "BA13" => {
-                if let Some(ref mut nfp) = self.nf_ref_nfp_pending {
-                    if let Some(v) = std.get("CNPJ") {
-                        nfp.insert("CNPJ".into(), v.clone());
-                    }
+                if let Some(ref mut nfp) = self.nf_ref_nfp_pending
+                    && let Some(v) = std.get("CNPJ")
+                {
+                    nfp.insert("CNPJ".into(), v.clone());
                 }
                 if let Some(nfp) = self.nf_ref_nfp_pending.take() {
                     self.nf_ref_nf.push(nfp);
                 }
             }
             "BA14" => {
-                if let Some(ref mut nfp) = self.nf_ref_nfp_pending {
-                    if let Some(v) = std.get("CPF") {
-                        nfp.insert("CPF".into(), v.clone());
-                    }
+                if let Some(ref mut nfp) = self.nf_ref_nfp_pending
+                    && let Some(v) = std.get("CPF")
+                {
+                    nfp.insert("CPF".into(), v.clone());
                 }
                 if let Some(nfp) = self.nf_ref_nfp_pending.take() {
                     self.nf_ref_nf.push(nfp);
@@ -343,68 +343,68 @@ impl<'a> NFeParser<'a> {
                 self.retirada_fields = Some(std.clone());
             }
             "F02" => {
-                if let Some(ref mut r) = self.retirada_fields {
-                    if let Some(v) = std.get("CNPJ") {
-                        r.insert("CNPJ".into(), v.clone());
-                    }
+                if let Some(ref mut r) = self.retirada_fields
+                    && let Some(v) = std.get("CNPJ")
+                {
+                    r.insert("CNPJ".into(), v.clone());
                 }
             }
             "F02A" => {
-                if let Some(ref mut r) = self.retirada_fields {
-                    if let Some(v) = std.get("CPF") {
-                        r.insert("CPF".into(), v.clone());
-                    }
+                if let Some(ref mut r) = self.retirada_fields
+                    && let Some(v) = std.get("CPF")
+                {
+                    r.insert("CPF".into(), v.clone());
                 }
             }
             "F02B" => {
-                if let Some(ref mut r) = self.retirada_fields {
-                    if let Some(v) = std.get("xNome") {
-                        r.insert("xNome".into(), v.clone());
-                    }
+                if let Some(ref mut r) = self.retirada_fields
+                    && let Some(v) = std.get("xNome")
+                {
+                    r.insert("xNome".into(), v.clone());
                 }
             }
             "G" => {
                 self.entrega_fields = Some(std.clone());
             }
             "G02" => {
-                if let Some(ref mut e) = self.entrega_fields {
-                    if let Some(v) = std.get("CNPJ") {
-                        e.insert("CNPJ".into(), v.clone());
-                    }
+                if let Some(ref mut e) = self.entrega_fields
+                    && let Some(v) = std.get("CNPJ")
+                {
+                    e.insert("CNPJ".into(), v.clone());
                 }
             }
             "G02A" => {
-                if let Some(ref mut e) = self.entrega_fields {
-                    if let Some(v) = std.get("CPF") {
-                        e.insert("CPF".into(), v.clone());
-                    }
+                if let Some(ref mut e) = self.entrega_fields
+                    && let Some(v) = std.get("CPF")
+                {
+                    e.insert("CPF".into(), v.clone());
                 }
             }
             "G02B" => {
-                if let Some(ref mut e) = self.entrega_fields {
-                    if let Some(v) = std.get("xNome") {
-                        e.insert("xNome".into(), v.clone());
-                    }
+                if let Some(ref mut e) = self.entrega_fields
+                    && let Some(v) = std.get("xNome")
+                {
+                    e.insert("xNome".into(), v.clone());
                 }
             }
             "GA" => {
                 self.aut_xml_pending = Some(Fields::new());
             }
             "GA02" => {
-                if let Some(ref mut ax) = self.aut_xml_pending {
-                    if let Some(v) = std.get("CNPJ") {
-                        ax.insert("CNPJ".into(), v.clone());
-                    }
+                if let Some(ref mut ax) = self.aut_xml_pending
+                    && let Some(v) = std.get("CNPJ")
+                {
+                    ax.insert("CNPJ".into(), v.clone());
                 }
                 if let Some(ax) = self.aut_xml_pending.take() {
                     self.aut_xml_list.push(ax);
                 }
             }
             "GA03" => {
-                if let Some(ref mut ax) = self.aut_xml_pending {
-                    if let Some(v) = std.get("CPF") {
-                        ax.insert("CPF".into(), v.clone());
-                    }
+                if let Some(ref mut ax) = self.aut_xml_pending
+                    && let Some(v) = std.get("CPF")
+                {
+                    ax.insert("CPF".into(), v.clone());
                 }
                 if let Some(ax) = self.aut_xml_pending.take() {
                     self.aut_xml_list.push(ax);
@@ -649,17 +649,17 @@ impl<'a> NFeParser<'a> {
                 self.transporta_fields = Some(std.clone());
             }
             "X04" => {
-                if let Some(ref mut t) = self.transporta_fields {
-                    if let Some(v) = std.get("CNPJ") {
-                        t.insert("CNPJ".into(), v.clone());
-                    }
+                if let Some(ref mut t) = self.transporta_fields
+                    && let Some(v) = std.get("CNPJ")
+                {
+                    t.insert("CNPJ".into(), v.clone());
                 }
             }
             "X05" => {
-                if let Some(ref mut t) = self.transporta_fields {
-                    if let Some(v) = std.get("CPF") {
-                        t.insert("CPF".into(), v.clone());
-                    }
+                if let Some(ref mut t) = self.transporta_fields
+                    && let Some(v) = std.get("CPF")
+                {
+                    t.insert("CPF".into(), v.clone());
                 }
             }
             "X11" => {
@@ -678,12 +678,12 @@ impl<'a> NFeParser<'a> {
                 self.balsa = std.get("balsa").cloned();
             }
             "X26" => {
-                if let Some(last_vol) = self.volumes.last_mut() {
-                    if !self.cur_vol_lacres.is_empty() {
-                        let joined = self.cur_vol_lacres.join(",");
-                        last_vol.insert("_lacres".into(), joined);
-                        self.cur_vol_lacres.clear();
-                    }
+                if let Some(last_vol) = self.volumes.last_mut()
+                    && !self.cur_vol_lacres.is_empty()
+                {
+                    let joined = self.cur_vol_lacres.join(",");
+                    last_vol.insert("_lacres".into(), joined);
+                    self.cur_vol_lacres.clear();
                 }
                 self.volumes.push(std.clone());
             }
@@ -764,12 +764,12 @@ impl<'a> NFeParser<'a> {
             return;
         }
         // Flush pending lacres for the last volume
-        if let Some(last_vol) = self.volumes.last_mut() {
-            if !self.cur_vol_lacres.is_empty() {
-                let joined = self.cur_vol_lacres.join(",");
-                last_vol.insert("_lacres".into(), joined);
-                self.cur_vol_lacres.clear();
-            }
+        if let Some(last_vol) = self.volumes.last_mut()
+            && !self.cur_vol_lacres.is_empty()
+        {
+            let joined = self.cur_vol_lacres.join(",");
+            last_vol.insert("_lacres".into(), joined);
+            self.cur_vol_lacres.clear();
         }
         self.items.push(ItemBuild {
             inf_ad_prod: std::mem::take(&mut self.cur_inf_ad_prod),

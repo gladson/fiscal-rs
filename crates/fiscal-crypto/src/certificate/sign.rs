@@ -286,6 +286,44 @@ pub fn sign_mdfe_xml_with_algorithm(
     sign_xml_generic(xml, private_key, certificate, "infMDFe", "MDFe", algorithm)
 }
 
+/// Assina um XML de evento do MDF-e 3.00 (`<eventoMDFe>`) com RSA-SHA1.
+///
+/// Assina o elemento `<infEvento>` (pelo atributo `Id`) e insere `<Signature>`
+/// como filho de `<eventoMDFe>`. A SVRS exige SHA-1 para eventos do MDF-e.
+///
+/// # Errors
+///
+/// Retorna [`FiscalError::Certificate`] se `<infEvento>` ou seu atributo `Id`
+/// estiver ausente, se a chave/certificado PEM for inválido ou se a assinatura falhar.
+pub fn sign_mdfe_event_xml(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+) -> Result<String, FiscalError> {
+    sign_mdfe_event_xml_with_algorithm(xml, private_key, certificate, SignatureAlgorithm::Sha1)
+}
+
+/// Assina um XML de evento do MDF-e 3.00 (`<eventoMDFe>`) com o algoritmo informado.
+///
+/// # Errors
+///
+/// Veja [`sign_mdfe_event_xml`].
+pub fn sign_mdfe_event_xml_with_algorithm(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
+    sign_xml_generic(
+        xml,
+        private_key,
+        certificate,
+        "infEvento",
+        "eventoMDFe",
+        algorithm,
+    )
+}
+
 /// Sign a BP-e (model 63) XML with RSA-SHA1 — `<Signature>` as a child of the
 /// `<BPe>` root, referencing `<infBPe>`.
 ///
@@ -474,6 +512,39 @@ pub fn sign_abrasf_xml(
         "InfDeclaracaoPrestacaoServico",
         "Rps",
         SignatureAlgorithm::Sha1,
+    )
+}
+
+/// Assina um elemento ABRASF ou proprietário (`signed_tag` com atributo `Id` ou
+/// `id`) e insere `<Signature>` como último filho de `parent_tag`, usando SHA-1
+/// ou SHA-256.
+///
+/// Útil para lotes (`LoteRps`), RPS 1.00 (`InfRps`), cancelamento
+/// (`InfPedidoCancelamento`), substituição (`SubstituicaoNfse`) e layouts
+/// municipais com atributo `id` minúsculo.
+///
+/// # Errors
+///
+/// Retorna [`FiscalError::Certificate`] se o elemento ou o pai não existir no XML,
+/// ou se a assinatura criptográfica falhar.
+pub fn sign_abrasf_element_with_algorithm(
+    xml: &str,
+    private_key: &str,
+    certificate: &str,
+    signed_tag: &str,
+    parent_tag: &str,
+    algorithm: SignatureAlgorithm,
+) -> Result<String, FiscalError> {
+    let id =
+        extract_element_id(xml, signed_tag).or_else(|_| extract_lowercase_id(xml, signed_tag))?;
+    sign_element(
+        xml,
+        private_key,
+        certificate,
+        signed_tag,
+        parent_tag,
+        &id,
+        algorithm,
     )
 }
 
@@ -728,22 +799,7 @@ fn sign_element(
     // Compute raw digest bytes (not base64)
     let raw_digest = compute_raw_digest(canonical_signed_info.as_bytes(), algorithm);
 
-    // PKCS#1 v1.5 DigestInfo prefixes (DER-encoded AlgorithmIdentifier + hash prefix)
-    const SHA1_PREFIX: &[u8] = &[
-        0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
-    ];
-    const SHA256_PREFIX: &[u8] = &[
-        0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
-        0x05, 0x00, 0x04, 0x20,
-    ];
-
-    let scheme = Pkcs1v15Sign {
-        hash_len: Some(raw_digest.len()),
-        prefix: match algorithm {
-            SignatureAlgorithm::Sha1 => SHA1_PREFIX.into(),
-            SignatureAlgorithm::Sha256 => SHA256_PREFIX.into(),
-        },
-    };
+    let scheme = pkcs1v15_scheme(algorithm);
 
     let signature_bytes = private_key
         .sign(scheme, &raw_digest)
@@ -770,8 +826,27 @@ fn sign_element(
     Ok(result)
 }
 
+/// Esquema PKCS#1 v1.5 com o prefixo `DigestInfo` (DER) do algoritmo.
+pub(super) fn pkcs1v15_scheme(algorithm: SignatureAlgorithm) -> Pkcs1v15Sign {
+    const SHA1_PREFIX: &[u8] = &[
+        0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
+    ];
+    const SHA256_PREFIX: &[u8] = &[
+        0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
+        0x05, 0x00, 0x04, 0x20,
+    ];
+    let (hash_len, prefix) = match algorithm {
+        SignatureAlgorithm::Sha1 => (20, SHA1_PREFIX),
+        SignatureAlgorithm::Sha256 => (32, SHA256_PREFIX),
+    };
+    Pkcs1v15Sign {
+        hash_len: Some(hash_len),
+        prefix: prefix.into(),
+    }
+}
+
 /// Compute the raw digest bytes of `data` using the selected algorithm.
-fn compute_raw_digest(data: &[u8], algorithm: SignatureAlgorithm) -> Vec<u8> {
+pub(super) fn compute_raw_digest(data: &[u8], algorithm: SignatureAlgorithm) -> Vec<u8> {
     match algorithm {
         SignatureAlgorithm::Sha1 => {
             let mut hasher = Sha1::new();

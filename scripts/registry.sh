@@ -8,8 +8,18 @@ registry_user_agent='crate-release-publisher/1.0'
 
 # Ordem topológica, incluindo dev-dependencies: o crates.io recusa um crate cuja
 # dependência ainda não exista, e fiscalbr-core tem fiscalbr-xsd como dev-dependency.
-crate_order='fiscalbr-xsd fiscalbr-core fiscalbr-ibscbs fiscalbr-crypto fiscalbr-sefaz fiscalbr-cte fiscalbr-mdfe fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr'
+crate_order='fiscalbr-xsd fiscalbr-core fiscalbr-ibscbs fiscalbr-crypto fiscalbr-cte fiscalbr-mdfe fiscalbr-sefaz fiscalbr-nfse fiscalbr-nfse-mun fiscalbr-nfse-via fiscalbr-ini fiscalbr-pdf fiscalbr'
 npm_packages='@immensa3g/fiscalbr @immensa3g/fiscalbr-linux-x64-gnu @immensa3g/fiscalbr-linux-arm64-gnu @immensa3g/fiscalbr-win32-x64-msvc'
+
+# Contagens derivadas dinamicamente de $crate_order e $npm_packages.
+registry_word_count() {
+  # shellcheck disable=SC2086
+  set -- $1
+  printf '%s' "$#"
+}
+expected_crate_count=$(registry_word_count "$crate_order")
+expected_npm_count=$(registry_word_count "$npm_packages")
+expected_artifact_count=$((expected_crate_count + expected_npm_count))
 
 # Imprime o corpo de $1, ou nada se o recurso não existe. Falha se o registro
 # não respondeu: ausência e indisponibilidade não podem ser confundidas.

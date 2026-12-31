@@ -2,7 +2,7 @@
 name = "fiscalbr-mdfe"
 version = "0.1.5"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Types and XML builder for the Brazilian MDF-e (Manifesto Eletrônico de Documentos Fiscais, model 58)"
 license = "MIT-0"
 repository = "https://github.com/gladson/fiscal-rs"
@@ -27,3 +27,4 @@ ts-rs = { version = "12", features = ["serde-compat"], optional = true }
 name = "fiscal_mdfe"
 
 [dev-dependencies]
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.3", features = ["mdfe"] }

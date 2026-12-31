@@ -26,7 +26,10 @@ impl SefazClient {
         let raw = self
             .send(SefazService::RecepcaoEvento, uf, environment, &signed_xml)
             .await?;
-        response_parsers::parse_cancellation_response(&raw)
+        let mut resp = response_parsers::parse_cancellation_response(&raw)?;
+        resp.signed_event_xml = signed_xml;
+        resp.raw_response = raw;
+        Ok(resp)
     }
 
     /// RTC: Informacao de pagamento integral (tpEvento=112110).

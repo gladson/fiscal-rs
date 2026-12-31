@@ -15,9 +15,9 @@ mod types;
 
 // Re-export all public types
 pub use types::{
-    AuthorizationResponse, CadastroResponse, CancellationResponse, ConsultaReciboResponse,
-    ConsultaSituacaoResponse, CscResponse, CscToken, DistDFeResponse, InutilizacaoResponse,
-    ProtocolInfo, StatusResponse,
+    AuthorizationResponse, CadastroEndereco, CadastroEntry, CadastroResponse, CancellationResponse,
+    ConsultaReciboResponse, ConsultaSituacaoResponse, CscResponse, CscToken, DistDFeDoc,
+    DistDFeResponse, InutilizacaoResponse, ProtocolInfo, StatusResponse,
 };
 
 // Re-export all public parse functions
