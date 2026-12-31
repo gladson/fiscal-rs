@@ -9,6 +9,8 @@ use core::{
 use jiff::{Timestamp, civil};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::FiscalError;
+
 /// A fixed RFC3339 offset restricted to whole minutes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct FiscalOffset(jiff::tz::Offset);
@@ -145,6 +147,14 @@ impl FiscalDateTime {
             offset,
         }
     }
+    /// Constrói um [`FiscalDateTime`] a partir de data, horário local e deslocamento fixo.
+    ///
+    /// # Atenção
+    ///
+    /// Em versões anteriores este método podia entrar em pânico quando `hour`, `minute`,
+    /// `second` ou `nanosecond` estavam fora do intervalo válido, e mantém `Result<Self, String>`
+    /// por compatibilidade. Prefira [`Self::try_from_local`] — que valida todos os componentes
+    /// sem pânico e retorna [`FiscalError`] — para entradas não confiáveis ou externas.
     pub fn from_local(
         date: FiscalDate,
         hour: i8,
@@ -153,17 +163,37 @@ impl FiscalDateTime {
         nanosecond: i32,
         offset: FiscalOffset,
     ) -> Result<Self, String> {
+        Self::try_from_local(date, hour, minute, second, nanosecond, offset)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Constrói um [`FiscalDateTime`] validando todos os componentes de horário sem pânico.
+    ///
+    /// Retorna [`FiscalError::InvalidTaxData`] caso `hour` (`0..=23`), `minute` (`0..=59`),
+    /// `second` (`0..=59`), `nanosecond` (`0..=999_999_999`) ou a conversão com `offset`
+    /// sejam inválidos (incluindo segundos bissextos como `second == 60`).
+    /// Prefira este método no lugar de [`Self::from_local`] para entradas não confiáveis.
+    pub fn try_from_local(
+        date: FiscalDate,
+        hour: i8,
+        minute: i8,
+        second: i8,
+        nanosecond: i32,
+        offset: FiscalOffset,
+    ) -> Result<Self, FiscalError> {
         if second == 60 {
-            return Err("leap seconds are not accepted".into());
+            return Err(FiscalError::InvalidTaxData(
+                "leap seconds are not accepted".into(),
+            ));
         }
-        let local = date.as_jiff().at(hour, minute, second, nanosecond);
-        Ok(Self {
-            timestamp: offset
-                .as_jiff()
-                .to_timestamp(local)
-                .map_err(|e| e.to_string())?,
-            offset,
-        })
+        let time = civil::Time::new(hour, minute, second, nanosecond)
+            .map_err(|e| FiscalError::InvalidTaxData(format!("horário local inválido: {e}")))?;
+        let local = date.as_jiff().to_datetime(time);
+        let timestamp = offset
+            .as_jiff()
+            .to_timestamp(local)
+            .map_err(|e| FiscalError::InvalidTaxData(format!("data/hora local inválida: {e}")))?;
+        Ok(Self { timestamp, offset })
     }
     pub fn from_timestamp(timestamp: Timestamp, offset: FiscalOffset) -> Self {
         Self { timestamp, offset }
@@ -356,5 +386,47 @@ mod tests {
         assert!(FiscalDate::new(-9999, 1, 1).is_ok());
         assert!(FiscalDate::new(9999, 12, 31).is_ok());
         assert!(FiscalDate::new(10000, 1, 1).is_err());
+    }
+    #[test]
+    fn try_from_local_aceita_horario_valido() {
+        let data = FiscalDate::new(2026, 6, 15).unwrap();
+        let fuso = FiscalOffset::west(3).unwrap();
+        let dt = FiscalDateTime::try_from_local(data, 14, 35, 59, 123_456_789, fuso).unwrap();
+        assert_eq!(dt.format_rfc3339(), "2026-06-15T14:35:59.123456789-03:00");
+        assert_eq!(
+            FiscalDateTime::from_local(data, 14, 35, 59, 123_456_789, fuso).unwrap(),
+            dt
+        );
+    }
+    #[test]
+    fn try_from_local_rejeita_componentes_invalidos_sem_panico() {
+        let data = FiscalDate::new(2026, 6, 15).unwrap();
+        let fuso = FiscalOffset::west(3).unwrap();
+
+        let casos = [
+            (-1, 0, 0, 0),
+            (24, 0, 0, 0),
+            (25, 10, 10, 0),
+            (10, -1, 0, 0),
+            (10, 60, 0, 0),
+            (10, 0, -1, 0),
+            (10, 0, 60, 0),
+            (10, 0, 61, 0),
+            (10, 0, 0, -1),
+            (10, 0, 0, 1_000_000_000),
+        ];
+
+        for (hora, minuto, segundo, nano) in casos {
+            let err = FiscalDateTime::try_from_local(data, hora, minuto, segundo, nano, fuso)
+                .expect_err("horário fora da faixa deve retornar erro");
+            assert!(
+                matches!(err, FiscalError::InvalidTaxData(_)),
+                "esperado InvalidTaxData para ({hora}, {minuto}, {segundo}, {nano}), veio {err:?}"
+            );
+            assert!(
+                FiscalDateTime::from_local(data, hora, minuto, segundo, nano, fuso).is_err(),
+                "from_local também não deve entrar em pânico para ({hora}, {minuto}, {segundo}, {nano})"
+            );
+        }
     }
 }

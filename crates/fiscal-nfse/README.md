@@ -1,8 +1,11 @@
 # fiscalbr-nfse
 
-Tipos e geração de XML para a **NFS-e Nacional** (DPS 1.01 e 1.02), usada pelos municípios
-que aderiram ao Ambiente Nacional. Para NF-e e NFC-e, o ponto de entrada é o crate
+Tipos, geração de XML, parser `<NFSe>`/`<evento>` e cliente HTTP opcional para a
+**NFS-e Nacional** (DPS 1.01 e 1.02), usada pelos municípios que aderiram ao Ambiente
+Nacional. Para NF-e e NFC-e, o ponto de entrada é o crate
 [`fiscalbr`](https://crates.io/crates/fiscalbr).
+
+**MSRV:** Rust `1.88`.
 
 Para municípios com sistema próprio, use
 [`fiscalbr-nfse-mun`](https://crates.io/crates/fiscalbr-nfse-mun).
@@ -104,6 +107,17 @@ Assine a DPS com `sign_dps_xml` e o evento com `sign_nfse_evento_xml`, do
 `fiscalbr-crypto`. As duas usam RSA-SHA1. As versões `_with_algorithm` aceitam
 RSA-SHA256. Os manuais lidos não dizem qual algoritmo é exigido.
 
+### Parser de `<NFSe>` e `<evento>`
+
+O módulo `fiscal_nfse::parser` extrai os campos estruturados de retornos XML da NFS-e Nacional
+(leiautes 1.01 e 1.02) sem ponto flutuante:
+
+- `parse_nfse_xml(xml)` → `NfseParseada` (chave, número, `cStat`, `dhProc`, emitente, valores
+  calculados de ISSQN e IBS/CBS e resumo da DPS embutida);
+- `parse_evento_xml(xml)` → `EventoParseado` (chave, tipo, sequência, data/hora e pedido).
+
+O parser não valida a assinatura nem o schema XSD do XML recebido.
+
 Projeto no GitHub: <https://github.com/gladson/fiscal-rs>
 
 ## Cliente da Sefin Nacional e do ADN (experimental)
@@ -141,6 +155,8 @@ match sefin.emitir_dps(&dps_assinada).await {
 | Sefin | `dps_gerou_nfse` | `HEAD /dps/{id}` (qualquer certificado válido) |
 | Sefin | `registrar_evento` | `POST /nfse/{chave}/eventos` |
 | Sefin | `consultar_evento` | `GET /nfse/{chave}/eventos/{tipo}/{sequencia}` |
+| Sefin | `obter_danfse` | `GET /danfse/{chave}` (PDF oficial validado com cabeçalho `%PDF-`) |
+| Sefin | `consultar_parametros` | 6 rotas em `/parametros_municipais/{cMun}/...` (convênio, alíquota, histórico, regimes especiais, retenções e benefícios) |
 | ADN | `distribuir_dfe` | `GET /DFe/{nsu}` |
 | ADN | `primeiro_nsu` | `GET /DFe/PrimeiroNSU/{data}` |
 | ADN | `eventos_da_nfse` | `GET /NFSe/{chave}/Eventos` |

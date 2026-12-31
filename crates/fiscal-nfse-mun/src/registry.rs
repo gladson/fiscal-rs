@@ -185,4 +185,291 @@ mod tests {
             }
         }
     }
+
+    #[tokio::test]
+    async fn capabilities_coerentes_com_operacoes_implementadas_em_todos_provedores() {
+        use crate::error::MunError;
+        use crate::model::{
+            Ambiente, CancelInput, ConsultaFaixaInput, ConsultaLinkInput, ConsultaPeriodoInput,
+            ConsultaRpsInput, EmitInput, Emitente, LinkParams, LoteInput, Rps, Servico,
+            SubstituirInput, TipoConsultaPeriodo, Tomador,
+        };
+        use crate::provider::ProviderCtx;
+
+        let is_nao_implementado = |e: &MunError| matches!(e, MunError::NaoImplementado(_));
+
+        // Contexto propositalmente sem município, endpoint nem PFX válido para
+        // garantir falha de validação/transporte local (sem qualquer acesso à rede)
+        // sempre que a operação estiver implementada.
+        let ctx = ProviderCtx::novo(Ambiente::Homologacao, Vec::new(), "");
+
+        let emitente = Emitente {
+            cnpj: "06157250000116".into(),
+            im: Some("123456".into()),
+            razao_social: "Empresa Teste".into(),
+            c_mun: String::new(),
+            uf: "SP".into(),
+            endereco: None,
+            optante_simples: true,
+        };
+        let rps = Rps {
+            numero: 1,
+            serie: "1".into(),
+            tipo: 1,
+            data_emissao: "2026-06-15".into(),
+            competencia: Some("2026-06-15".into()),
+            tomador: Tomador {
+                doc: Some("11222333000181".into()),
+                razao_social: Some("Tomador Teste".into()),
+                ..Default::default()
+            },
+            servico: Servico {
+                valor_centavos: 10_000,
+                aliquota_iss: Some("2.00".into()),
+                item_lista_servico: "01.07".into(),
+                cod_tributacao_municipio: Some("010700".into()),
+                discriminacao: "Teste de consistencia de capacidades".into(),
+                exigibilidade_iss: Some(1),
+                ..Default::default()
+            },
+            natureza_operacao: Some("1".into()),
+            ..Default::default()
+        };
+        let emit_input = EmitInput {
+            emitente: emitente.clone(),
+            rps: rps.clone(),
+        };
+        let lote_sinc = LoteInput {
+            numero_lote: 1,
+            emitente: emitente.clone(),
+            rps: vec![rps.clone()],
+            modo_sincrono: true,
+        };
+        let lote_assinc = LoteInput {
+            numero_lote: 1,
+            emitente: emitente.clone(),
+            rps: vec![rps.clone()],
+            modo_sincrono: false,
+        };
+        let cancel_input = CancelInput {
+            numero_nfse: "123".into(),
+            codigo_verificacao: Some("ABCD".into()),
+            motivo: "Erro na emissao".into(),
+            codigo_motivo: Some("1".into()),
+        };
+        let subst_input = SubstituirInput {
+            cancelamento: cancel_input.clone(),
+            rps_substituto: emit_input.clone(),
+        };
+        let rps_input = ConsultaRpsInput {
+            numero: 1,
+            serie: "1".into(),
+            tipo: 1,
+        };
+        let faixa_input = ConsultaFaixaInput {
+            numero_inicial: 1,
+            numero_final: Some(10),
+            pagina: 1,
+        };
+        let periodo_input = ConsultaPeriodoInput {
+            data_inicial: "2026-06-01".into(),
+            data_final: "2026-06-30".into(),
+            pagina: 1,
+            tipo_servico: TipoConsultaPeriodo::Prestado,
+        };
+        let link_input = ConsultaLinkInput {
+            numero_nfse: "123".into(),
+            codigo_verificacao: Some("ABCD".into()),
+            serie_rps: Some("1".into()),
+            numero_rps: Some(1),
+        };
+
+        for &prov in super::ALL {
+            let nome = prov.nome();
+            let caps = prov.capabilities();
+
+            // 1. Emissão unitária
+            let err = prov
+                .emitir(&emit_input, &ctx)
+                .await
+                .expect_err("emitir sem configuração válida deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.emitir_unitario,
+                "{nome}: emitir_unitario={} divergiu de emitir() -> {err:?}",
+                caps.emitir_unitario
+            );
+
+            // 2. Emissão em lote (síncrono e assíncrono)
+            if !caps.emitir_lote_sincrono && !caps.emitir_lote_assincrono {
+                let err_s = prov
+                    .emitir_lote(&lote_sinc, &ctx)
+                    .await
+                    .expect_err("emitir_lote síncrono sem suporte deve falhar");
+                assert!(
+                    is_nao_implementado(&err_s),
+                    "{nome}: capabilities declara sem lote, mas emitir_lote(síncrono) retornou {err_s:?}"
+                );
+                let err_a = prov
+                    .emitir_lote(&lote_assinc, &ctx)
+                    .await
+                    .expect_err("emitir_lote assíncrono sem suporte deve falhar");
+                assert!(
+                    is_nao_implementado(&err_a),
+                    "{nome}: capabilities declara sem lote, mas emitir_lote(assíncrono) retornou {err_a:?}"
+                );
+            } else {
+                if caps.emitir_lote_sincrono {
+                    let err = prov
+                        .emitir_lote(&lote_sinc, &ctx)
+                        .await
+                        .expect_err("emitir_lote síncrono sem configuração deve falhar localmente");
+                    assert!(
+                        !is_nao_implementado(&err),
+                        "{nome}: emitir_lote_sincrono=true mas emitir_lote retornou NaoImplementado"
+                    );
+                }
+                if caps.emitir_lote_assincrono {
+                    let err = prov.emitir_lote(&lote_assinc, &ctx).await.expect_err(
+                        "emitir_lote assíncrono sem configuração deve falhar localmente",
+                    );
+                    assert!(
+                        !is_nao_implementado(&err),
+                        "{nome}: emitir_lote_assincrono=true mas emitir_lote retornou NaoImplementado"
+                    );
+                }
+            }
+
+            // 3. Cancelamento
+            let err = prov
+                .cancelar(&cancel_input, &ctx)
+                .await
+                .expect_err("cancelar sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.cancelar,
+                "{nome}: cancelar={} divergiu de cancelar() -> {err:?}",
+                caps.cancelar
+            );
+
+            // 4. Substituição
+            let err = prov
+                .substituir(&subst_input, &ctx)
+                .await
+                .expect_err("substituir sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.substituir,
+                "{nome}: substituir={} divergiu de substituir() -> {err:?}",
+                caps.substituir
+            );
+
+            // 5. Consulta por número
+            let err = prov
+                .consultar("123", &ctx)
+                .await
+                .expect_err("consultar sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.consultar_por_numero,
+                "{nome}: consultar_por_numero={} divergiu de consultar() -> {err:?}",
+                caps.consultar_por_numero
+            );
+
+            // 6. Consulta de lote
+            let err = prov
+                .consultar_lote("PROT-1", &ctx)
+                .await
+                .expect_err("consultar_lote sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.consultar_lote,
+                "{nome}: consultar_lote={} divergiu de consultar_lote() -> {err:?}",
+                caps.consultar_lote
+            );
+
+            // 7. Consulta de situação do lote
+            let err = prov
+                .consultar_situacao_lote("PROT-1", &ctx)
+                .await
+                .expect_err("consultar_situacao_lote sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.consultar_situacao_lote,
+                "{nome}: consultar_situacao_lote={} divergiu de consultar_situacao_lote() -> {err:?}",
+                caps.consultar_situacao_lote
+            );
+
+            // 8. Consulta por RPS
+            let err = prov
+                .consultar_por_rps(&rps_input, &ctx)
+                .await
+                .expect_err("consultar_por_rps sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.consultar_por_rps,
+                "{nome}: consultar_por_rps={} divergiu de consultar_por_rps() -> {err:?}",
+                caps.consultar_por_rps
+            );
+
+            // 9. Consulta por faixa
+            let err = prov
+                .consultar_por_faixa(&faixa_input, &ctx)
+                .await
+                .expect_err("consultar_por_faixa sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.consultar_por_faixa,
+                "{nome}: consultar_por_faixa={} divergiu de consultar_por_faixa() -> {err:?}",
+                caps.consultar_por_faixa
+            );
+
+            // 10. Consulta por período
+            let err = prov
+                .consultar_por_periodo(&periodo_input, &ctx)
+                .await
+                .expect_err("consultar_por_periodo sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.consultar_por_periodo,
+                "{nome}: consultar_por_periodo={} divergiu de consultar_por_periodo() -> {err:?}",
+                caps.consultar_por_periodo
+            );
+
+            // 11. Geração determinística de link
+            let ibge_ref = prov.municipios().first().copied().unwrap_or("3550308");
+            let link_params = LinkParams {
+                numero_nfse: "123".into(),
+                codigo_verificacao: Some("ABCD1234".into()),
+                cnpj_prestador: "06157250000116".into(),
+                inscricao_municipal: Some("12345678".into()),
+                codigo_municipio: ibge_ref.into(),
+            };
+            assert_eq!(
+                prov.gerar_link(&link_params).is_some(),
+                caps.gerar_link,
+                "{nome}: gerar_link={} divergiu de gerar_link()",
+                caps.gerar_link
+            );
+
+            // 12. Consulta remota de link
+            let err = prov
+                .consultar_link(&link_input, &ctx)
+                .await
+                .expect_err("consultar_link sem configuração deve falhar localmente");
+            assert_eq!(
+                is_nao_implementado(&err),
+                !caps.consultar_link,
+                "{nome}: consultar_link={} divergiu de consultar_link() -> {err:?}",
+                caps.consultar_link
+            );
+        }
+
+        // Confirma explicitamente o alinhamento de São Paulo.
+        let sp_caps = super::resolve("3550308")
+            .expect("São Paulo deve estar registrado")
+            .capabilities();
+        assert!(!sp_caps.emitir_lote_sincrono);
+        assert!(!sp_caps.emitir_lote_assincrono);
+    }
 }

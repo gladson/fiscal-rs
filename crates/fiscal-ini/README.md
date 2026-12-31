@@ -6,6 +6,8 @@ Lê arquivos INI de NF-e, NFC-e, MDF-e e NFS-e e preenche os tipos públicos dos
 O crate não gera XML por conta própria: os atalhos `*_to_xml` chamam os montadores oficiais
 de cada documento. Também não assina nem transmite.
 
+**MSRV:** Rust `1.88`.
+
 ## Uso
 
 O nome usado no código é `fiscal_ini`:
