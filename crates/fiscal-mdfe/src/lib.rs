@@ -23,6 +23,8 @@ pub mod builder;
 pub mod complement;
 /// Tipos e builders XML para os 7 eventos oficiais do MDF-e 3.00.
 pub mod events;
+/// Leitura de MDF-e emitido para os tipos da emissão.
+pub mod parser;
 /// Geração e inserção do QR Code do MDF-e (`<infMDFeSupl><qrCodMDFe>`).
 pub mod qrcode;
 /// Assinatura XML-DSig do elemento `<infMDFe>`.
@@ -45,6 +47,7 @@ pub use events::{
     build_inclusao_condutor_mdfe_xml, build_inclusao_dfe_mdfe_xml, build_mdfe_event_xml,
     build_pagamento_operacao_mdfe_xml,
 };
+pub use parser::{ParsedMdfe, parse_mdfe_xml};
 pub use qrcode::{MDFE_QRCODE_URL, build_mdfe_qr_code_url, put_mdfe_qr_code};
 pub use signing::{
     sign_mdfe_event_xml, sign_mdfe_event_xml_with_algorithm, sign_mdfe_xml,

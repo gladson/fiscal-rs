@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   NTs 2025.002 v1.62, 2026.001, 2026.005, 2026.006 e 2026.008.
 - `conferir_campos_nfe` também confere o MEI (`CRT` 4): CSOSN e CFOP pelas regras N12a-80 a
   N12a-91 (NT 2024.001 v1.20) e I08-141, e os campos da reforma que ele não informa.
+- `conferir_nfe_xml`: aplica as três conferências a uma NF-e ou NFC-e já emitida, a partir do
+  XML.
 - Módulo `nfse`: prévia (`prever`) e conferência (`conferir_dps` e `conferir_nfse`) do IBS e
   da CBS da NFS-e nacional 1.02, pelas regras do Anexo I v1.02. Inclui compra
   governamental, crédito presumido e tributação regular.

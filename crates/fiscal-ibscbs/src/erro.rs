@@ -122,6 +122,9 @@ pub enum Erro {
     #[error("não é uma NFS-e nacional 1.02: {0}")]
     XmlInvalido(String),
 
+    /// O texto não é o XML de uma NF-e ou NFC-e, ou um campo dele não pôde ser lido.
+    #[error("não é uma NF-e ou NFC-e legível: {0}")]
+    XmlNfeInvalido(String),
     /// Falta no XML um campo que o leiaute exige.
     #[error("falta {0} no XML")]
     CampoAusente(&'static str),

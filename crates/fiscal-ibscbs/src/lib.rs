@@ -38,7 +38,9 @@ pub use classificacao::{
     IndicadorOperacao, PercentualCredPres, TipoCodigoAnexo, classificar, credito_presumido,
     indicador_operacao,
 };
-pub use conferencia::{Divergencia, conferir_campos_nfe, conferir_nfe, conferir_valor_total_nfe};
+pub use conferencia::{
+    Divergencia, conferir_campos_nfe, conferir_nfe, conferir_nfe_xml, conferir_valor_total_nfe,
+};
 pub use erro::{Erro, Result, Tributo};
 pub use imposto_seletivo::{
     ImpostoSeletivoCalculado, ItemImpostoSeletivo, TotaisImpostoSeletivo, totalizar_is,

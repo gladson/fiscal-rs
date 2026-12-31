@@ -82,6 +82,8 @@ item 1: vCBS é 104.02, mas o esperado é 104.00 (regra UB67-10, rejeição 1069
   líquido, `DFeReferenciado`, `gPagAntecipado`, `ICMSPrevistoPagtoAntecip`, `gPgtoVinc` e
   Simples Nacional. O que a NT só orienta, sem rejeição publicada, sai com `rejeicao` igual a
   `None`.
+- `conferir_nfe_xml` aplica as três conferências ao XML de uma nota já emitida (`<NFe>` ou
+  `<nfeProc>`).
 - Uma nota sem divergências ainda pode ser rejeitada. A documentação do módulo `conferencia`
   lista o que ele não confere.
 

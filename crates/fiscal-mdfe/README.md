@@ -13,6 +13,7 @@ modelo 58), leiaute 3.00. Para NF-e e NFC-e, o ponto de entrada é o crate
 - Chave de acesso de 44 dígitos com dígito verificador
 - Assinatura digital do XML
 - Fuso horário correto por UF
+- Leitura de um MDF-e já emitido, com `parse_mdfe_xml`
 
 ## Uso
 

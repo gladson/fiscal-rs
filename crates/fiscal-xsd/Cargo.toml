@@ -19,7 +19,8 @@ tempfile = "3"
 default = []
 ## Embed the official MDF-e 3.00 schemas + expose `schemas::mdfe()`.
 mdfe = []
-## Embed the official NF-e/NFC-e 4.00 schemas + expose `schemas::nfe_lote()`.
+## Embed the official NF-e/NFC-e 4.00 schemas + expose `schemas::nfe()`,
+## `schemas::nfe_proc()`, `schemas::nfe_lote()`, inutilização, eventos e distribuição de DF-e.
 nfe = []
 ## Embed the official CT-e 4.00 schemas + expose `schemas::cte()`.
 cte = []

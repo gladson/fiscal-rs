@@ -607,6 +607,7 @@ dependencies = [
  "pbkdf2",
  "pkcs12",
  "pkcs8",
+ "quick-xml",
  "rand 0.9.5",
  "rc2",
  "rsa",

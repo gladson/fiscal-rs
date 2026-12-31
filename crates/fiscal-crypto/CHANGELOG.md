@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `verify_xml_signature`: confere o conteúdo e a assinatura de um XML fiscal assinado, e se a
+  `Reference` aponta para o elemento certo. Não valida a cadeia de confiança, a validade nem o
+  titular do certificado.
 - `sign_nfse_evento_xml_with_algorithm`: assina o evento da NFS-e Nacional com o algoritmo
   escolhido. `sign_nfse_evento_xml` continua com RSA-SHA1.
 
