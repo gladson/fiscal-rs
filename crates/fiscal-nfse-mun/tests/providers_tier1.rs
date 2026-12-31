@@ -4,10 +4,13 @@
 
 #![cfg(feature = "client")]
 
+mod common;
+
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
+use fiscal_nfse_mun::error::MunError;
 use fiscal_nfse_mun::model::*;
 use fiscal_nfse_mun::provider::{CredenciaisProvedor, ProviderCtx};
 use fiscal_nfse_mun::registry::resolve;
@@ -95,6 +98,7 @@ fn pfx_teste() -> Vec<u8> {
 }
 
 fn ctx_para(url: &str, ibge: &str) -> ProviderCtx {
+    common::inicializar_bloqueio_rede();
     let mut ctx = ProviderCtx::novo(Ambiente::Homologacao, pfx_teste(), "minhasenha");
     ctx.cnpj = Some("06157250000116".into());
     ctx.inscricao_municipal = Some("12345678".into());
@@ -440,4 +444,26 @@ async fn saopaulo_consulta_lote_consulta_por_rps_e_gera_link() {
         .unwrap();
     assert_eq!(res_rps.status, Status::Autorizado);
     assert_eq!(res_rps.numero_nfse.as_deref(), Some("12345"));
+}
+
+#[tokio::test]
+async fn isolamento_rede_intercepta_host_invalid_em_tier1() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let prov = resolve("5300108").unwrap();
+    let ctx = ctx_para("https://tier1-isolamento.invalid/ws", "5300108");
+    let err = prov
+        .consultar_lote("PROT-INVALID", &ctx)
+        .await
+        .expect_err("host .invalid deve ser bloqueado pelo proxy local");
+    assert!(
+        matches!(err, MunError::Transporte(_)),
+        "esperado MunError::Transporte no bloqueio do proxy, veio {err:?}"
+    );
+    let tentativas = escopo.tentativas();
+    assert!(
+        tentativas
+            .iter()
+            .any(|t| t.contains("tier1-isolamento.invalid")),
+        "proxy de bloqueio deveria registrar tier1-isolamento.invalid, veio: {tentativas:?}"
+    );
 }

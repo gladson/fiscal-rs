@@ -2,15 +2,75 @@
 // Testes da NFS-e Municipal no binding compilado. Rode depois de `napi build`:
 //   node --test test/nfse-municipal.test.js
 const assert = require('node:assert/strict')
-const { test, before } = require('node:test')
+const net = require('node:net')
+const { test, before, after } = require('node:test')
 
 const fiscal = require('../index.js')
 const { criarCertificados, subir } = require('./ambiente-falso.js')
 
 let certificados
+let proxyBloqueio
+const tentativasExternas = []
+const envAnterior = {}
 
-before(() => {
+before(async () => {
   certificados = criarCertificados()
+  // Proxy local de bloqueio: intercepta qualquer tentativa fora de 127.0.0.1/localhost
+  // e responde 403 Forbidden sem permitir saída externa.
+  proxyBloqueio = net.createServer((socket) => {
+    let buffer = ''
+    socket.once('data', (chunk) => {
+      buffer += chunk.toString('utf8')
+      const primeiraLinha = (buffer.split(/\r?\n/)[0] || '<vazio>').trim()
+      tentativasExternas.push(primeiraLinha)
+      const corpo = 'Bloqueado pelo isolamento de rede de testes\n'
+      socket.end(
+        `HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(corpo)}\r\nConnection: close\r\n\r\n${corpo}`,
+      )
+    })
+  })
+  await new Promise((resolve) => proxyBloqueio.listen(0, '127.0.0.1', resolve))
+  const porta = proxyBloqueio.address().port
+  const urlProxy = `http://127.0.0.1:${porta}`
+  for (const chave of [
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'ALL_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'all_proxy',
+    'NO_PROXY',
+    'no_proxy',
+    'REQUEST_METHOD',
+  ]) {
+    envAnterior[chave] = process.env[chave]
+  }
+  for (const chave of [
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'ALL_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'all_proxy',
+  ]) {
+    process.env[chave] = urlProxy
+  }
+  process.env.NO_PROXY = '127.0.0.1,::1,localhost'
+  process.env.no_proxy = '127.0.0.1,::1,localhost'
+  delete process.env.REQUEST_METHOD
+})
+
+after(async () => {
+  for (const [chave, valor] of Object.entries(envAnterior)) {
+    if (valor === undefined) {
+      delete process.env[chave]
+    } else {
+      process.env[chave] = valor
+    }
+  }
+  if (proxyBloqueio) {
+    await new Promise((resolve) => proxyBloqueio.close(resolve))
+  }
 })
 
 const emitInput = (cMun = '5300108', uf = 'DF') => ({
@@ -461,7 +521,25 @@ test('catálogo IBGE e NfseMunicipalClient cobrem provedores Tier 3 (IPM, EL, IS
   }
 })
 
+test('isolamento de rede intercepta host .invalid sem acesso externo', async () => {
+  tentativasExternas.length = 0
+  const cli = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+    codigoMunicipio: '4104808',
+    ambiente: '2',
+    cnpj: '12345678000190',
+    credenciais: { usuario: '12345678000190', senha: 'segredo-teste-local' },
+    endpointOverride: 'https://isolamento-node.invalid/ws',
+  })
+  await assert.rejects(() => cli.consultar('VER-INVALID'), { code: 'TRANSPORTE' })
+  assert.ok(
+    tentativasExternas.some((linha) => linha.includes('isolamento-node.invalid')),
+    `proxy local deveria interceptar isolamento-node.invalid, registrou: ${JSON.stringify(tentativasExternas)}`,
+  )
+  tentativasExternas.length = 0
+})
+
 test('proteções de homologação e roteamento municipal (itens 1 a 3) recusam sem acesso à rede', async () => {
+  tentativasExternas.length = 0
   // Item 1: EL em homologação não expõe URL de produção e recusa sem endpointOverride
   const pvh = fiscal.resolverMunicipioNfse('1100205')
   assert.equal(pvh.endpointHomologacao, '')
@@ -563,6 +641,11 @@ test('proteções de homologação e roteamento municipal (itens 1 a 3) recusam 
     })
 
     assert.equal(srv.pedidos.length, 0)
+    assert.equal(
+      tentativasExternas.length,
+      0,
+      `nenhuma tentativa externa podia atingir o proxy: ${JSON.stringify(tentativasExternas)}`,
+    )
   } finally {
     await srv.parar()
   }

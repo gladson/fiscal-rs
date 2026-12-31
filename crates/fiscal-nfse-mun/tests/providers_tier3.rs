@@ -4,6 +4,8 @@
 
 #![cfg(feature = "client")]
 
+mod common;
+
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -113,6 +115,7 @@ fn pfx_teste() -> Vec<u8> {
 }
 
 fn ctx_para(url: &str, ibge: &str) -> ProviderCtx {
+    common::inicializar_bloqueio_rede();
     let mut ctx = ProviderCtx::novo(Ambiente::Homologacao, pfx_teste(), "minhasenha");
     ctx.cnpj = Some("06157250000116".into());
     ctx.inscricao_municipal = Some("12345678".into());
@@ -907,9 +910,38 @@ async fn salvador_consulta_por_numero_situacao_lote_e_ginfes_lote_multi_rps() {
 // ── 7. Regressão dos 5 pontos de segurança e integridade ────────────────────
 
 #[tokio::test]
+async fn isolamento_rede_intercepta_host_invalid_sem_saida_externa() {
+    let escopo = common::escopo_rede_bloqueada().await;
+    let prov = resolve("4104808").unwrap();
+    let mut ctx = ctx_para("https://isolamento-teste.invalid/ws", "4104808");
+    ctx.credenciais = Some(CredenciaisProvedor {
+        usuario: Some("06157250000116".into()),
+        senha: Some("senha-teste".into()),
+        ..Default::default()
+    });
+    let err = prov
+        .consultar("VER-INVALID", &ctx)
+        .await
+        .expect_err("host .invalid deve ser bloqueado pelo proxy local");
+    assert!(
+        matches!(err, MunError::Transporte(_)),
+        "esperado MunError::Transporte no bloqueio do proxy, veio {err:?}"
+    );
+    let tentativas = escopo.tentativas();
+    assert!(
+        tentativas
+            .iter()
+            .any(|t| t.contains("isolamento-teste.invalid")),
+        "proxy de bloqueio deveria registrar tentativa para isolamento-teste.invalid, veio: {tentativas:?}"
+    );
+}
+
+#[tokio::test]
 async fn item1_el_homologacao_sem_override_recusa_antes_da_rede_e_catalogo_nao_aponta_producao() {
     use fiscal_nfse_mun::catalog::{DestinoNfse, resolve_municipio};
     use fiscal_nfse_mun::providers::El;
+
+    let escopo = common::escopo_rede_bloqueada().await;
 
     // Nenhum endereço de produção pode constar no campo de homologação.
     assert!(
@@ -938,6 +970,7 @@ async fn item1_el_homologacao_sem_override_recusa_antes_da_rede_e_catalogo_nao_a
         .emitir(&emit_input("1100205", "RO"), &ctx_hom)
         .await
         .expect_err("EL em homologação sem endpoint_override deve recusar emissão");
+    escopo.assert_nenhuma_tentativa_externa();
     assert!(
         matches!(err_emit, MunError::Validacao(_)),
         "esperado MunError::Validacao, veio {err_emit:?}"
@@ -955,6 +988,7 @@ async fn item1_el_homologacao_sem_override_recusa_antes_da_rede_e_catalogo_nao_a
         )
         .await
         .expect_err("EL em homologação sem endpoint_override deve recusar cancelamento");
+    escopo.assert_nenhuma_tentativa_externa();
     assert!(
         matches!(err_canc, MunError::Validacao(_)),
         "esperado MunError::Validacao, veio {err_canc:?}"
@@ -964,6 +998,7 @@ async fn item1_el_homologacao_sem_override_recusa_antes_da_rede_e_catalogo_nao_a
         .consultar_lote("PROT-1", &ctx_hom)
         .await
         .expect_err("EL em homologação sem endpoint_override deve recusar consulta");
+    escopo.assert_nenhuma_tentativa_externa();
     assert!(
         matches!(err_cons, MunError::Validacao(_)),
         "esperado MunError::Validacao, veio {err_cons:?}"
@@ -972,6 +1007,7 @@ async fn item1_el_homologacao_sem_override_recusa_antes_da_rede_e_catalogo_nao_a
 
 #[tokio::test]
 async fn item2_ipm_cancelamento_em_homologacao_sem_override_recusa_sem_rede() {
+    let escopo = common::escopo_rede_bloqueada().await;
     let prov = resolve("4104808").unwrap();
     let mut ctx_hom = ProviderCtx::novo(Ambiente::Homologacao, pfx_teste(), "minhasenha");
     ctx_hom.cnpj = Some("06157250000116".into());
@@ -995,6 +1031,7 @@ async fn item2_ipm_cancelamento_em_homologacao_sem_override_recusa_sem_rede() {
         )
         .await
         .expect_err("IPM cancelar em homologação sem endpoint_override deve ser recusado");
+    escopo.assert_nenhuma_tentativa_externa();
     assert!(
         matches!(err, MunError::Validacao(_)),
         "esperado MunError::Validacao antes da rede, veio {err:?}"
@@ -1003,6 +1040,7 @@ async fn item2_ipm_cancelamento_em_homologacao_sem_override_recusa_sem_rede() {
 
 #[tokio::test]
 async fn item3_municipio_sem_mapeamento_ou_de_outro_provedor_recusado_sem_envio() {
+    let escopo = common::escopo_rede_bloqueada().await;
     let mock = MockHttp::iniciar(200, "text/xml; charset=utf-8", "<ok/>");
 
     // 1. IPM: município não mapeado sem endpoint_override deve falhar antes da rede
@@ -1138,12 +1176,13 @@ async fn item3_municipio_sem_mapeamento_ou_de_outro_provedor_recusado_sem_envio(
         .expect_err("GINFES cancelar sem codigo_municipio não deve assumir 3548708");
     assert!(matches!(err_gin_sem_mun, MunError::Validacao(_)));
 
-    // Prova que nenhuma requisição chegou ao servidor mock em todos os casos recusados.
+    // Prova que nenhuma requisição chegou ao servidor mock nem saiu ao proxy externo.
     assert!(
         mock.capturadas().is_empty(),
         "nenhuma requisição podia ser enviada, mas foram enviadas: {:?}",
         mock.capturadas()
     );
+    escopo.assert_nenhuma_tentativa_externa();
 }
 
 #[tokio::test]
