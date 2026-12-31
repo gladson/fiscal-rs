@@ -25,6 +25,9 @@ pub(crate) enum Align {
     Right,
 }
 
+/// Traço dos quadros, em pontos.
+const THIN: f32 = 0.5;
+
 /// O que fazer com o texto de uma linha que não cabe na largura.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Overflow {
@@ -43,6 +46,8 @@ pub(crate) struct TextStyle {
     pub(crate) overflow: Overflow,
     /// 0 é preto e 1, branco.
     pub(crate) gray: f32,
+    /// Em vermelho, para avisos.
+    pub(crate) red: bool,
 }
 
 impl TextStyle {
@@ -53,6 +58,7 @@ impl TextStyle {
             align: Align::Left,
             overflow: Overflow::Truncate,
             gray: 0.0,
+            red: false,
         }
     }
 
@@ -77,6 +83,11 @@ impl TextStyle {
 
     pub(crate) const fn shrink(mut self) -> Self {
         self.overflow = Overflow::Shrink;
+        self
+    }
+
+    pub(crate) const fn red(mut self) -> Self {
+        self.red = true;
         self
     }
 
@@ -141,7 +152,7 @@ impl Canvas {
 
     pub(crate) fn draw_line(&mut self, from: (f32, f32), to: (f32, f32), dash: Option<f32>) {
         let (content, height) = self.page();
-        content.save_state().set_line_width(0.4);
+        content.save_state().set_line_width(THIN);
         if let Some(dash) = dash {
             content.set_dash_pattern([dash * PT, dash * PT], 0.0);
         }
@@ -155,9 +166,20 @@ impl Canvas {
     pub(crate) fn draw_rect(&mut self, x: f32, y: f32, w: f32, h: f32) {
         let (content, height) = self.page();
         content
-            .set_line_width(0.4)
+            .set_line_width(THIN)
             .rect(x * PT, (height - y - h) * PT, w * PT, h * PT)
             .stroke();
+    }
+
+    /// Borda da página, com 1 ponto.
+    pub(crate) fn draw_border(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        let (content, height) = self.page();
+        content
+            .save_state()
+            .set_line_width(1.0)
+            .rect(x * PT, (height - y - h) * PT, w * PT, h * PT)
+            .stroke()
+            .restore_state();
     }
 
     pub(crate) fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, gray: f32) {
@@ -209,8 +231,8 @@ impl Canvas {
         self.show([0.0, 1.0, -1.0, 0.0], x, y, &text, style);
     }
 
-    /// Escreve um texto grande e claro na diagonal da página.
-    pub(crate) fn draw_watermark(&mut self, lines: &[String]) {
+    /// Escreve um texto grande na diagonal da página, no tom `gray`.
+    pub(crate) fn draw_watermark(&mut self, lines: &[String], gray: f32) {
         let (_, height) = self.page();
         let width = self.pages.last().map_or(0.0, |p| p.width);
         let diagonal = width.hypot(height);
@@ -224,7 +246,7 @@ impl Canvas {
                     ..style
                 }
             });
-        let style = style.gray(0.88);
+        let style = style.gray(gray);
         let step = style.size * LEADING / PT;
         for (i, line) in lines.iter().enumerate() {
             let half = self.text_width(style, line) / 2.0;
@@ -240,9 +262,13 @@ impl Canvas {
         let encoded = self.fonts.encode(style.font, text);
         let (content, height) = self.page();
         let [a, b, c, d] = rotation;
+        content.save_state();
+        if style.red {
+            content.set_fill_rgb(1.0, 0.0, 0.0);
+        } else {
+            content.set_fill_gray(style.gray);
+        }
         content
-            .save_state()
-            .set_fill_gray(style.gray)
             .begin_text()
             .set_font(style.font.resource(), style.size)
             .set_text_matrix([a, b, c, d, x * PT, (height - y) * PT])

@@ -1,7 +1,9 @@
 //! Leiautes dos documentos.
 
+pub(crate) mod damdfe;
 pub(crate) mod danfce;
 pub(crate) mod danfe;
+pub(crate) mod danfse;
 mod sheet;
 mod table;
 

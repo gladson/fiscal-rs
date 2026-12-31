@@ -554,6 +554,7 @@ dependencies = [
  "fiscalbr-nfse",
  "fiscalbr-nfse-mun",
  "fiscalbr-nfse-via",
+ "fiscalbr-pdf",
  "fiscalbr-sefaz",
  "napi",
  "napi-build",
@@ -740,6 +741,10 @@ name = "fiscalbr-pdf"
 version = "0.1.0"
 dependencies = [
  "fiscalbr-core",
+ "fiscalbr-mdfe",
+ "fiscalbr-nfse",
+ "fiscalbr-nfse-mun",
+ "fiscalbr-xsd",
  "flate2",
  "pdf-writer",
  "png",

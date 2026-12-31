@@ -120,6 +120,17 @@ pub(crate) fn iso_date(text: &str) -> String {
     text.parse().map_or_else(|_| text.to_owned(), date)
 }
 
+/// Data e hora de um texto como `2026-10-05T10:30:00-04:00`, com ou sem fuso.
+pub(crate) fn iso_date_time(text: &str) -> String {
+    match text.split_once('T') {
+        Some((date, time)) => {
+            let time = time.get(..8).unwrap_or(time);
+            format!("{} {time}", iso_date(date))
+        }
+        None => iso_date(text),
+    }
+}
+
 pub(crate) fn time(at: FiscalDateTime) -> String {
     format!("{:02}:{:02}:{:02}", at.hour(), at.minute(), at.second())
 }

@@ -123,3 +123,66 @@ impl Default for DanfceOptions {
         }
     }
 }
+
+/// Opções do DAMDFE.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DamdfeOptions {
+    /// Posição da folha. O padrão é retrato.
+    pub orientation: Orientation,
+    /// Logo do emitente, em JPEG ou, com a feature `png`, em PNG.
+    pub logo: Option<Vec<u8>>,
+    /// Imprime a relação dos documentos vinculados. O padrão é `true`, e o Manual a exige
+    /// em contingência.
+    pub documents: bool,
+    /// Marca o manifesto como cancelado.
+    pub cancelled: bool,
+    /// Marca o manifesto como encerrado.
+    pub closed: bool,
+    /// Texto a mais na marca d'água.
+    pub watermark: Option<String>,
+    /// Fontes embutidas.
+    #[cfg(feature = "embed-fonts")]
+    pub fonts: Option<EmbeddedFonts>,
+}
+
+impl Default for DamdfeOptions {
+    fn default() -> Self {
+        Self {
+            orientation: Orientation::Portrait,
+            logo: None,
+            documents: true,
+            cancelled: false,
+            closed: false,
+            watermark: None,
+            #[cfg(feature = "embed-fonts")]
+            fonts: None,
+        }
+    }
+}
+
+/// Opções do DANFSe.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DanfseOptions {
+    /// Logo do cabeçalho, em JPEG ou, com a feature `png`, em PNG. No padrão nacional, a NT
+    /// SE/CGNFS-e 008/2026 pede a logomarca da NFS-e, publicada no portal nacional. Sem
+    /// logo, sai o texto `NFS-e`.
+    pub logo: Option<Vec<u8>>,
+    /// Município emissor no cabeçalho, como `Manaus / AM`. `None` usa o do XML.
+    pub city: Option<String>,
+    /// Endereço do QR Code. `None` usa o da consulta nacional, o do portal de São Paulo ou o
+    /// que estiver no XML. Sem nenhum deles, a nota municipal sai sem QR Code.
+    pub consult_url: Option<String>,
+    /// Imprime o canhoto, que é opcional e reduz o espaço dos textos. O padrão é `false`.
+    pub receipt_stub: bool,
+    /// Marca a nota como cancelada, mesmo sem a informação no XML.
+    pub cancelled: bool,
+    /// Marca a nota como substituída, mesmo sem a informação no XML.
+    pub replaced: bool,
+    /// Texto a mais na marca d'água.
+    pub watermark: Option<String>,
+    /// Fontes embutidas.
+    #[cfg(feature = "embed-fonts")]
+    pub fonts: Option<EmbeddedFonts>,
+}

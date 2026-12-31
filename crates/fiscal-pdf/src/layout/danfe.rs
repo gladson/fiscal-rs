@@ -154,7 +154,7 @@ impl Danfe<'_> {
         sheet.bottom = height - MARGIN;
         let extra = self.options.watermark.as_ref();
         let lines = status_lines(self.doc, self.options.cancelled, extra);
-        self.sheet.canvas.draw_watermark(&lines);
+        self.sheet.canvas.draw_watermark(&lines, 0.88);
         if first && self.options.receipt_stub {
             if self.landscape {
                 self.vertical_stub();

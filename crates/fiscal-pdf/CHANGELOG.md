@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Seletivo.
 - `render_danfce` e `render_danfce_xml`: DANFE da NFC-e em bobina de 80 ou 58 mm, com a altura
   exata do conteúdo, ou em folha A4.
-- `DanfeDoc`: os dados impressos, lidos do XML ou montados antes da emissão.
+- `render_damdfe` e `render_damdfe_xml`: DAMDFE do MDF-e em folha A4, com os quatro modais,
+  seguro, produto predominante e documentos vinculados.
+- `render_danfse` e `render_danfse_xml`: DANFSe em folha A4, sem consulta a servidor, para a NFS-e
+  Nacional 1.01 e 1.02, no modelo da NT SE/CGNFS-e 008/2026, e para a municipal, no padrão ABRASF
+  ou de São Paulo.
+- `DanfeDoc`, `DamdfeDoc` e `DanfseDoc`: os dados impressos, lidos do XML ou montados antes da
+  emissão.
 - Feature `embed-fonts`: fontes TrueType informadas por quem chama, no lugar das fontes padrão.
 - Feature `png`: logo em PNG. JPEG funciona sem feature.

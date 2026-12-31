@@ -26,6 +26,8 @@
 //! - os campos do ICMS sem par em `InvoiceItemData`, como `pDif` e `vBCSTRet`;
 //! - `vUnCom` e `vUnTrib` com mais de duas casas, arredondados em `InvoiceItemData`.
 //!
+//! O `cNF` também não cabe: a emissão sorteia outro, e a chave de acesso muda.
+//!
 //! Por isso gerar o XML de novo a partir de uma nota de outro emissor pode dar um documento
 //! diferente. Para reimprimir ou guardar a nota, use sempre o XML original.
 

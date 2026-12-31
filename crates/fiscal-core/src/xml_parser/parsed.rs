@@ -12,6 +12,8 @@ use crate::types::InvoiceBuildData;
 /// NF-e ou NFC-e lida de um XML.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct ParsedNFe {
     /// Nota nos tipos usados na emissão.
@@ -43,6 +45,8 @@ pub struct ParsedNFe {
 /// Protocolo (`infProt`), com o mesmo leiaute na NF-e e no MDF-e.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct ParsedProtocol {
     /// Número do protocolo. Ausente em nota rejeitada.
@@ -80,6 +84,8 @@ impl ParsedProtocol {
 /// Evento registrado pela SEFAZ (`retEvento/infEvento`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct ParsedEvent {
     /// Tipo do evento, como `110111`.
@@ -153,6 +159,8 @@ macro_rules! totals {
         /// Valores do grupo `total/ICMSTot`, em centavos. `None` é campo ausente no XML.
         #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
         #[serde(rename_all = "camelCase")]
+        #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+        #[cfg_attr(feature = "ts", ts(export))]
         #[non_exhaustive]
         pub struct ParsedTotals {
             $($(#[$doc])* pub $field: Option<Cents>,)*
@@ -231,6 +239,8 @@ totals! {
 /// Campo do XML com o nome da tag e o texto original.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct XmlField {
     /// Nome da tag.
@@ -254,6 +264,8 @@ impl XmlField {
 /// Item com os textos exatos do XML.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 #[non_exhaustive]
 pub struct ParsedItemDetail {
     /// Número do item (`det/@nItem`).

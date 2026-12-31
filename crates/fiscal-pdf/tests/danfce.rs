@@ -164,3 +164,13 @@ fn reforma_no_total() {
         &["IBS, CBS e IS R$", "42,60", "1.092,60", "CBS R$", "41,60"],
     );
 }
+
+#[test]
+fn recusa_nota_do_outro_modelo() {
+    let nfe = Nota::nfe().xml();
+    let nfce = Nota::nfce().xml();
+    let danfce = render_danfce_xml(&nfe, &DanfceOptions::default()).unwrap_err();
+    assert!(danfce.to_string().contains("a nota é do modelo 55"));
+    let danfe = render_danfe_xml(&nfce, &DanfeOptions::default()).unwrap_err();
+    assert!(danfe.to_string().contains("a nota é do modelo 65"));
+}

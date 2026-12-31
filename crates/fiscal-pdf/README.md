@@ -7,6 +7,8 @@ emitir a nota, o ponto de entrada é o crate [`fiscalbr`](https://crates.io/crat
 |-----------|--------|-------|
 | DANFE (NF-e) | `render_danfe_xml` | A4, retrato ou paisagem |
 | DANFCE (NFC-e) | `render_danfce_xml` | Bobina de 80 ou 58 mm, ou A4 |
+| DAMDFE (MDF-e) | `render_damdfe_xml` | A4, retrato ou paisagem |
+| DANFSe (NFS-e) | `render_danfse_xml` | A4, retrato |
 
 ## Uso
 
@@ -33,7 +35,8 @@ std::fs::write("danfce.pdf", pdf)?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Para visualizar antes de emitir ou mudar o que é impresso, use `DanfeDoc`:
+Para visualizar antes de emitir ou mudar o que é impresso, use `DanfeDoc`, `DamdfeDoc` ou
+`DanfseDoc`:
 
 ```rust
 use fiscal_core::newtypes::Cents;
@@ -56,10 +59,26 @@ Orientação do Contribuinte. `Classic` e `Rtc` fixam a escolha.
 No modelo novo, os preços dos itens incluem IBS, CBS e Imposto Seletivo quando a diferença entre
 `vNFTot` e `vNF` é a soma desses tributos. Se não é, saem os preços do XML.
 
+## NFS-e
+
+`render_danfse_xml` não consulta servidor algum. Ele reconhece o documento pelo XML:
+
+- **NFS-e Nacional**, leiautes 1.01 e 1.02: segue a NT SE/CGNFS-e 008/2026, em uma página. A NT
+  pede a logomarca da NFS-e, que o crate não distribui: informe-a em `logo`. Para usar Arial, como
+  na NT, ative `embed-fonts`.
+- **Municipal**, no padrão ABRASF ou de São Paulo: usa os mesmos quadros, sem os que só existem no
+  nacional, e continua em outra folha se a discriminação for longa. O QR Code leva ao endereço do
+  XML, ao do portal de São Paulo ou ao de `consult_url`. Sem endereço, não há QR Code.
+
+O XML deve ter uma única nota. No XML de São Paulo não há o valor líquido, que sai em branco.
+
 ## Situação da nota
 
 - Nota de homologação ou sem protocolo sai com a marca d'água `SEM VALOR FISCAL`.
 - Nota cancelada sai com `CANCELADA`, pelo evento no XML ou pela opção `cancelled`.
+- MDF-e cancelado ou encerrado sai com `CANCELADO` ou `ENCERRADO` pelas opções `cancelled` e
+  `closed`, porque esses eventos não estão no XML dele.
+- NFS-e cancelada ou substituída sai com a marca pelas opções ou, na municipal, pelo XML.
 - Em contingência com formulário de segurança, o DANFE leva o segundo código de barras. Em
   contingência offline, o DANFCE leva o aviso; gere um PDF para cada via.
 

@@ -333,7 +333,8 @@ fn textos(desenho: &[u8]) -> Vec<String> {
                 continue;
             }
         }
-        textos.push(texto);
+        // Fora do Latin-1, os documentos só usam o travessão e as reticências.
+        textos.push(texto.replace('\u{96}', "–").replace('\u{85}', "…"));
         i += 1;
     }
     textos
