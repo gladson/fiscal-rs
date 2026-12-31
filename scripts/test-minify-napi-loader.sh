@@ -28,4 +28,21 @@ grep -q '@experimental Não validado.' "$root/index.d.ts" || { echo 'experimenta
 test "$(grep -c '^export declare function' "$root/index.d.ts")" = 2
 if grep -q 'comentário' "$root/index.js"; then echo 'loader was not minified' >&2; exit 1; fi
 node -e "const m=require('$root/index.js'); if (m.estavel()+m.novidade()!==3) process.exit(1)"
+
+# Um index.d.ts com CRLF (Windows) precisa produzir o mesmo conteúdo normalizado
+# que o do Linux depois de remover o comentário interno inicial.
+mkdir -p "$root/crlf"
+cp "$root/index.js" "$root/crlf/index.js"
+printf '/* Comentário interno. */\r\n\r\n/** Comentário de uso. */\r\nexport declare function estavel(): number\r\n/**\r\n * Recurso novo.\r\n *\r\n * @experimental Não validado.\r\n */\r\nexport declare function novidade(): number\r\n' > "$root/crlf/index.d.ts"
+./scripts/minify-napi-loader.sh "$root/crlf"
+node - "$root/index.d.ts" "$root/crlf/index.d.ts" <<'NODE'
+const fs = require('fs')
+const a = fs.readFileSync(process.argv[2], 'latin1').replace(/\r\n/g, '\n')
+const b = fs.readFileSync(process.argv[3], 'latin1').replace(/\r\n/g, '\n')
+if (a !== b) {
+  console.error('minified CRLF index.d.ts diverged from LF')
+  process.exit(1)
+}
+NODE
+
 echo 'napi loader minification tests passed'
