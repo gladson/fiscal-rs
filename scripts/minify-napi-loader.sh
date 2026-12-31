@@ -8,6 +8,7 @@ node - "$dir/index.d.ts" <<'NODE'
 const fs = require('fs')
 const file = process.argv[2]
 // O editor mostra os comentários JSDoc (/** */) a quem usa o pacote. Só os outros saem.
-const text = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/\n*/g, (c) => (c.startsWith('/**') ? c : ''))
+// Quebras CRLF (Windows) e LF (Linux) precisam sair do mesmo jeito para manter o index.d.ts igual entre alvos.
+const text = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/(?:\r?\n)*/g, (c) => (c.startsWith('/**') ? c : ''))
 fs.writeFileSync(file, text)
 NODE
