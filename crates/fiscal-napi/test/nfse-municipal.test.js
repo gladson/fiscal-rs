@@ -650,3 +650,75 @@ test('proteções de homologação e roteamento municipal (itens 1 a 3) recusam 
     await srv.parar()
   }
 })
+
+test('Tier 1 (ISSNet, Giss, SAOPAULO e Simpliss) recusa município não mapeado ou de outro provedor sem acesso à rede', async () => {
+  tentativasExternas.length = 0
+
+  // Município não mapeado (4202909) sem endpointOverride deve ser recusado antes da rede
+  const cliIssnetProd = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+    codigoMunicipio: '5300108',
+    ambiente: '1',
+    cnpj: '12345678000190',
+    inscricaoMunicipal: '12345678',
+  })
+  await assert.rejects(() => cliIssnetProd.emitir(emitInput('4202909', 'SC')), {
+    code: 'MUNICIPIO_NAO_SUPORTADO',
+  })
+
+  const cliGissProd = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+    codigoMunicipio: '3518800',
+    ambiente: '1',
+    cnpj: '12345678000190',
+    inscricaoMunicipal: '12345678',
+  })
+  await assert.rejects(() => cliGissProd.emitir(emitInput('4202909', 'SC')), {
+    code: 'MUNICIPIO_NAO_SUPORTADO',
+  })
+
+  const cliSpProd = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+    codigoMunicipio: '3550308',
+    ambiente: '1',
+    cnpj: '12345678000190',
+    inscricaoMunicipal: '12345678',
+  })
+  await assert.rejects(() => cliSpProd.emitir(emitInput('4202909', 'SC')), {
+    code: 'MUNICIPIO_NAO_SUPORTADO',
+  })
+
+  // Município de outro provedor recusado mesmo com endpointOverride apontando para mock local
+  const srv = await subir(certificados, () => [200, '<ok/>', 'text/xml; charset=utf-8'])
+  try {
+    const cliIssnet = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+      codigoMunicipio: '5300108',
+      ambiente: '2',
+      cnpj: '12345678000190',
+      inscricaoMunicipal: '12345678',
+      endpointOverride: srv.url,
+      caAdicionalPem: certificados.ca,
+    })
+    await assert.rejects(() => cliIssnet.emitir(emitInput('3550308', 'SP')), {
+      code: 'MUNICIPIO_NAO_SUPORTADO',
+    })
+
+    const cliSimpliss = new fiscal.NfseMunicipalClient(certificados.pfx, certificados.senha, {
+      codigoMunicipio: '3547304',
+      ambiente: '2',
+      cnpj: '12345678000190',
+      inscricaoMunicipal: '12345678',
+      endpointOverride: srv.url,
+      caAdicionalPem: certificados.ca,
+    })
+    await assert.rejects(() => cliSimpliss.emitir(emitInput('5300108', 'DF')), {
+      code: 'MUNICIPIO_NAO_SUPORTADO',
+    })
+
+    assert.equal(srv.pedidos.length, 0)
+    assert.equal(
+      tentativasExternas.length,
+      0,
+      `nenhuma tentativa externa podia atingir o proxy: ${JSON.stringify(tentativasExternas)}`,
+    )
+  } finally {
+    await srv.parar()
+  }
+})

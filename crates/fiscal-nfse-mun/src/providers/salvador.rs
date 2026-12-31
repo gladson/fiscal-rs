@@ -32,15 +32,14 @@ use crate::abrasf::{
     parse_lote_output, parse_resposta_abrasf, parse_situacao_lote_output,
 };
 use crate::capabilities::{AutenticacaoSuportada, ProviderCapabilities};
-use crate::catalog::{DestinoNfse, resolve_municipio};
 use crate::error::{MunError, Result};
 use crate::model::{
-    Ambiente, ConsultaListaOutput, ConsultaLoteOutput, ConsultaPeriodoInput, ConsultaRpsInput,
-    EmitInput, EmitOutput, Emitente, Endereco, Intermediario, LinkParams, LoteInput, LoteOutput,
-    Rps, SituacaoLoteOutput, Status, Tomador,
+    ConsultaListaOutput, ConsultaLoteOutput, ConsultaPeriodoInput, ConsultaRpsInput, EmitInput,
+    EmitOutput, Emitente, Endereco, Intermediario, LinkParams, LoteInput, LoteOutput, Rps,
+    SituacaoLoteOutput, Status, Tomador,
 };
 use crate::provider::{MunicipalProvider, ProviderCtx};
-use crate::providers::Endpoints;
+use crate::providers::{Endpoints, validar_e_resolver_endpoint};
 
 const SOAP11_NS: &str = "http://schemas.xmlsoap.org/soap/envelope/";
 const TEMPURI_NS: &str = "http://tempuri.org/";
@@ -586,50 +585,15 @@ fn endpoint_servico_salvador(
     ctx: &ProviderCtx,
     sufixo_svc: &str,
 ) -> Result<String> {
-    let cod = ibge.map(str::trim).filter(|s| !s.is_empty());
-    if let Some(c) = cod {
-        match resolve_municipio(c) {
-            Some(DestinoNfse::Municipal(b)) if b.provedor == "ISSSalvador" => {}
-            Some(_) => {
-                return Err(MunError::MunicipioNaoSuportado(format!(
-                    "município {c} está mapeado para outro provedor/destino, não para ISSSalvador"
-                )));
-            }
-            None if ctx
-                .endpoint_override
-                .as_deref()
-                .map(str::trim)
-                .is_none_or(str::is_empty) =>
-            {
-                return Err(MunError::MunicipioNaoSuportado(format!(
-                    "município {c} não é atendido por ISSSalvador (somente 2927408)"
-                )));
-            }
-            None => {}
-        }
-    } else if ctx
+    let base = validar_e_resolver_endpoint("ISSSalvador", ibge, ctx)?;
+    if ctx
         .endpoint_override
         .as_deref()
         .map(str::trim)
-        .is_none_or(str::is_empty)
+        .is_some_and(|s| !s.is_empty())
     {
-        return Err(MunError::Validacao(
-            "ctx.codigo_municipio é obrigatório para ISSSalvador sem endpoint_override".into(),
-        ));
+        return Ok(base);
     }
-
-    if let Some(ov) = ctx
-        .endpoint_override
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return Ok(ov.to_owned());
-    }
-    let base = match ctx.ambiente {
-        Ambiente::Producao => IssSalvador::ENDPOINTS.producao,
-        Ambiente::Homologacao => IssSalvador::ENDPOINTS.homologacao,
-    };
     Ok(format!("{base}/{sufixo_svc}"))
 }
 

@@ -27,11 +27,10 @@ use quick_xml::events::Event;
 use crate::abrasf::formatar_mensagens;
 use crate::abrasf::parser::resolver_referencia_xml;
 use crate::capabilities::{AutenticacaoSuportada, ProviderCapabilities};
-use crate::catalog::{DestinoNfse, resolve_municipio};
 use crate::error::{MunError, Result};
 use crate::model::{Ambiente, CancelInput, EmitInput, EmitOutput, MensagemRetorno, Status};
 use crate::provider::{MunicipalProvider, ProviderCtx};
-use crate::providers::Endpoints;
+use crate::providers::{Endpoints, validar_e_resolver_endpoint};
 
 /// **IPM** — Atende.Net (`WNERestServiceNFSe`), XML próprio `<nfse>`.
 pub struct Ipm;
@@ -193,56 +192,6 @@ pub fn iso_para_data_ipm(iso: &str) -> Result<(String, Option<String>)> {
     Err(MunError::Validacao(format!(
         "data inválida para IPM (esperado ISO AAAA-MM-DD ou DD/MM/AAAA): {iso:?}"
     )))
-}
-
-/// Valida o município no catálogo e resolve o endpoint IPM sem fallback para
-/// outro município.
-///
-/// - Municípios mapeados no catálogo para outro provedor ou Padrão Nacional são
-///   recusados mesmo com `endpoint_override`.
-/// - Municípios não mapeados exigem `ProviderCtx::endpoint_override`.
-/// - Sem `ibge` e sem `endpoint_override`, devolve erro de validação antes da rede.
-fn validar_e_resolver_endpoint_ipm(ibge: Option<&str>, ctx: &ProviderCtx) -> Result<String> {
-    let override_url = ctx
-        .endpoint_override
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let cod = ibge.map(str::trim).filter(|s| !s.is_empty());
-
-    if let Some(c) = cod {
-        match resolve_municipio(c) {
-            Some(DestinoNfse::Municipal(b)) if b.provedor == "IPM" => {
-                if let Some(ov) = override_url {
-                    return Ok(ov.to_owned());
-                }
-                return Ok(match ctx.ambiente {
-                    Ambiente::Producao => b.endpoint_producao,
-                    Ambiente::Homologacao => b.endpoint_homologacao,
-                });
-            }
-            Some(_) => {
-                return Err(MunError::MunicipioNaoSuportado(format!(
-                    "município {c} está mapeado para outro provedor/destino, não para IPM"
-                )));
-            }
-            None => {
-                if let Some(ov) = override_url {
-                    return Ok(ov.to_owned());
-                }
-                return Err(MunError::MunicipioNaoSuportado(format!(
-                    "município {c} não está mapeado no catálogo para IPM; informe ProviderCtx::endpoint_override"
-                )));
-            }
-        }
-    }
-
-    if let Some(ov) = override_url {
-        return Ok(ov.to_owned());
-    }
-    Err(MunError::Validacao(
-        "ctx.codigo_municipio ou ProviderCtx::endpoint_override é obrigatório para IPM".into(),
-    ))
 }
 
 /// Determina o código TOM efetivo do prestador: prioriza `ctx.codigo_tom`, depois
@@ -1090,7 +1039,7 @@ impl MunicipalProvider for Ipm {
     }
 
     async fn emitir(&self, input: &EmitInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let endpoint = validar_e_resolver_endpoint_ipm(Some(&input.emitente.c_mun), ctx)?;
+        let endpoint = validar_e_resolver_endpoint("IPM", Some(&input.emitente.c_mun), ctx)?;
         let tom = resolver_tom_prestador(ctx, Some(&input.emitente.c_mun))?;
         let assinar = !ctx.pfx_der.is_empty();
         let xml = build_emissao_xml(input, ctx.ambiente, &tom, None, assinar)?;
@@ -1104,7 +1053,7 @@ impl MunicipalProvider for Ipm {
     }
 
     async fn consultar(&self, chave_ou_numero: &str, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let endpoint = validar_e_resolver_endpoint_ipm(ctx.codigo_municipio.as_deref(), ctx)?;
+        let endpoint = validar_e_resolver_endpoint("IPM", ctx.codigo_municipio.as_deref(), ctx)?;
         let xml = build_consulta_xml(chave_ou_numero, ctx.inscricao_municipal.as_deref())?;
         let (status, body) = post_ipm(ctx, &endpoint, &xml, None).await?;
         parse_retorno_ipm(status, &body, false, None)
@@ -1129,7 +1078,7 @@ impl MunicipalProvider for Ipm {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        let endpoint = validar_e_resolver_endpoint_ipm(ibge, ctx)?;
+        let endpoint = validar_e_resolver_endpoint("IPM", ibge, ctx)?;
         let tom = resolver_tom_prestador(ctx, ibge)?;
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao("ctx.cnpj é obrigatório para cancelamento IPM".into())

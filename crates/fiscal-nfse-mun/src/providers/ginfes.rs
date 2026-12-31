@@ -32,14 +32,13 @@ use crate::abrasf::{
     parse_emit_output, parse_lote_output, parse_resposta_abrasf, parse_situacao_lote_output,
 };
 use crate::capabilities::{AutenticacaoSuportada, ProviderCapabilities};
-use crate::catalog::{DestinoNfse, resolve_municipio};
 use crate::error::{MunError, Result};
 use crate::model::{
     Ambiente, CancelInput, ConsultaLoteOutput, ConsultaRpsInput, EmitInput, EmitOutput, Emitente,
     Endereco, LoteInput, LoteOutput, Rps, SituacaoLoteOutput, Status, Tomador,
 };
 use crate::provider::{MunicipalProvider, ProviderCtx};
-use crate::providers::Endpoints;
+use crate::providers::{Endpoints, exigir_ibge_cancelamento, validar_e_resolver_endpoint_gateway};
 
 const SOAP11_NS: &str = "http://schemas.xmlsoap.org/soap/envelope/";
 const GINFES_TIPOS_NS: &str = "http://www.ginfes.com.br/tipos_v03.xsd";
@@ -584,48 +583,6 @@ async fn post_ginfes(
     Ok((status, body))
 }
 
-/// Valida se o município é compatível com `GINFES` e resolve o endpoint do
-/// gateway compartilhado `ServiceGinfesImpl` (ou `ProviderCtx::endpoint_override`).
-///
-/// Municípios mapeados no catálogo para outro provedor ou Padrão Nacional
-/// (como Guarulhos `3518800`, atendido por `Giss`) são recusados antes da rede.
-fn validar_e_resolver_endpoint_ginfes(ibge: Option<&str>, ctx: &ProviderCtx) -> Result<String> {
-    let override_url = ctx
-        .endpoint_override
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let cod = ibge.map(str::trim).filter(|s| !s.is_empty());
-
-    if let Some(c) = cod {
-        match resolve_municipio(c) {
-            Some(DestinoNfse::Municipal(b)) if b.provedor == "GINFES" => {
-                if let Some(ov) = override_url {
-                    return Ok(ov.to_owned());
-                }
-                return Ok(match ctx.ambiente {
-                    Ambiente::Producao => b.endpoint_producao,
-                    Ambiente::Homologacao => b.endpoint_homologacao,
-                });
-            }
-            Some(_) => {
-                return Err(MunError::MunicipioNaoSuportado(format!(
-                    "município {c} está mapeado para outro provedor/destino, não para GINFES"
-                )));
-            }
-            None => {}
-        }
-    }
-
-    if let Some(ov) = override_url {
-        return Ok(ov.to_owned());
-    }
-    Ok(match ctx.ambiente {
-        Ambiente::Producao => Ginfes::ENDPOINTS.producao.to_owned(),
-        Ambiente::Homologacao => Ginfes::ENDPOINTS.homologacao.to_owned(),
-    })
-}
-
 fn carregar_cert(ctx: &ProviderCtx) -> Result<fiscal_core::types::CertificateData> {
     fiscal_crypto::certificate::load_certificate(&ctx.pfx_der, &ctx.senha)
         .map_err(|e| MunError::Assinatura(format!("certificado GINFES: {e}")))
@@ -717,7 +674,8 @@ impl MunicipalProvider for Ginfes {
                 "emitente.c_mun (IBGE 7 dígitos) é obrigatório para emitir no Ginfes".into(),
             ));
         }
-        let endpoint = validar_e_resolver_endpoint_ginfes(Some(c_mun), ctx)?;
+        let endpoint =
+            validar_e_resolver_endpoint_gateway("GINFES", Some(c_mun), ctx, Self::ENDPOINTS)?;
         let cert = carregar_cert(ctx)?;
         let signed = build_e_assinar_lote_ginfes(input, &cert)?;
         let envelope = montar_envelope_ginfes("RecepcionarLoteRpsV3", &signed, ctx.ambiente);
@@ -727,18 +685,9 @@ impl MunicipalProvider for Ginfes {
     }
 
     async fn cancelar(&self, input: &CancelInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let c_mun = ctx
-            .codigo_municipio
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| s.len() == 7 && s.bytes().all(|b| b.is_ascii_digit()))
-            .ok_or_else(|| {
-                MunError::Validacao(
-                    "ctx.codigo_municipio (IBGE 7 dígitos) é obrigatório para cancelar NFS-e no Ginfes"
-                        .into(),
-                )
-            })?;
-        let endpoint = validar_e_resolver_endpoint_ginfes(Some(c_mun), ctx)?;
+        let c_mun = exigir_ibge_cancelamento("GINFES", ctx)?;
+        let endpoint =
+            validar_e_resolver_endpoint_gateway("GINFES", Some(c_mun), ctx, Self::ENDPOINTS)?;
         let cert = carregar_cert(ctx)?;
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao("ctx.cnpj é obrigatório para cancelar NFS-e no Ginfes".into())
@@ -761,7 +710,12 @@ impl MunicipalProvider for Ginfes {
         protocolo: &str,
         ctx: &ProviderCtx,
     ) -> Result<ConsultaLoteOutput> {
-        let endpoint = validar_e_resolver_endpoint_ginfes(ctx.codigo_municipio.as_deref(), ctx)?;
+        let endpoint = validar_e_resolver_endpoint_gateway(
+            "GINFES",
+            ctx.codigo_municipio.as_deref(),
+            ctx,
+            Self::ENDPOINTS,
+        )?;
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao("ctx.cnpj é obrigatório para consultar lote no Ginfes".into())
         })?;
@@ -776,7 +730,12 @@ impl MunicipalProvider for Ginfes {
         protocolo: &str,
         ctx: &ProviderCtx,
     ) -> Result<SituacaoLoteOutput> {
-        let endpoint = validar_e_resolver_endpoint_ginfes(ctx.codigo_municipio.as_deref(), ctx)?;
+        let endpoint = validar_e_resolver_endpoint_gateway(
+            "GINFES",
+            ctx.codigo_municipio.as_deref(),
+            ctx,
+            Self::ENDPOINTS,
+        )?;
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao(
                 "ctx.cnpj é obrigatório para consultar situação do lote no Ginfes".into(),
@@ -797,7 +756,12 @@ impl MunicipalProvider for Ginfes {
         input: &ConsultaRpsInput,
         ctx: &ProviderCtx,
     ) -> Result<EmitOutput> {
-        let endpoint = validar_e_resolver_endpoint_ginfes(ctx.codigo_municipio.as_deref(), ctx)?;
+        let endpoint = validar_e_resolver_endpoint_gateway(
+            "GINFES",
+            ctx.codigo_municipio.as_deref(),
+            ctx,
+            Self::ENDPOINTS,
+        )?;
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao("ctx.cnpj é obrigatório para consultar RPS no Ginfes".into())
         })?;

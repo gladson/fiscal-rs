@@ -32,15 +32,14 @@ use crate::abrasf::{
     parse_lista_output, parse_lote_output, parse_resposta_abrasf, parse_substituicao_output,
 };
 use crate::capabilities::{AutenticacaoSuportada, ProviderCapabilities};
-use crate::catalog::{DestinoNfse, resolve_municipio};
 use crate::error::{MunError, Result};
 use crate::model::{
-    Ambiente, CancelInput, ConsultaFaixaInput, ConsultaListaOutput, ConsultaLoteOutput,
-    ConsultaPeriodoInput, ConsultaRpsInput, EmitInput, EmitOutput, LoteInput, LoteOutput,
-    SubstituirInput, TipoConsultaPeriodo,
+    CancelInput, ConsultaFaixaInput, ConsultaListaOutput, ConsultaLoteOutput, ConsultaPeriodoInput,
+    ConsultaRpsInput, EmitInput, EmitOutput, LoteInput, LoteOutput, SubstituirInput,
+    TipoConsultaPeriodo,
 };
 use crate::provider::{MunicipalProvider, ProviderCtx};
-use crate::providers::Endpoints;
+use crate::providers::{Endpoints, exigir_ibge_cancelamento, validar_e_resolver_endpoint};
 
 const SOAP11_NS: &str = "http://schemas.xmlsoap.org/soap/envelope/";
 
@@ -169,77 +168,6 @@ async fn post_el(
     Ok((status, body))
 }
 
-/// Valida município/ambiente e resolve o endpoint EL antes de qualquer acesso à rede.
-///
-/// - Municípios mapeados para outro provedor ou Padrão Nacional são recusados
-///   mesmo com `endpoint_override`.
-/// - Em `Ambiente::Homologacao` sem `endpoint_override`, recusa com erro tipado
-///   quando o município não possui URL de homologação dedicada (jamais envia
-///   para produção).
-/// - Sem município mapeado para EL e sem `endpoint_override`, recusa antes da rede.
-fn validar_e_resolver_endpoint_el(ibge: Option<&str>, ctx: &ProviderCtx) -> Result<String> {
-    let override_url = ctx
-        .endpoint_override
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let cod = ibge.map(str::trim).filter(|s| !s.is_empty());
-
-    if let Some(c) = cod {
-        match resolve_municipio(c) {
-            Some(DestinoNfse::Municipal(b)) if b.provedor == "EL" => {
-                if let Some(ov) = override_url {
-                    return Ok(ov.to_owned());
-                }
-                return match ctx.ambiente {
-                    Ambiente::Producao => Ok(b.endpoint_producao),
-                    Ambiente::Homologacao => {
-                        let hom = b.endpoint_homologacao.trim();
-                        if hom.is_empty() {
-                            Err(MunError::Validacao(
-                                "EL não possui URL pública de homologação configurada; informe ProviderCtx::endpoint_override"
-                                    .into(),
-                            ))
-                        } else {
-                            Ok(hom.to_owned())
-                        }
-                    }
-                };
-            }
-            Some(_) => {
-                return Err(MunError::MunicipioNaoSuportado(format!(
-                    "município {c} está mapeado para outro provedor/destino, não para EL"
-                )));
-            }
-            None => {
-                if let Some(ov) = override_url {
-                    return Ok(ov.to_owned());
-                }
-                if ctx.ambiente == Ambiente::Homologacao {
-                    return Err(MunError::Validacao(
-                        "EL em homologação exige ProviderCtx::endpoint_override".into(),
-                    ));
-                }
-                return Err(MunError::MunicipioNaoSuportado(format!(
-                    "município {c} não está mapeado no catálogo para EL; informe ProviderCtx::endpoint_override"
-                )));
-            }
-        }
-    }
-
-    if let Some(ov) = override_url {
-        return Ok(ov.to_owned());
-    }
-    if ctx.ambiente == Ambiente::Homologacao {
-        return Err(MunError::Validacao(
-            "EL em homologação exige ProviderCtx::endpoint_override".into(),
-        ));
-    }
-    Err(MunError::Validacao(
-        "ctx.codigo_municipio ou ProviderCtx::endpoint_override é obrigatório para EL".into(),
-    ))
-}
-
 fn carregar_cert(ctx: &ProviderCtx) -> Result<fiscal_core::types::CertificateData> {
     fiscal_crypto::certificate::load_certificate(&ctx.pfx_der, &ctx.senha)
         .map_err(|e| MunError::Assinatura(format!("certificado EL: {e}")))
@@ -264,7 +192,7 @@ impl MunicipalProvider for El {
     }
 
     async fn emitir(&self, input: &EmitInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let endpoint = validar_e_resolver_endpoint_el(Some(&input.emitente.c_mun), ctx)?;
+        let endpoint = validar_e_resolver_endpoint("EL", Some(&input.emitente.c_mun), ctx)?;
         let profile = Self::profile();
         let cert = carregar_cert(ctx)?;
         let xml = abrasf::build_gerar_nfse_com_perfil(input, &profile)?;
@@ -284,7 +212,7 @@ impl MunicipalProvider for El {
     }
 
     async fn emitir_lote(&self, input: &LoteInput, ctx: &ProviderCtx) -> Result<LoteOutput> {
-        let endpoint = validar_e_resolver_endpoint_el(Some(&input.emitente.c_mun), ctx)?;
+        let endpoint = validar_e_resolver_endpoint("EL", Some(&input.emitente.c_mun), ctx)?;
         let profile = Self::profile();
         let cert = carregar_cert(ctx)?;
         let signed = abrasf::build_e_assinar_lote(input, &cert, &profile)?;
@@ -301,18 +229,8 @@ impl MunicipalProvider for El {
     }
 
     async fn cancelar(&self, input: &CancelInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
-        let c_mun = ctx
-            .codigo_municipio
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| s.len() == 7 && s.bytes().all(|b| b.is_ascii_digit()))
-            .ok_or_else(|| {
-                MunError::Validacao(
-                    "ctx.codigo_municipio (IBGE 7 dígitos) é obrigatório para cancelar NFS-e no EL"
-                        .into(),
-                )
-            })?;
-        let endpoint = validar_e_resolver_endpoint_el(Some(c_mun), ctx)?;
+        let c_mun = exigir_ibge_cancelamento("EL", ctx)?;
+        let endpoint = validar_e_resolver_endpoint("EL", Some(c_mun), ctx)?;
         let profile = Self::profile();
         let cert = carregar_cert(ctx)?;
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
@@ -342,7 +260,7 @@ impl MunicipalProvider for El {
 
     async fn substituir(&self, input: &SubstituirInput, ctx: &ProviderCtx) -> Result<EmitOutput> {
         let endpoint =
-            validar_e_resolver_endpoint_el(Some(&input.rps_substituto.emitente.c_mun), ctx)?;
+            validar_e_resolver_endpoint("EL", Some(&input.rps_substituto.emitente.c_mun), ctx)?;
         let profile = Self::profile();
         let cert = carregar_cert(ctx)?;
         let signed = abrasf::build_e_assinar_substituicao(input, &cert, &profile)?;
@@ -365,7 +283,7 @@ impl MunicipalProvider for El {
         protocolo: &str,
         ctx: &ProviderCtx,
     ) -> Result<ConsultaLoteOutput> {
-        let endpoint = validar_e_resolver_endpoint_el(ctx.codigo_municipio.as_deref(), ctx)?;
+        let endpoint = validar_e_resolver_endpoint("EL", ctx.codigo_municipio.as_deref(), ctx)?;
         let profile = Self::profile();
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao("ctx.cnpj é obrigatório para consultar lote RPS".into())
@@ -394,7 +312,7 @@ impl MunicipalProvider for El {
         input: &ConsultaRpsInput,
         ctx: &ProviderCtx,
     ) -> Result<EmitOutput> {
-        let endpoint = validar_e_resolver_endpoint_el(ctx.codigo_municipio.as_deref(), ctx)?;
+        let endpoint = validar_e_resolver_endpoint("EL", ctx.codigo_municipio.as_deref(), ctx)?;
         let profile = Self::profile();
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao("ctx.cnpj é obrigatório para consultar NFS-e por RPS".into())
@@ -423,7 +341,7 @@ impl MunicipalProvider for El {
         input: &ConsultaFaixaInput,
         ctx: &ProviderCtx,
     ) -> Result<ConsultaListaOutput> {
-        let endpoint = validar_e_resolver_endpoint_el(ctx.codigo_municipio.as_deref(), ctx)?;
+        let endpoint = validar_e_resolver_endpoint("EL", ctx.codigo_municipio.as_deref(), ctx)?;
         let profile = Self::profile();
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao("ctx.cnpj é obrigatório para consultar NFS-e por faixa".into())
@@ -452,7 +370,7 @@ impl MunicipalProvider for El {
         input: &ConsultaPeriodoInput,
         ctx: &ProviderCtx,
     ) -> Result<ConsultaListaOutput> {
-        let endpoint = validar_e_resolver_endpoint_el(ctx.codigo_municipio.as_deref(), ctx)?;
+        let endpoint = validar_e_resolver_endpoint("EL", ctx.codigo_municipio.as_deref(), ctx)?;
         let profile = Self::profile();
         let cnpj = ctx.cnpj.as_deref().ok_or_else(|| {
             MunError::Validacao("ctx.cnpj é obrigatório para consultar NFS-e por período".into())
