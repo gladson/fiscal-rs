@@ -182,6 +182,9 @@ dela e só chegam aos pacotes na próxima publicação:
   ([#46](https://github.com/gladson/fiscal-rs/pull/46)).
 - Leitura de arquivos INI de NF-e, NFC-e, MDF-e, NFS-e e eventos, no crate novo
   [`fiscalbr-ini`](crates/fiscal-ini).
+- PDF do DANFE, DANFCE, DAMDFE e DANFSe, no crate novo [`fiscalbr-pdf`](crates/fiscal-pdf) e no
+  pacote npm.
+- Leitura do XML de NF-e, NFC-e e MDF-e e conferência da assinatura, no Rust e no pacote npm.
 
 ## Migração para fiscalbr
 
