@@ -385,6 +385,39 @@ const { situacao } = await cliente.consultarProtocolo(protocolo)
 - As regras do Anexo IV que o crate para Rust confere localmente ainda não estão
   disponíveis aqui.
 
+## Leitura de arquivos INI
+
+Para sistemas que já exportam documentos em INI. Cada função recebe o texto do arquivo e
+devolve o mesmo objeto que o montador do documento recebe:
+
+| Documento | Objeto | XML sem assinatura |
+|-----------|--------|--------------------|
+| NF-e e NFC-e | `parseNfeIni` → `buildInvoice` | `nfeIniToXml` |
+| Eventos da NF-e | `parseNfeEventoIni` | |
+| MDF-e | `parseMdfeIni` → `buildMdfeXml` | `mdfeIniToXml` |
+| Eventos do MDF-e | `parseMdfeEventoIni` → `buildMdfeEventXml` | |
+| NFS-e Nacional | `parseNfseNacionalIni` → `buildNfseNacionalDpsXml` | `nfseNacionalIniToXml` |
+| NFS-e municipal | `parseNfseMunicipalIni` → `NfseMunicipalClient` | |
+| Cancelamento de NFS-e | `parseNfseCancelamentoIni` | |
+
+```js
+import { readFileSync } from 'node:fs'
+import { nfeIniToXml } from '@immensa3g/fiscalbr'
+
+try {
+  const { xml, accessKey } = nfeIniToXml(readFileSync('nota.ini', 'utf8'))
+  console.log(accessKey, xml)
+} catch (erro) {
+  if (erro.code !== 'INI_INVALIDO') throw erro
+  // [Produto003].vProd (linha 84): valor decimal inválido
+  console.error(erro.message, erro.secao, erro.chave, erro.linha)
+}
+```
+
+`chave` e `linha` são `null` quando o problema não está em uma chave ou em uma linha, como na
+falta de uma seção. As regras do arquivo e o que ainda não é aceito estão no
+[README do `fiscalbr-ini`](https://github.com/gladson/fiscal-rs/blob/master/crates/fiscal-ini/README.md).
+
 ## Links
 
 - Projeto no GitHub: <https://github.com/gladson/fiscal-rs>

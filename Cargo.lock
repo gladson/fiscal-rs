@@ -540,6 +540,7 @@ dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
  "fiscalbr-ibscbs",
+ "fiscalbr-ini",
  "fiscalbr-mdfe",
  "fiscalbr-nfse",
  "fiscalbr-nfse-mun",
