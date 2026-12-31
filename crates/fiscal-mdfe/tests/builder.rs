@@ -41,7 +41,7 @@ fn sample() -> MdfeBuildData {
             dh_ini_viagem: Some(dh),
         },
         emit: Emit {
-            cnpj: "12345678000190".to_string(),
+            tax_id: "12345678000190".to_string(),
             ie: Some("1234567890".to_string()),
             x_nome: "Transportadora Exemplo LTDA".to_string(),
             x_fant: Some("Exemplo Log".to_string()),
@@ -62,7 +62,7 @@ fn sample() -> MdfeBuildData {
             inf_antt: Some(InfAntt {
                 rntrc: Some("12345678".to_string()),
                 inf_ciot: vec![],
-                vale_ped: vec![],
+                vale_ped: None,
             }),
             veic_tracao: VeicTracao {
                 c_int: None,
@@ -85,7 +85,7 @@ fn sample() -> MdfeBuildData {
                 placa: "XYZ4E56".to_string(),
                 renavam: Some("98765432109".to_string()),
                 tara: 5000,
-                cap_kg: Some(30000),
+                cap_kg: 30000,
                 cap_m3: None,
                 prop: None,
                 tp_car: "02".to_string(),

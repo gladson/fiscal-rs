@@ -643,6 +643,7 @@ version = "0.1.5"
 dependencies = [
  "fiscalbr-core",
  "fiscalbr-crypto",
+ "fiscalbr-xsd",
  "quick-xml",
  "serde",
  "serde_json",
