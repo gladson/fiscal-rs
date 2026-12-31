@@ -1,6 +1,6 @@
 {
   "name": "@immensa3g/fiscalbr",
-  "version": "0.8.5",
+  "version": "0.8.6",
   "description": "Node.js native binding for fiscalbr — Brazilian fiscal document library (NF-e/NFC-e)",
   "main": "index.js",
   "types": "index.d.ts",
@@ -37,9 +37,9 @@
     "LICENSE-ORIGINAL"
   ],
   "optionalDependencies": {
-    "@immensa3g/fiscalbr-linux-x64-gnu": "0.8.5",
-    "@immensa3g/fiscalbr-linux-arm64-gnu": "0.8.5",
-    "@immensa3g/fiscalbr-win32-x64-msvc": "0.8.5"
+    "@immensa3g/fiscalbr-linux-x64-gnu": "0.8.6",
+    "@immensa3g/fiscalbr-linux-arm64-gnu": "0.8.6",
+    "@immensa3g/fiscalbr-win32-x64-msvc": "0.8.6"
   },
   "publishConfig": {
     "access": "public"

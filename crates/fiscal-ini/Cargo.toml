@@ -23,14 +23,14 @@ nfse = ["dep:fiscal_nfse"]
 nfse-mun = ["dep:fiscal_nfse_mun"]
 
 [dependencies]
-fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.6" }
-fiscal_mdfe = { package = "fiscalbr-mdfe", path = "../fiscal-mdfe", version = "0.1.5", optional = true }
-fiscal_nfse = { package = "fiscalbr-nfse", path = "../fiscal-nfse", version = "0.1.6", optional = true }
-fiscal_nfse_mun = { package = "fiscalbr-nfse-mun", path = "../fiscal-nfse-mun", version = "0.1.5", optional = true }
+fiscal_core = { package = "fiscalbr-core", path = "../fiscal-core", version = "0.7.7" }
+fiscal_mdfe = { package = "fiscalbr-mdfe", path = "../fiscal-mdfe", version = "0.1.6", optional = true }
+fiscal_nfse = { package = "fiscalbr-nfse", path = "../fiscal-nfse", version = "0.1.7", optional = true }
+fiscal_nfse_mun = { package = "fiscalbr-nfse-mun", path = "../fiscal-nfse-mun", version = "0.1.6", optional = true }
 
 [dev-dependencies]
-fiscal_sefaz = { package = "fiscalbr-sefaz", path = "../fiscal-sefaz", version = "0.7.5", default-features = false }
-fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.3", features = ["nfe", "mdfe", "nfse_102"] }
+fiscal_sefaz = { package = "fiscalbr-sefaz", path = "../fiscal-sefaz", version = "0.7.6", default-features = false }
+fiscal_xsd = { package = "fiscalbr-xsd", path = "../fiscal-xsd", version = "0.1.4", features = ["nfe", "mdfe", "nfse_102"] }
 
 [lib]
 name = "fiscal_ini"
