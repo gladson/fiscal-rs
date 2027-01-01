@@ -181,6 +181,7 @@ jobs:
         working-directory: crates/fiscal-napi
         run: npx --yes --package=@napi-rs/cli@${{ env.NAPI_CLI_VERSION }} napi build --release --platform --target ${{ matrix.target }} --js index.js
       - name: Minify generated loader without changing exports
+        shell: bash
         run: ./scripts/minify-napi-loader.sh
       - name: Load native binding on its target runner
         working-directory: crates/fiscal-napi
